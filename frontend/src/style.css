@@ -1,0 +1,20 @@
+:root {
+  font-family: Georgia, "Times New Roman", serif;
+  color: #1b1b1b;
+  background: #f6f3ee;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  max-width: 40rem;
+  margin: 4rem auto;
+  padding: 0 1.5rem;
+}
+
+h1 {
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
