@@ -13,6 +13,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from app.db import configure_engine, database_reachable, dispose_engine, upgrade_to_head
+from app.jobs import start_worker, stop_worker, worker_running
 from app.settings import load_settings
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -27,9 +28,11 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     settings = load_settings()
     configure_engine(settings.DATABASE_URL)
     upgrade_to_head()
+    start_worker()
     try:
         yield
     finally:
+        stop_worker()
         dispose_engine()
 
 
@@ -44,7 +47,7 @@ def health() -> JSONResponse:
         "status": "ok" if reachable else "error",
         "version": package_version("universal-connectors"),
         "database": reachable,
-        "worker": False,
+        "worker": worker_running(),
     }
     return JSONResponse(payload, status_code=200 if reachable else 503)
 

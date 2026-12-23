@@ -49,7 +49,7 @@ def start_serve(database_url: str, **overrides: str) -> tuple[subprocess.Popen[s
         text=True,
         env=env,
     )
-    wait_for_http(f"http://127.0.0.1:{port}/")
+    wait_for_http(f"http://127.0.0.1:{port}/api/health")
     return process, port
 
 
@@ -84,7 +84,20 @@ def test_health_unauthenticated(postgres_database: str) -> None:
         assert payload["status"] == "ok"
         assert payload["version"] == version("universal-connectors")
         assert payload["database"] in {True, "ok"}
-        assert payload["worker"] in {False, "error"}
+        assert payload["worker"] in {True, "ok"}
+        assert_no_configuration_values(response.text, postgres_database)
+    finally:
+        stop_process(process)
+
+
+def test_health_worker_running(postgres_database: str) -> None:
+    reset_database(postgres_database)
+    process, port = start_serve(postgres_database)
+    try:
+        response = httpx.get(f"http://127.0.0.1:{port}/api/health", timeout=5.0)
+        assert response.status_code == 200
+        payload = response.json()
+        assert payload["worker"] in {True, "ok"}
         assert_no_configuration_values(response.text, postgres_database)
     finally:
         stop_process(process)
