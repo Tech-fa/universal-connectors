@@ -1,0 +1,189 @@
+from __future__ import annotations
+
+import hashlib
+import secrets
+import string
+import uuid
+from datetime import datetime, timedelta, timezone
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.api_keys.models import ApiKey
+
+PREFIX_LENGTH = 8
+SECRET_LENGTH = 32
+URLSAFE_ALPHABET = string.ascii_letters + string.digits + "-_"
+ALLOWED_PERMISSIONS = {"read", "write", "manage"}
+
+
+class ApiKeyError(Exception):
+    def __init__(self, status_code: int, detail: str) -> None:
+        super().__init__(detail)
+        self.status_code = status_code
+        self.detail = detail
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def hash_key(full_key: str) -> str:
+    return hashlib.sha256(full_key.encode("utf-8")).hexdigest()
+
+
+def _random_urlsafe(length: int) -> str:
+    return "".join(secrets.choice(URLSAFE_ALPHABET) for _ in range(length))
+
+
+def generate_key_material() -> tuple[str, str, str]:
+    prefix = _random_urlsafe(PREFIX_LENGTH)
+    secret = _random_urlsafe(SECRET_LENGTH)
+    full_key = f"ck_{prefix}_{secret}"
+    return full_key, prefix, hash_key(full_key)
+
+
+def normalize_scopes(scopes: Any) -> dict[str, Any]:
+    if not isinstance(scopes, dict):
+        raise ApiKeyError(400, "scopes must be an object")
+    integrations = scopes.get("integrations")
+    permissions = scopes.get("permissions")
+    if integrations == "all":
+        normalized_integrations: str | list[str] = "all"
+    elif isinstance(integrations, list) and integrations and all(
+        isinstance(item, str) and item.strip() for item in integrations
+    ):
+        normalized_integrations = [item.strip() for item in integrations]
+    elif isinstance(integrations, str) and integrations.strip() and integrations.strip() != "all":
+        normalized_integrations = integrations.strip()
+    else:
+        raise ApiKeyError(400, "integrations must be all, a list of ids, or a connector slug")
+    if not isinstance(permissions, list) or not permissions:
+        raise ApiKeyError(400, "permissions must include read, write, or manage")
+    normalized_permissions: list[str] = []
+    for permission in permissions:
+        if permission not in ALLOWED_PERMISSIONS:
+            raise ApiKeyError(400, "permissions must be read, write, or manage")
+        if permission not in normalized_permissions:
+            normalized_permissions.append(permission)
+    return {"integrations": normalized_integrations, "permissions": normalized_permissions}
+
+
+def key_status(api_key: ApiKey, now: datetime | None = None) -> str:
+    current = now or utcnow()
+    if api_key.revoked_at is not None and api_key.revoked_at <= current:
+        return "revoked"
+    if api_key.grace_until is not None and api_key.grace_until <= current:
+        return "revoked"
+    if api_key.expires_at is not None and api_key.expires_at <= current:
+        return "expired"
+    return "active"
+
+
+def serialize_key(api_key: ApiKey, *, full_key: str | None = None) -> dict[str, Any]:
+    payload: dict[str, Any] = {
+        "id": str(api_key.id),
+        "name": api_key.name,
+        "prefix": api_key.prefix,
+        "scopes": api_key.scopes,
+        "created_at": api_key.created_at.isoformat(),
+        "last_used_at": api_key.last_used_at.isoformat() if api_key.last_used_at else None,
+        "expires_at": api_key.expires_at.isoformat() if api_key.expires_at else None,
+        "status": key_status(api_key),
+    }
+    if full_key is not None:
+        payload["key"] = full_key
+    return payload
+
+
+def _unique_material(session: Session) -> tuple[str, str, str]:
+    for _ in range(8):
+        full_key, prefix, key_hash = generate_key_material()
+        existing = session.scalar(select(ApiKey.id).where(ApiKey.prefix == prefix))
+        if existing is None:
+            return full_key, prefix, key_hash
+    raise ApiKeyError(500, "Could not allocate a unique key prefix")
+
+
+def create_api_key(
+    session: Session,
+    *,
+    user_id: uuid.UUID,
+    name: str,
+    scopes: Any,
+    expires_at: datetime | None,
+) -> tuple[ApiKey, str]:
+    cleaned_name = name.strip()
+    if not cleaned_name:
+        raise ApiKeyError(400, "name is required")
+    normalized = normalize_scopes(scopes)
+    if expires_at is not None and expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    full_key, prefix, key_hash = _unique_material(session)
+    api_key = ApiKey(
+        user_id=user_id,
+        name=cleaned_name,
+        prefix=prefix,
+        key_hash=key_hash,
+        scopes=normalized,
+        created_at=utcnow(),
+        expires_at=expires_at,
+    )
+    session.add(api_key)
+    session.flush()
+    return api_key, full_key
+
+
+def list_api_keys(session: Session, user_id: uuid.UUID) -> list[ApiKey]:
+    return list(
+        session.scalars(
+            select(ApiKey).where(ApiKey.user_id == user_id).order_by(ApiKey.created_at.desc())
+        )
+    )
+
+
+def get_api_key(session: Session, user_id: uuid.UUID, key_id: uuid.UUID) -> ApiKey:
+    api_key = session.get(ApiKey, key_id)
+    if api_key is None or api_key.user_id != user_id:
+        raise ApiKeyError(404, "Not Found")
+    return api_key
+
+
+def revoke_api_key(session: Session, user_id: uuid.UUID, key_id: uuid.UUID) -> ApiKey:
+    api_key = get_api_key(session, user_id, key_id)
+    now = utcnow()
+    api_key.revoked_at = now
+    api_key.grace_until = None
+    session.flush()
+    return api_key
+
+
+def rotate_api_key(
+    session: Session,
+    user_id: uuid.UUID,
+    key_id: uuid.UUID,
+    grace_days: int,
+) -> tuple[ApiKey, ApiKey, str]:
+    if not isinstance(grace_days, int) or isinstance(grace_days, bool):
+        raise ApiKeyError(400, "grace_days must be an integer from 0 to 7")
+    if grace_days < 0 or grace_days > 7:
+        raise ApiKeyError(400, "grace_days must be between 0 and 7")
+    old_key = get_api_key(session, user_id, key_id)
+    if key_status(old_key) == "revoked":
+        raise ApiKeyError(400, "Cannot rotate a revoked key")
+    now = utcnow()
+    if grace_days == 0:
+        old_key.revoked_at = now
+        old_key.grace_until = None
+    else:
+        old_key.grace_until = now + timedelta(days=grace_days)
+    new_key, full_key = create_api_key(
+        session,
+        user_id=user_id,
+        name=old_key.name,
+        scopes=old_key.scopes,
+        expires_at=old_key.expires_at,
+    )
+    session.flush()
+    return old_key, new_key, full_key

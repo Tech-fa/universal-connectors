@@ -14,7 +14,114 @@ main {
   padding: 0 1.5rem;
 }
 
+main.keys-page {
+  max-width: 72rem;
+}
+
 h1 {
   font-weight: 600;
   letter-spacing: -0.02em;
+}
+
+form {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+
+label {
+  display: grid;
+  gap: 0.35rem;
+}
+
+input,
+button {
+  font: inherit;
+}
+
+input {
+  padding: 0.45rem 0.55rem;
+  border: 1px solid #b7b1a6;
+  background: #fff;
+}
+
+button {
+  justify-self: start;
+  padding: 0.45rem 0.9rem;
+  border: 1px solid #1b1b1b;
+  background: #1b1b1b;
+  color: #f6f3ee;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.error {
+  color: #8a1f1f;
+  margin: 0;
+}
+
+h2 {
+  font-size: 1.15rem;
+  margin: 2rem 0 0.75rem;
+}
+
+fieldset {
+  border: 1px solid #b7b1a6;
+  padding: 0.75rem 1rem;
+}
+
+.inline {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.revealed {
+  margin: 1.5rem 0;
+  padding: 1rem;
+  border: 1px solid #1b1b1b;
+  background: #fff;
+}
+
+.full-key {
+  display: block;
+  margin: 0.75rem 0;
+  word-break: break-all;
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  min-width: 52rem;
+  border-collapse: collapse;
+  margin-top: 0.75rem;
+  background: #fff;
+}
+
+th,
+td {
+  border: 1px solid #d4cfc6;
+  padding: 0.45rem 0.55rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+.actions {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.grace {
+  font-size: 0.9rem;
+}
+
+.grace input {
+  width: 4rem;
 }
