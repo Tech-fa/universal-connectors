@@ -114,8 +114,23 @@ def sync_demo(payload: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
+REQUIRED_FIELDS = ("account_name", "api_token", "region")
+
+
 def test_connection(config: dict[str, Any]) -> dict[str, Any]:
-    return {"ok": True, "account_name": config.get("account_name")}
+    problems = []
+    for field in REQUIRED_FIELDS:
+        if config.get(field) == "fail":
+            problems.append(
+                {
+                    "field": field,
+                    "message": f"The demo provider rejected {field}.",
+                    "hint": f"Set {field} to a value other than fail.",
+                }
+            )
+    if problems:
+        return {"ok": False, "problems": problems}
+    return {"ok": True}
 
 
 slug = "demo"
