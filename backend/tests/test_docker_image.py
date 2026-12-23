@@ -4,6 +4,7 @@ import os
 import subprocess
 import time
 import uuid
+from urllib.parse import urlparse
 
 import httpx
 
@@ -23,16 +24,18 @@ def test_image_serves_app() -> None:
 
     host_port = free_port()
     container_name = f"uc-30-{uuid.uuid4().hex[:8]}"
+    database_port = urlparse(os.environ["DATABASE_URL"]).port
     run_cmd = [
         "docker",
         "run",
         "-d",
         "--name",
         container_name,
+        "--add-host=host.docker.internal:host-gateway",
         "-p",
         f"{host_port}:8000",
         "-e",
-        "DATABASE_URL=postgresql://connectors@localhost:5432/connectors",
+        f"DATABASE_URL=postgresql://connectors@host.docker.internal:{database_port}/connectors",
         "-e",
         f"MASTER_KEYS={TEST_MASTER_KEY}",
         "-e",

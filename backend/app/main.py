@@ -5,11 +5,14 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+from importlib.metadata import version as package_version
+
 from fastapi import APIRouter, FastAPI, HTTPException
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.requests import Request
 from starlette.responses import Response
 
+from app.db import configure_engine, database_reachable, dispose_engine, upgrade_to_head
 from app.settings import load_settings
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -21,12 +24,31 @@ INTEGRATION_PATH = re.compile(r"^/[^/]+-integration(?:/|$)")
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-    load_settings()
-    yield
+    settings = load_settings()
+    configure_engine(settings.DATABASE_URL)
+    upgrade_to_head()
+    try:
+        yield
+    finally:
+        dispose_engine()
 
 
 app = FastAPI(title="Universal Connectors", lifespan=lifespan)
 api_router = APIRouter(prefix="/api")
+
+
+@api_router.get("/health")
+def health() -> JSONResponse:
+    reachable = database_reachable()
+    payload = {
+        "status": "ok" if reachable else "error",
+        "version": package_version("universal-connectors"),
+        "database": reachable,
+        "worker": False,
+    }
+    return JSONResponse(payload, status_code=200 if reachable else 503)
+
+
 app.include_router(api_router)
 
 

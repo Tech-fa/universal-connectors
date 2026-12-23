@@ -12,8 +12,10 @@ Self-hosted FastAPI + Vue app served as one process.
 - `backend/` — Python 3.12+, FastAPI, Pydantic v2. Package `app`. Console script `connectors`.
 - `backend/app/main.py` — FastAPI app. Management API under `/api`. Docs at `/docs`, `/redoc`, `/openapi.json`. Connector paths match `/{slug}-integration/`.
 - `backend/app/static/` — production Vue build output. `npm run build` writes here.
-- `backend/app/cli.py` — `connectors serve` (default port 8000).
-- `backend/tests/` — routing, SPA fallback, Vite proxy, frontend build, Docker image.
+- `backend/app/cli.py` — `connectors serve` (default port 8000) and `connectors migrate`.
+- `backend/app/db.py` — SQLAlchemy 2 engine and session bound to `DATABASE_URL`.
+- `backend/alembic/` — Alembic environment and revisions. Applied on serve start.
+- `backend/tests/` — routing, SPA fallback, Vite proxy, frontend build, Docker image, migrations, health.
 - `frontend/` — Vue 3, TypeScript, Vite, Vue Router history mode.
 - `Dockerfile` — builds the Vue app, installs the backend, runs `connectors serve`.
 
@@ -25,6 +27,7 @@ Reserved prefixes that must not fall through to `index.html`: `/api`, `/docs`, `
 # Backend (from repo root, after pip install -e "./backend[dev]")
 connectors serve
 connectors serve --reload
+connectors migrate
 
 # Frontend development (proxies /api, /docs, /redoc, /openapi.json, and /{connector}-integration/ to FastAPI on port 8000)
 cd frontend && npm install && npm run dev
