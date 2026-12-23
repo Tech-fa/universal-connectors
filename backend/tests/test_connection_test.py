@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from conftest import TEST_MASTER_KEY, reset_database, settings_environ
+from conftest import TEST_MASTER_KEY, admin_environ, reset_database, sign_in
 
 TESTS_DIR = Path(__file__).resolve().parent
 if str(TESTS_DIR) not in sys.path:
@@ -58,7 +58,7 @@ def _assert_problems(result: dict[str, Any]) -> None:
 @pytest.fixture
 def integration_client(postgres_database: str) -> Iterator[TestClient]:
     reset_database(postgres_database)
-    env = settings_environ()
+    env = admin_environ()
     env["DATABASE_URL"] = postgres_database
     previous = {key: os.environ.get(key) for key in env}
     os.environ.update(env)
@@ -73,6 +73,7 @@ def integration_client(postgres_database: str) -> Iterator[TestClient]:
     registry.CONNECTORS[:] = ["fakes.connectors.demo"]
     try:
         with TestClient(app) as client:
+            client.csrf_token = sign_in(client)  # type: ignore[attr-defined]
             yield client
     finally:
         registry.CONNECTORS[:] = original
@@ -105,6 +106,7 @@ def _save_demo(client: TestClient, settings: dict[str, Any]) -> Any:
     return client.post(
         "/api/integrations",
         json={"connector_slug": "demo", "settings": settings},
+        headers={"X-CSRF-Token": client.csrf_token},  # type: ignore[attr-defined]
     )
 
 
@@ -153,7 +155,10 @@ def test_on_demand(integration_client: TestClient) -> None:
     integration_id = payload["id"]
 
     calls = _spy_demo_connection_test()
-    response = integration_client.post(f"/api/integrations/{integration_id}/test")
+    response = integration_client.post(
+        f"/api/integrations/{integration_id}/test",
+        headers={"X-CSRF-Token": integration_client.csrf_token},  # type: ignore[attr-defined]
+    )
     assert response.status_code == 200
     body = response.json()
     if body.get("ok") is True:

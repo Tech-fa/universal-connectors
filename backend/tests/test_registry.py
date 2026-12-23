@@ -8,7 +8,7 @@ from fastapi import APIRouter
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
-from conftest import TEST_MASTER_KEY, settings_environ
+from conftest import TEST_MASTER_KEY, admin_environ, reset_database, sign_in
 
 TESTS_DIR = Path(__file__).resolve().parent
 if str(TESTS_DIR) not in sys.path:
@@ -42,7 +42,8 @@ def test_loads_declaration() -> None:
 
 
 def test_broken_connector_disabled(postgres_database: str) -> None:
-    env = settings_environ()
+    reset_database(postgres_database)
+    env = admin_environ()
     env["DATABASE_URL"] = postgres_database
     previous = {key: os.environ.get(key) for key in env}
     os.environ.update(env)
@@ -57,6 +58,7 @@ def test_broken_connector_disabled(postgres_database: str) -> None:
     registry.CONNECTORS[:] = ["fakes.connectors.demo", "fakes.connectors.broken"]
     try:
         with TestClient(app) as client:
+            sign_in(client)
             listing = client.get("/api/connectors")
             assert listing.status_code == 200
             payload = listing.json()
