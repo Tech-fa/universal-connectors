@@ -8,6 +8,8 @@ Self-hosted universal connector. FastAPI and Vue run as one process on one port.
 python3.12 -m venv backend/.venv
 backend/.venv/bin/pip install -e "./backend[dev]"
 cd frontend && npm install && npm run build && cd ..
+cp .env.example .env
+# Set DATABASE_URL, MASTER_KEYS, and PUBLIC_URL in .env
 backend/.venv/bin/connectors serve
 ```
 
@@ -26,7 +28,7 @@ The Vite dev server proxies `/api`, `/docs`, `/redoc`, `/openapi.json`, and `/{c
 
 ```bash
 docker build -t universal-connectors .
-docker run --rm -p 8000:8000 universal-connectors
+docker run --rm -p 8000:8000 --env-file .env universal-connectors
 ```
 
 ## Tests
