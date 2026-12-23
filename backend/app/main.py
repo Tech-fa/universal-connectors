@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from starlette.requests import Request
 from starlette.responses import Response
 
+from app.api_keys import router as api_keys_router
 from app.auth import auth_middleware, bootstrap_admin
 from app.auth import router as auth_router
 from app.connectors.registry import catalogue_entry, enabled_connectors, get_enabled, load_registry
@@ -48,6 +49,7 @@ app = FastAPI(title="Universal Connectors", lifespan=lifespan)
 app.middleware("http")(auth_middleware)
 api_router = APIRouter(prefix="/api")
 api_router.include_router(auth_router)
+api_router.include_router(api_keys_router)
 
 
 @api_router.get("/health")
