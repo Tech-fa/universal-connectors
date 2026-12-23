@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from starlette.requests import Request
 from starlette.responses import Response
 
+from app.connectors.registry import catalogue_entry, enabled_connectors, get_enabled, load_registry
 from app.db import configure_engine, database_reachable, dispose_engine, upgrade_to_head
 from app.jobs import start_worker, stop_worker, worker_running
 from app.settings import load_settings
@@ -28,6 +29,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     settings = load_settings()
     configure_engine(settings.DATABASE_URL)
     upgrade_to_head()
+    load_registry()
     start_worker()
     try:
         yield
@@ -50,6 +52,19 @@ def health() -> JSONResponse:
         "worker": worker_running(),
     }
     return JSONResponse(payload, status_code=200 if reachable else 503)
+
+
+@api_router.get("/connectors")
+def list_connectors() -> dict[str, list[dict]]:
+    return {"connectors": [catalogue_entry(connector) for connector in enabled_connectors()]}
+
+
+@api_router.get("/connectors/{slug}")
+def connector_detail(slug: str) -> dict:
+    connector = get_enabled(slug)
+    if connector is None:
+        raise HTTPException(status_code=404, detail="Not Found")
+    return catalogue_entry(connector)
 
 
 app.include_router(api_router)
