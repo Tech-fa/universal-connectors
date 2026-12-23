@@ -12,6 +12,12 @@ dependencies = [
   "fastapi",
   "uvicorn[standard]",
   "pydantic>=2",
+  "python-dotenv",
+  "sqlalchemy>=2",
+  "alembic",
+  "psycopg[binary]",
+  "httpx",
+  "argon2-cffi",
 ]
 
 [project.optional-dependencies]

@@ -1,0 +1,217 @@
+"""Declaration types and form-schema export for connectors."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from typing import Any
+
+from fastapi import APIRouter
+from pydantic import BaseModel, Field
+from pydantic_core import PydanticUndefined
+
+FIELD_TYPES = (
+    "text",
+    "secret",
+    "textarea",
+    "number",
+    "boolean",
+    "select",
+    "multi-select",
+    "date",
+    "json-file",
+)
+
+ConnectionTest = Callable[[dict[str, Any]], dict[str, Any]]
+JobHandler = Callable[[dict[str, Any]], dict[str, Any] | None]
+
+
+@dataclass(frozen=True)
+class ResourceType:
+    """Declared data shape a connector stores."""
+
+    name: str
+    fields: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class ConnectorJob:
+    """Named job handler owned by a connector."""
+
+    type: str
+    handler: JobHandler
+
+
+def ui_field(
+    *,
+    label: str,
+    help: str,
+    field_type: str,
+    required: bool = True,
+    default: Any = PydanticUndefined,
+    secret: bool = False,
+    step: str | None = None,
+    pattern: str | None = None,
+    min_length: int | None = None,
+    max_length: int | None = None,
+    minimum: float | None = None,
+    maximum: float | None = None,
+    options: Sequence[str] | None = None,
+) -> Any:
+    """Pydantic Field with JSON Schema ``x-ui`` hints."""
+
+    if field_type not in FIELD_TYPES:
+        raise ValueError(f"Unsupported field type: {field_type}")
+
+    is_secret = secret or field_type == "secret"
+    hints: dict[str, Any] = {
+        "label": label,
+        "help": help,
+        "type": field_type,
+        "required": required,
+        "secret": is_secret,
+    }
+    if default is not PydanticUndefined:
+        hints["default"] = default
+    elif not required:
+        hints["default"] = None
+    if step is not None:
+        hints["step"] = step
+    if pattern is not None:
+        hints["pattern"] = pattern
+    minimum_value = min_length if min_length is not None else minimum
+    maximum_value = max_length if max_length is not None else maximum
+    if minimum_value is not None:
+        hints["min"] = minimum_value
+    if maximum_value is not None:
+        hints["max"] = maximum_value
+    if options is not None:
+        hints["options"] = list(options)
+
+    field_kwargs: dict[str, Any] = {
+        "json_schema_extra": {"x-ui": hints},
+        "title": label,
+        "description": help,
+    }
+    if pattern is not None:
+        field_kwargs["pattern"] = pattern
+    if min_length is not None:
+        field_kwargs["min_length"] = min_length
+    if max_length is not None:
+        field_kwargs["max_length"] = max_length
+    if minimum is not None:
+        field_kwargs["ge"] = minimum
+    if maximum is not None:
+        field_kwargs["le"] = maximum
+
+    if required and default is PydanticUndefined:
+        return Field(**field_kwargs)
+    if default is PydanticUndefined:
+        return Field(default=None, **field_kwargs)
+    if isinstance(default, list):
+        return Field(default_factory=lambda: list(default), **field_kwargs)
+    return Field(default=default, **field_kwargs)
+
+
+def export_form_schema(form: type[BaseModel]) -> dict[str, Any]:
+    """Export a connector form as JSON Schema with ``x-ui`` hints."""
+
+    schema = form.model_json_schema()
+    schema_extra = form.model_config.get("json_schema_extra") if hasattr(form, "model_config") else None
+    if isinstance(schema_extra, dict) and "x-ui" in schema_extra and "x-ui" not in schema:
+        schema["x-ui"] = schema_extra["x-ui"]
+    properties = schema.setdefault("properties", {})
+    required_fields = set(schema.get("required") or [])
+    for field_name, field_schema in properties.items():
+        hints = dict(field_schema.get("x-ui") or {})
+        if "required" not in hints:
+            hints["required"] = field_name in required_fields
+        if "default" not in hints and "default" in field_schema:
+            hints["default"] = field_schema["default"]
+        if hints.get("type") == "secret":
+            hints["secret"] = True
+        field_schema["x-ui"] = hints
+    return schema
+
+
+def declaration_problems(module: Any) -> list[str]:
+    """Return human-readable problems for a connector module declaration."""
+
+    problems: list[str] = []
+    slug = getattr(module, "slug", None)
+    if not isinstance(slug, str) or not slug.strip():
+        problems.append("slug is missing")
+    elif not _valid_slug(slug):
+        problems.append("slug is invalid")
+
+    for attribute in ("name", "description", "icon"):
+        value = getattr(module, attribute, None)
+        if not isinstance(value, str) or not value.strip():
+            problems.append(f"{attribute} is missing")
+
+    form = getattr(module, "form", None)
+    if not isinstance(form, type) or not issubclass(form, BaseModel):
+        problems.append("form schema is missing")
+    else:
+        try:
+            schema = export_form_schema(form)
+        except Exception as exc:  # noqa: BLE001 - declaration check must stay up
+            problems.append(f"form schema is invalid: {exc}")
+        else:
+            problems.extend(_form_problems(schema))
+
+    resource_types = getattr(module, "resource_types", None)
+    if not resource_types:
+        problems.append("resource types are missing")
+    else:
+        for item in resource_types:
+            if not isinstance(item, ResourceType) or not item.name or not item.fields:
+                problems.append("resource types are invalid")
+                break
+
+    router = getattr(module, "router", None)
+    if not isinstance(router, APIRouter):
+        problems.append("router is missing")
+
+    jobs = getattr(module, "jobs", None)
+    if jobs is None:
+        problems.append("jobs are missing")
+    else:
+        for job in jobs:
+            if not isinstance(job, ConnectorJob) or not job.type or not callable(job.handler):
+                problems.append("jobs are invalid")
+                break
+
+    connection_test = getattr(module, "connection_test", None)
+    if not callable(connection_test):
+        problems.append("connection test is missing")
+
+    return problems
+
+
+def _valid_slug(slug: str) -> bool:
+    if not slug or slug[0] < "a" or slug[0] > "z":
+        return False
+    return all(char.isalnum() or char == "-" for char in slug)
+
+
+def _form_problems(schema: dict[str, Any]) -> list[str]:
+    problems: list[str] = []
+    properties = schema.get("properties") or {}
+    if not properties:
+        problems.append("form schema has no fields")
+        return problems
+    steps = ((schema.get("x-ui") or {}).get("steps")) if isinstance(schema.get("x-ui"), dict) else None
+    for field_name, field_schema in properties.items():
+        hints = field_schema.get("x-ui")
+        if not isinstance(hints, dict):
+            problems.append(f"form field {field_name} is missing x-ui hints")
+            continue
+        field_type = hints.get("type")
+        if field_type not in FIELD_TYPES:
+            problems.append(f"form field {field_name} has an unsupported type")
+        if field_type == "secret" and hints.get("secret") is not True:
+            problems.append(f"form field {field_name} must set secret true")
+        if steps and hints.get("step") and hints["step"] not in {step.get("id") for step in steps}:
+            problems.append(f"form field {field_name} uses an unknown step")
+    return problems

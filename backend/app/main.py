@@ -1,12 +1,26 @@
 from __future__ import annotations
 
 import re
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from importlib.metadata import version as package_version
 from pathlib import Path
+from typing import Any
+from uuid import UUID
 
 from fastapi import APIRouter, FastAPI, HTTPException
 from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel, Field
 from starlette.requests import Request
 from starlette.responses import Response
+
+from app.auth import auth_middleware, bootstrap_admin
+from app.auth import router as auth_router
+from app.connectors.registry import catalogue_entry, enabled_connectors, get_enabled, load_registry
+from app.db import configure_engine, database_reachable, dispose_engine, upgrade_to_head
+from app.integrations.store import IntegrationSaveError, save_integration, test_saved_integration
+from app.jobs import start_worker, stop_worker, worker_running
+from app.settings import load_settings
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 INDEX_FILE = STATIC_DIR / "index.html"
@@ -14,8 +28,81 @@ INDEX_FILE = STATIC_DIR / "index.html"
 RESERVED_PREFIXES = ("/api", "/docs", "/redoc")
 INTEGRATION_PATH = re.compile(r"^/[^/]+-integration(?:/|$)")
 
-app = FastAPI(title="Universal Connectors")
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    settings = load_settings()
+    configure_engine(settings.DATABASE_URL)
+    upgrade_to_head()
+    bootstrap_admin(settings)
+    load_registry()
+    start_worker()
+    try:
+        yield
+    finally:
+        stop_worker()
+        dispose_engine()
+
+
+app = FastAPI(title="Universal Connectors", lifespan=lifespan)
+app.middleware("http")(auth_middleware)
 api_router = APIRouter(prefix="/api")
+api_router.include_router(auth_router)
+
+
+@api_router.get("/health")
+def health() -> JSONResponse:
+    reachable = database_reachable()
+    payload = {
+        "status": "ok" if reachable else "error",
+        "version": package_version("universal-connectors"),
+        "database": reachable,
+        "worker": worker_running(),
+    }
+    return JSONResponse(payload, status_code=200 if reachable else 503)
+
+
+@api_router.get("/connectors")
+def list_connectors() -> dict[str, list[dict]]:
+    return {"connectors": [catalogue_entry(connector) for connector in enabled_connectors()]}
+
+
+@api_router.get("/connectors/{slug}")
+def connector_detail(slug: str) -> dict:
+    connector = get_enabled(slug)
+    if connector is None:
+        raise HTTPException(status_code=404, detail="Not Found")
+    return catalogue_entry(connector)
+
+
+class IntegrationSaveRequest(BaseModel):
+    connector_slug: str
+    settings: dict[str, Any] = Field(default_factory=dict)
+
+
+@api_router.post("/integrations")
+def create_integration(body: IntegrationSaveRequest) -> dict[str, Any]:
+    try:
+        integration, result = save_integration(body.connector_slug, body.settings)
+    except IntegrationSaveError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    return {
+        "id": str(integration.id),
+        "connector_slug": integration.connector_slug,
+        "settings": integration.settings,
+        "last_test": result,
+        "test": result,
+    }
+
+
+@api_router.post("/integrations/{integration_id}/test")
+def test_integration(integration_id: UUID) -> dict[str, Any]:
+    try:
+        return test_saved_integration(integration_id)
+    except IntegrationSaveError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+
 app.include_router(api_router)
 
 
