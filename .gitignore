@@ -1,5 +1,16 @@
 .venv/
+backend/.venv/
 __pycache__/
 *.py[cod]
+*.egg-info/
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
+node_modules/
+frontend/dist/
+backend/app/static/*
+!backend/app/static/.gitkeep
 .DS_Store
+*.log
+.env
+.env.*

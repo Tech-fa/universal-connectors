@@ -1,0 +1,46 @@
+---
+name: project
+description: Universal Connectors repo layout and commands. Use when working in this repository, starting the app, building the Vue frontend, running tests, or changing backend/frontend structure.
+---
+
+# Universal Connectors
+
+Self-hosted FastAPI + Vue app served as one process.
+
+## Layout
+
+- `backend/` — Python 3.12+, FastAPI, Pydantic v2. Package `app`. Console script `connectors`.
+- `backend/app/main.py` — FastAPI app. Management API under `/api`. Docs at `/docs`, `/redoc`, `/openapi.json`. Connector paths match `/{slug}-integration/`.
+- `backend/app/static/` — production Vue build output. `npm run build` writes here.
+- `backend/app/cli.py` — `connectors serve` (default port 8000).
+- `backend/tests/` — routing, SPA fallback, Vite proxy, frontend build, Docker image.
+- `frontend/` — Vue 3, TypeScript, Vite, Vue Router history mode.
+- `Dockerfile` — builds the Vue app, installs the backend, runs `connectors serve`.
+- `.github/workflows/ci.yml` — runs `bash scripts/ci.sh` on every pull request.
+- `tests/` — repo-level pytest suite. CI runs this, then `scripts/test.sh` when present.
+
+Reserved prefixes that must not fall through to `index.html`: `/api`, `/docs`, `/redoc`, `/openapi.json`, and any path matching `/{slug}-integration/`. Any other path returns the Vue `index.html`.
+
+## Commands
+
+```bash
+# Backend (from repo root, after pip install -e "./backend[dev]")
+connectors serve
+connectors serve --reload
+
+# Frontend development (proxies /api, /docs, /redoc, /openapi.json, and /{connector}-integration/ to FastAPI on port 8000)
+cd frontend && npm install && npm run dev
+
+# Production frontend build into backend/app/static/
+cd frontend && npm run build
+
+# Tests
+bash scripts/ci.sh
+bash scripts/test.sh
+
+# Image
+docker build -t universal-connectors .
+docker run --rm -p 8000:8000 universal-connectors
+```
+
+Development: start `connectors serve --reload` and `npm run dev`. Open the Vite origin. Production: `npm run build` then `connectors serve`, or run the Docker image. One process, one port.

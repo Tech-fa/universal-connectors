@@ -1,0 +1,82 @@
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+from fastapi import APIRouter, FastAPI, HTTPException
+from fastapi.responses import FileResponse, JSONResponse
+from starlette.requests import Request
+from starlette.responses import Response
+
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+INDEX_FILE = STATIC_DIR / "index.html"
+
+RESERVED_PREFIXES = ("/api", "/docs", "/redoc")
+INTEGRATION_PATH = re.compile(r"^/[^/]+-integration(?:/|$)")
+
+app = FastAPI(title="Universal Connectors")
+api_router = APIRouter(prefix="/api")
+app.include_router(api_router)
+
+
+def is_reserved_path(path: str) -> bool:
+    if path == "/openapi.json" or path.startswith("/openapi.json/"):
+        return True
+    for prefix in RESERVED_PREFIXES:
+        if path == prefix or path.startswith(prefix + "/"):
+            return True
+    return INTEGRATION_PATH.match(path) is not None
+
+
+def safe_static_file(relative_path: str) -> Path | None:
+    if not relative_path or relative_path.endswith("/"):
+        return None
+    candidate = (STATIC_DIR / relative_path).resolve()
+    try:
+        candidate.relative_to(STATIC_DIR.resolve())
+    except ValueError:
+        return None
+    if candidate.is_file():
+        return candidate
+    return None
+
+
+def spa_index() -> FileResponse:
+    if not INDEX_FILE.is_file():
+        raise HTTPException(
+            status_code=503,
+            detail="Frontend build is missing. Run npm run build in frontend/.",
+        )
+    return FileResponse(INDEX_FILE, media_type="text/html")
+
+
+@app.api_route(
+    "/{slug}-integration",
+    methods=["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"],
+    include_in_schema=False,
+)
+@app.api_route(
+    "/{slug}-integration/{path:path}",
+    methods=["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"],
+    include_in_schema=False,
+)
+async def connector_endpoint(slug: str, path: str = "") -> JSONResponse:
+    return JSONResponse({"detail": "Not Found"}, status_code=404)
+
+
+@app.get("/", include_in_schema=False)
+async def spa_root() -> FileResponse:
+    return spa_index()
+
+
+@app.get("/{full_path:path}", include_in_schema=False)
+async def spa_fallback(full_path: str, request: Request) -> Response:
+    path = request.url.path
+    if is_reserved_path(path):
+        return JSONResponse({"detail": "Not Found"}, status_code=404)
+
+    static_file = safe_static_file(full_path)
+    if static_file is not None:
+        return FileResponse(static_file)
+
+    return spa_index()
