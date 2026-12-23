@@ -7,7 +7,7 @@ import uuid
 
 import httpx
 
-from conftest import REPO_ROOT, free_port
+from conftest import REPO_ROOT, TEST_MASTER_KEY, free_port
 
 IMAGE_TAG = "universal-connectors:uc-30-test"
 
@@ -31,6 +31,12 @@ def test_image_serves_app() -> None:
         container_name,
         "-p",
         f"{host_port}:8000",
+        "-e",
+        "DATABASE_URL=postgresql://connectors@localhost:5432/connectors",
+        "-e",
+        f"MASTER_KEYS={TEST_MASTER_KEY}",
+        "-e",
+        "PUBLIC_URL=http://127.0.0.1:8000",
     ]
     workspace = os.environ.get("TRUN_WORKSPACE")
     if workspace:

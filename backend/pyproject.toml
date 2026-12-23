@@ -12,6 +12,7 @@ dependencies = [
   "fastapi",
   "uvicorn[standard]",
   "pydantic>=2",
+  "python-dotenv",
 ]
 
 [project.optional-dependencies]
