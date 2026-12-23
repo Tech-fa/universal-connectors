@@ -7,7 +7,7 @@ from typing import Any
 from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict
 
-from app.connectors.base import ConnectorJob, ResourceType, ui_field
+from app.kit import ConnectorJob, ResourceType, ui_field
 
 router = APIRouter()
 
