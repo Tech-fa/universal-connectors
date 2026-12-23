@@ -6,7 +6,7 @@ from pathlib import Path
 
 import httpx
 
-from conftest import CONNECTORS_BIN, FRONTEND_DIR, free_port, wait_for_http
+from conftest import CONNECTORS_BIN, FRONTEND_DIR, free_port, settings_environ, wait_for_http
 
 VITE_CONFIG = FRONTEND_DIR / "vite.config.ts"
 
@@ -33,6 +33,7 @@ def test_vite_proxies_api_docs_and_connector_paths() -> None:
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
+        env=settings_environ(),
     )
     env = os.environ.copy()
     env["CONNECTORS_BACKEND_URL"] = f"http://127.0.0.1:{backend_port}"

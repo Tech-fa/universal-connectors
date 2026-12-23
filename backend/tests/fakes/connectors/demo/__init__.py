@@ -1,0 +1,130 @@
+"""Demo connector used only by tests."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import APIRouter
+from pydantic import BaseModel, ConfigDict
+
+from app.connectors.base import ConnectorJob, ResourceType, ui_field
+
+router = APIRouter()
+
+
+@router.get("/ping")
+def ping() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+class DemoForm(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "x-ui": {
+                "steps": [
+                    {"id": "account", "title": "Account"},
+                    {"id": "options", "title": "Options"},
+                ]
+            }
+        }
+    )
+
+    account_name: str = ui_field(
+        label="Account name",
+        help="Shown in the catalogue. See [docs](https://example.com/demo).",
+        field_type="text",
+        required=True,
+        step="account",
+        pattern=r"^[A-Za-z0-9_-]+$",
+        min_length=1,
+        max_length=64,
+    )
+    api_token: str = ui_field(
+        label="API token",
+        help="Stored as a secret. See [token help](https://example.com/demo/token).",
+        field_type="secret",
+        required=True,
+        secret=True,
+        step="account",
+    )
+    notes: str = ui_field(
+        label="Notes",
+        help="Optional notes in **markdown**.",
+        field_type="textarea",
+        required=False,
+        default="",
+        step="options",
+    )
+    page_size: int = ui_field(
+        label="Page size",
+        help="How many records to fetch per page.",
+        field_type="number",
+        required=False,
+        default=25,
+        minimum=1,
+        maximum=100,
+        step="options",
+    )
+    enabled: bool = ui_field(
+        label="Enabled",
+        help="Turn sync on or off.",
+        field_type="boolean",
+        required=False,
+        default=True,
+        step="options",
+    )
+    region: str = ui_field(
+        label="Region",
+        help="Choose one region.",
+        field_type="select",
+        required=True,
+        options=["us", "eu"],
+        step="options",
+    )
+    labels: list[str] = ui_field(
+        label="Labels",
+        help="Choose one or more labels.",
+        field_type="multi-select",
+        required=False,
+        default=[],
+        options=["alpha", "beta"],
+        step="options",
+    )
+    start_date: str = ui_field(
+        label="Start date",
+        help="First day to sync.",
+        field_type="date",
+        required=False,
+        default=None,
+        step="options",
+    )
+    mapping_file: str = ui_field(
+        label="Mapping file",
+        help="Upload a JSON mapping file.",
+        field_type="json-file",
+        required=False,
+        default=None,
+        step="options",
+    )
+
+
+def sync_demo(payload: dict[str, Any]) -> dict[str, Any]:
+    result = dict(payload)
+    result["synced"] = True
+    return result
+
+
+def test_connection(config: dict[str, Any]) -> dict[str, Any]:
+    return {"ok": True, "account_name": config.get("account_name")}
+
+
+slug = "demo"
+name = "Demo"
+description = "Fake connector used by tests."
+icon = "demo"
+form = DemoForm
+resource_types = [
+    ResourceType(name="message", fields=("id", "subject", "body")),
+]
+jobs = [ConnectorJob(type="demo.sync", handler=sync_demo)]
+connection_test = test_connection
