@@ -9,8 +9,9 @@ RUN npm run build
 
 FROM python:3.12-slim
 WORKDIR /app
-COPY backend/pyproject.toml backend/README.md ./backend/
+COPY backend/pyproject.toml backend/README.md backend/alembic.ini ./backend/
 COPY backend/app ./backend/app
+COPY backend/alembic ./backend/alembic
 COPY --from=frontend /src/backend/app/static ./backend/app/static
 RUN pip install --no-cache-dir ./backend
 EXPOSE 8000
