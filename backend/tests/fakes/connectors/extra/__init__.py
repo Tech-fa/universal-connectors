@@ -34,6 +34,16 @@ name = "Extra"
 description = "Second fake connector."
 icon = "extra"
 form = ExtraForm
-resource_types = [ResourceType(name="row", fields=("id", "title"))]
+resource_types = [
+    ResourceType(
+        name="row",
+        schema={
+            "type": "object",
+            "required": ["id", "title"],
+            "properties": {"id": {"type": "string"}, "title": {"type": "string"}},
+        },
+        filterable_fields=(),
+    )
+]
 jobs = [ConnectorJob(type="extra.sync", handler=extra_job)]
 connection_test = test_connection

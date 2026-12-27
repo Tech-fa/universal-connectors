@@ -120,8 +120,8 @@ def test_create_shows_once(keys_client: TestClient) -> None:
 
     full_key = created["key"]
     assert KEY_RE.fullmatch(full_key), full_key
-    prefix = full_key.split("_")[1]
-    assert created["prefix"] == prefix
+    prefix = created["prefix"]
+    assert full_key.startswith(f"ck_{prefix}_")
     assert created["name"] == "deploy"
     assert created["scopes"]["integrations"] == "all"
     assert created["status"] == "active"

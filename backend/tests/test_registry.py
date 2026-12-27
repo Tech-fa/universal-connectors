@@ -106,6 +106,43 @@ def test_malformed_declaration_value_is_disabled(
     assert registry.disabled[0].problems
 
 
+def test_invalid_json_schema_is_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.connectors.base import ResourceType
+    from fakes.connectors import extra
+
+    monkeypatch.setattr(
+        extra,
+        "resource_types",
+        [ResourceType(name="row", schema={"type": "not-a-real-type"})],
+    )
+    registry = load_registry(["fakes.connectors.extra", "fakes.connectors.demo"])
+
+    assert list(registry.enabled) == ["demo"]
+    assert [item.slug for item in registry.disabled] == ["extra"]
+    assert registry.disabled[0].problems
+
+
+def test_invalid_resource_name_is_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.connectors.base import ResourceType
+    from fakes.connectors import extra
+
+    monkeypatch.setattr(
+        extra,
+        "resource_types",
+        [
+            ResourceType(
+                name="bad name",
+                schema={"type": "object", "properties": {"id": {"type": "string"}}},
+            )
+        ],
+    )
+    registry = load_registry(["fakes.connectors.extra", "fakes.connectors.demo"])
+
+    assert list(registry.enabled) == ["demo"]
+    assert [item.slug for item in registry.disabled] == ["extra"]
+    assert registry.disabled[0].problems
+
+
 @pytest.mark.parametrize("slug", ["dEmo", "d\u00e9mo", "demo-", "de--mo", "demo\n", "1demo"])
 def test_slug_that_is_not_url_safe_is_disabled(monkeypatch: pytest.MonkeyPatch, slug: str) -> None:
     from fakes.connectors import extra
