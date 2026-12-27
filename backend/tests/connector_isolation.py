@@ -14,13 +14,17 @@ FAKE_CONNECTORS_DIR = BACKEND_DIR / "tests" / "fakes" / "connectors"
 CORE_CONNECTOR_MODULES = frozenset({"__init__", "base", "connection", "registry"})
 
 # Import roots that belong to this project. Everything else is a third-party or stdlib package.
-PROJECT_ROOTS = frozenset({"app", "fakes", "tests"})
+# "backend" is included because the repository root on sys.path makes backend.app importable.
+PROJECT_ROOTS = frozenset({"app", "backend", "fakes", "tests"})
 
 # "from <container> import name" names the imported module in the alias.
 CONTAINERS = frozenset(
     {
         "app",
         "app.connectors",
+        "backend",
+        "backend.app",
+        "backend.app.connectors",
         "fakes",
         "fakes.connectors",
         "tests",

@@ -50,6 +50,8 @@ def test_lint_catches_violations() -> None:
         ("from fakes import connectors", "fakes.connectors"),
         ("import backend.app.db", "backend.app.db"),
         ("from backend.app.connectors import beta", "backend.app.connectors.beta"),
+        ("import backend", "backend"),
+        ("from backend import app", "backend.app"),
         ("import app.kitchen", "app.kitchen"),
     ],
 )
@@ -66,6 +68,8 @@ def test_lint_catches_import_forms(tmp_path: Path, statement: str, imported: str
         "from app import kit",
         "from ... import kit",
         "from backend.app.kit import http",
+        "from backend.app import kit",
+        "import backend.app.kit",
         "from . import client",
         "from .client import fetch",
         "from app.connectors.alpha import client",
