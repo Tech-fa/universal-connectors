@@ -46,3 +46,5 @@ Add new tests under `tests/`. CI runs that pytest suite on each pull request. Wh
 ```bash
 bash scripts/test.sh
 ```
+
+The project suite starts `postgres:16` with Docker. To run the database tests without Docker, set `TEST_POSTGRES_BIN` to the `bin` directory of a local Postgres 16 or later. The Docker image test still needs Docker.
