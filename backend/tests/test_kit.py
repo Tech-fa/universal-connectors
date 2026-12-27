@@ -3,7 +3,10 @@ from __future__ import annotations
 import time
 
 import httpx
+import psycopg
 import pytest
+
+from conftest import reset_database, settings_environ
 
 KIT_EXPORTS = ("store", "vault", "jobs", "http", "errors", "oauth")
 
@@ -25,26 +28,28 @@ def test_kit_exports() -> None:
     assert oauth is kit.oauth
 
 
-def test_jobs_enqueue_persists_a_queued_job(postgres_database: str) -> None:
-    import os
-
-    from conftest import settings_environ
-
-    from app.db import configure_engine, upgrade_to_head
+def test_jobs_enqueue_persists_a_queued_job(
+    postgres_database: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.db import configure_engine, dispose_engine, upgrade_to_head
     from app.kit import jobs
     from app.settings import reset_settings_cache
 
-    env = settings_environ()
-    env["DATABASE_URL"] = postgres_database
-    os.environ.update(env)
+    reset_database(postgres_database)
+    for name, value in settings_environ().items():
+        monkeypatch.setenv(name, value)
     reset_settings_cache()
     configure_engine(postgres_database)
-    upgrade_to_head()
+    try:
+        upgrade_to_head()
+        job = jobs.enqueue("kit.test", {"source": "kit"})
+        with psycopg.connect(postgres_database) as connection:
+            rows = connection.execute("SELECT id, type, payload, status FROM jobs").fetchall()
+    finally:
+        dispose_engine()
+        reset_settings_cache()
 
-    job = jobs.enqueue("kit.test", {"source": "kit"})
-    assert job.type == "kit.test"
-    assert job.payload == {"source": "kit"}
-    assert job.status == "queued"
+    assert rows == [(job.id, "kit.test", {"source": "kit"}, "queued")]
 
 
 def test_http_retries_429_and_5xx_then_succeeds(monkeypatch: pytest.MonkeyPatch) -> None:
