@@ -52,7 +52,7 @@ def lint_connector_tree(connectors_root: Path) -> list[IsolationViolation]:
     container = "fakes.connectors" if connectors_root == FAKE_CONNECTORS_DIR else "app.connectors"
     violations: list[IsolationViolation] = []
     for connector in _connectors(connectors_root):
-        allowed = ("app.kit", f"{container}.{connector.stem}")
+        allowed: tuple[str, ...] = ("app.kit", f"{container}.{connector.stem}")
         if container == "fakes.connectors":
             allowed += (f"tests.{container}.{connector.stem}",)
         files = sorted(connector.rglob("*.py")) if connector.is_dir() else [connector]

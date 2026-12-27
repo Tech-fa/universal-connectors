@@ -4,6 +4,7 @@ import hmac
 import re
 
 from starlette.concurrency import run_in_threadpool
+from starlette.middleware.base import RequestResponseEndpoint
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
@@ -27,7 +28,7 @@ def _normalized_path(path: str) -> str:
     return path
 
 
-async def auth_middleware(request: Request, call_next) -> Response:
+async def auth_middleware(request: Request, call_next: RequestResponseEndpoint) -> Response:
     path = _normalized_path(request.url.path)
     is_connector_path = INTEGRATION_PATH.match(path) is not None
     if not is_connector_path and not path.startswith("/api"):

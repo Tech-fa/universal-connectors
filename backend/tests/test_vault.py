@@ -12,9 +12,9 @@ from typing import Any
 import psycopg
 import pytest
 from alembic import command
+from key_auth import DEMO_SETTINGS, KeyApi, bearer, running_key_api
 
 from conftest import CONNECTORS_BIN, TEST_MASTER_KEY, reset_database, settings_environ
-from key_auth import DEMO_SETTINGS, KeyApi, bearer, running_key_api
 
 TESTS_DIR = Path(__file__).resolve().parent
 if str(TESTS_DIR) not in sys.path:
@@ -47,7 +47,8 @@ def _save_secret(api: KeyApi, secret: str = PLAIN_SECRET) -> str:
         headers=api.csrf,
     )
     assert response.status_code == 200, response.text
-    return response.json()["id"]
+    integration_id: str = response.json()["id"]
+    return integration_id
 
 
 def _table_dump(database_url: str) -> str:

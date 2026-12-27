@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Iterator
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -71,7 +72,7 @@ def _client() -> TestClient:
     return TestClient(app)
 
 
-def _assert_security_headers(response, *, https: bool) -> None:
+def _assert_security_headers(response: Any, *, https: bool) -> None:
     for header in REQUIRED_HEADERS:
         assert header in response.headers, f"missing {header} on {response.request.url}"
     assert response.headers["x-content-type-options"] == "nosniff"
@@ -154,8 +155,9 @@ def test_https_needed(security_env: dict[str, str]) -> None:
 
 
 def test_cors_wildcard_refused() -> None:
-    from app.settings import SettingsError, load_settings
     from test_settings import isolated_environ, valid_values
+
+    from app.settings import SettingsError, load_settings
 
     with pytest.raises(SettingsError) as raised:
         load_settings(
@@ -167,8 +169,9 @@ def test_cors_wildcard_refused() -> None:
 
 
 def test_forwarded_headers_need_trusted_proxy(security_env: dict[str, str]) -> None:
-    from app.auth.service import client_ip
     from starlette.requests import Request
+
+    from app.auth.service import client_ip
 
     _apply_env(security_env)
     scope = {

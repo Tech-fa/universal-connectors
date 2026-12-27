@@ -8,6 +8,7 @@ import pytest
 from fastapi import APIRouter
 from fastapi.testclient import TestClient
 from pydantic import BaseModel, Field
+from pydantic.config import JsonDict
 
 from conftest import TEST_MASTER_KEY, admin_environ, reset_database, sign_in
 
@@ -106,8 +107,9 @@ def test_malformed_declaration_value_is_disabled(
 
 
 def test_invalid_json_schema_is_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
-    from app.connectors.base import ResourceType
     from fakes.connectors import extra
+
+    from app.connectors.base import ResourceType
 
     monkeypatch.setattr(
         extra,
@@ -122,8 +124,9 @@ def test_invalid_json_schema_is_disabled(monkeypatch: pytest.MonkeyPatch) -> Non
 
 
 def test_invalid_resource_name_is_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
-    from app.connectors.base import ResourceType
     from fakes.connectors import extra
+
+    from app.connectors.base import ResourceType
 
     monkeypatch.setattr(
         extra,
@@ -164,7 +167,7 @@ def test_slug_that_is_not_url_safe_is_disabled(monkeypatch: pytest.MonkeyPatch, 
     ],
 )
 def test_form_field_with_broken_hints_is_disabled(
-    monkeypatch: pytest.MonkeyPatch, hints: dict[str, str], problem: str
+    monkeypatch: pytest.MonkeyPatch, hints: JsonDict, problem: str
 ) -> None:
     from fakes.connectors import extra
 

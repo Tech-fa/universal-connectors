@@ -75,7 +75,7 @@ def integration_client(postgres_database: str) -> Iterator[TestClient]:
     registry.CONNECTORS[:] = ["fakes.connectors.demo"]
     try:
         with TestClient(app) as client:
-            client.csrf_token = sign_in(client)  # type: ignore[attr-defined]
+            client.csrf_token = sign_in(client)
             yield client
     finally:
         registry.CONNECTORS[:] = original
@@ -105,7 +105,7 @@ def _spy_demo_connection_test() -> list[dict[str, Any]]:
 
 
 def _csrf_headers(client: TestClient) -> dict[str, str]:
-    return {"X-CSRF-Token": client.csrf_token}  # type: ignore[attr-defined]
+    return {"X-CSRF-Token": client.csrf_token}
 
 
 def _save_demo(client: TestClient, settings: dict[str, Any]) -> Any:

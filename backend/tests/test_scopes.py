@@ -2,11 +2,11 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Iterator
+from typing import Any
 
 import pytest
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
-
 from key_auth import DEMO_SETTINGS, KeyApi, bearer, running_key_api
 
 DEMO_BODY = {"connector_slug": "demo", "settings": DEMO_SETTINGS}
@@ -28,7 +28,7 @@ def connector_api(api: KeyApi) -> TestClient:
 
     app = FastAPI()
     app.middleware("http")(auth_middleware)
-    app.add_exception_handler(ApiAuthError, api_auth_error_handler)
+    app.add_exception_handler(ApiAuthError, api_auth_error_handler)  # type: ignore[arg-type]  # Starlette types exc as Exception
 
     def answer(integration_id: uuid.UUID) -> dict[str, str]:
         return {"id": str(integration_id)}
@@ -46,7 +46,7 @@ def connector_api(api: KeyApi) -> TestClient:
     return TestClient(app)
 
 
-def _assert_missing(response, scope: str) -> None:
+def _assert_missing(response: Any, scope: str) -> None:
     assert response.status_code == 403, response.text
     error = response.json()["error"]
     assert error["code"] == "scope_missing"
@@ -142,7 +142,7 @@ def test_key_management_by_key(api: KeyApi) -> None:
     limited = bearer(api.create_key("demo", ("read", "manage")))
     writer = api.create_key("all", ("write",))
 
-    def body(*permissions: str) -> dict:
+    def body(*permissions: str) -> dict[str, Any]:
         return {"name": "child", "scopes": {"integrations": "all", "permissions": permissions}}
 
     assert client.get("/api/keys", headers=reader).status_code == 200

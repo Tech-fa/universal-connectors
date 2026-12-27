@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import ipaddress
 import os
 import re
 import shutil
@@ -12,10 +13,14 @@ import time
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import httpx
 import psycopg
 import pytest
+from fastapi.testclient import TestClient
+from psycopg.conninfo import conninfo_to_dict
+from sqlalchemy.engine import make_url
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 BACKEND_DIR = REPO_ROOT / "backend"
@@ -26,6 +31,8 @@ TEST_MASTER_KEY = base64.standard_b64encode(bytes(range(32))).decode("ascii")
 TEST_DATABASE_URL = "postgresql://connectors@127.0.0.1:5432/connectors"
 TEST_ADMIN_EMAIL = "admin@example.com"
 TEST_ADMIN_PASSWORD = "test-admin-password"
+# Hosts the network guard blocked during the current test.
+BLOCKED_CALLS: list[str] = []
 
 
 def settings_environ(base: dict[str, str] | None = None) -> dict[str, str]:
@@ -206,9 +213,125 @@ def listening_ports(pid: int) -> set[int]:
     return ports
 
 
+def allowed_host(host: object) -> bool:
+    if isinstance(host, bytes):
+        host = host.decode("ascii", "replace")
+    if host is None or host in ("", "localhost"):
+        return True
+    configured = os.environ.get("TEST_DATABASE_URL")
+    if configured and host == make_url(configured).host:
+        return True
+    try:
+        address = ipaddress.ip_address(str(host))
+    except ValueError:
+        return False
+    return address.is_loopback or address.is_unspecified
+
+
+def check_host(host: object) -> None:
+    # pytest.fail raises a BaseException, so "except Exception" in the code
+    # under test cannot hide the blocked call.
+    if not allowed_host(host):
+        BLOCKED_CALLS.append(repr(host))
+        pytest.fail(f"Network guard: a test tried to reach {host!r}. Mock the call instead.")
+
+
+def fail_on_blocked_calls() -> None:
+    hosts = ", ".join(BLOCKED_CALLS)
+    BLOCKED_CALLS.clear()
+    if hosts:
+        pytest.fail(f"Network guard: this test tried to reach {hosts}. Mock the call instead.")
+
+
+def check_address(address: object) -> None:
+    # Unix socket addresses are plain strings or bytes and stay on this machine.
+    if isinstance(address, tuple):
+        check_host(address[0])
+
+
+def check_conninfo(conninfo: str, params: dict[str, Any]) -> None:
+    names = {"host", "hostaddr"}
+    parsed = conninfo_to_dict(conninfo, **{k: v for k, v in params.items() if k in names})
+    for name, variable in (("host", "PGHOST"), ("hostaddr", "PGHOSTADDR")):
+        for host in str(parsed.get(name) or os.environ.get(variable, "")).split(","):
+            if not host.startswith("/"):
+                check_host(host)
+
+
 @pytest.fixture(scope="session", autouse=True)
-def postgres_database() -> Iterator[str]:
+def network_guard() -> Iterator[None]:
+    """Fail any test that connects to a host other than localhost or the test database.
+
+    It covers this process. Programs a test starts, such as npm, are not covered.
+    """
+    real_getaddrinfo = socket.getaddrinfo
+    real_connect = socket.socket.connect
+    real_connect_ex = socket.socket.connect_ex
+    real_sendto = socket.socket.sendto
+    real_psycopg_connect = psycopg.Connection.connect
+    real_psycopg_async_connect = psycopg.AsyncConnection.connect
+
+    def getaddrinfo(host: Any, *args: Any, **kwargs: Any) -> Any:
+        check_host(host)
+        return real_getaddrinfo(host, *args, **kwargs)
+
+    def connect(sock: socket.socket, address: Any) -> None:
+        check_address(address)
+        real_connect(sock, address)
+
+    def connect_ex(sock: socket.socket, address: Any) -> int:
+        check_address(address)
+        return real_connect_ex(sock, address)
+
+    def sendto(sock: socket.socket, data: Any, *args: Any) -> int:
+        check_address(args[-1])
+        return real_sendto(sock, data, *args)
+
+    def psycopg_connect(conninfo: str = "", **kwargs: Any) -> Any:
+        check_conninfo(conninfo, kwargs)
+        return real_psycopg_connect(conninfo, **kwargs)
+
+    async def psycopg_async_connect(conninfo: str = "", **kwargs: Any) -> Any:
+        check_conninfo(conninfo, kwargs)
+        return await real_psycopg_async_connect(conninfo, **kwargs)
+
+    with pytest.MonkeyPatch.context() as patch:
+        # A proxy on localhost would carry outside calls past the guard.
+        for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"):
+            patch.delenv(name, raising=False)
+            patch.delenv(name.lower(), raising=False)
+        patch.setenv("NO_PROXY", "*")
+        patch.setenv("no_proxy", "*")
+        patch.setattr(socket, "getaddrinfo", getaddrinfo)
+        patch.setattr(socket.socket, "connect", connect)
+        patch.setattr(socket.socket, "connect_ex", connect_ex)
+        patch.setattr(socket.socket, "sendto", sendto)
+        patch.setattr(psycopg, "connect", psycopg_connect)
+        patch.setattr(psycopg.Connection, "connect", psycopg_connect)
+        patch.setattr(psycopg.AsyncConnection, "connect", psycopg_async_connect)
+        yield
+
+
+@pytest.fixture(autouse=True)
+def no_blocked_calls(network_guard: None) -> Iterator[None]:
+    """Fail the test even when the guard's error never reached it.
+
+    That happens when the call ran in another thread, such as the job worker.
+    """
+    yield
+    fail_on_blocked_calls()
+
+
+@pytest.fixture(scope="session", autouse=True)
+def postgres_database(network_guard: None) -> Iterator[str]:
     global TEST_DATABASE_URL
+    provided = os.environ.get("TEST_DATABASE_URL")
+    if provided:
+        # Tests drop every table in it, so it must be a throwaway database.
+        TEST_DATABASE_URL = provided
+        os.environ["DATABASE_URL"] = provided
+        yield provided
+        return
     name, url, _port = start_postgres()
     TEST_DATABASE_URL = url
     os.environ["DATABASE_URL"] = url
@@ -257,12 +380,12 @@ def admin_environ(base: dict[str, str] | None = None) -> dict[str, str]:
     return env
 
 
-def sign_in(client) -> str:
+def sign_in(client: TestClient) -> str:
     response = client.post(
         "/api/auth/sign-in",
         json={"email": TEST_ADMIN_EMAIL, "password": TEST_ADMIN_PASSWORD},
     )
     assert response.status_code == 200, response.text
-    token = response.json()["csrf_token"]
+    token: str = response.json()["csrf_token"]
     assert token
     return token

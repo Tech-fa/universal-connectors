@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import threading
+from typing import Any
 
 from sqlalchemy import select, update
 from sqlalchemy.exc import OperationalError
@@ -65,7 +66,7 @@ def claim_due_job() -> Job | None:
         session.close()
 
 
-def finish_job(job_id: object, *, status: str, payload: dict | None, error: str | None) -> None:
+def finish_job(job_id: object, *, status: str, payload: dict[str, Any] | None, error: str | None) -> None:
     now = utcnow()
     session = get_session_factory()()
     try:
@@ -83,7 +84,7 @@ def finish_job(job_id: object, *, status: str, payload: dict | None, error: str 
         session.close()
 
 
-def save_outcome(job_id: object, *, status: str, payload: dict | None, error: str | None) -> None:
+def save_outcome(job_id: object, *, status: str, payload: dict[str, Any] | None, error: str | None) -> None:
     """Save a finished job, waiting out a database outage so the job is not left running."""
     if error is not None:
         error = error.replace("\x00", "")  # Postgres text cannot hold NUL

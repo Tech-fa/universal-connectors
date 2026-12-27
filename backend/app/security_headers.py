@@ -4,6 +4,7 @@ import ipaddress
 import re
 from urllib.parse import urlparse
 
+from starlette.middleware.base import RequestResponseEndpoint
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
@@ -140,7 +141,7 @@ def oauth_https_error(settings: Settings) -> JSONResponse:
     )
 
 
-async def security_middleware(request: Request, call_next) -> Response:
+async def security_middleware(request: Request, call_next: RequestResponseEndpoint) -> Response:
     settings = load_settings()
     apply_trusted_proxy(request, settings)
     path = request.url.path
@@ -148,7 +149,7 @@ async def security_middleware(request: Request, call_next) -> Response:
     allowed_origin = _cors_origin_allowed(origin, settings)
 
     if is_oauth_callback_path(path) and not oauth_https_allowed(settings):
-        response = oauth_https_error(settings)
+        response: Response = oauth_https_error(settings)
         if allowed_origin and origin is not None:
             _apply_cors_headers(response, origin)
         apply_security_headers(response, path, settings)

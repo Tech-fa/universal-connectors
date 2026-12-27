@@ -28,5 +28,6 @@ These names are not read by the running app.
 | Name | What it does |
 | --- | --- |
 | `CONNECTORS_BACKEND_URL` | Vite proxy target. Default `http://127.0.0.1:8000`. See [`frontend/vite.config.ts`](../../frontend/vite.config.ts). |
+| `TEST_DATABASE_URL` | Postgres URL of a server that is already running, used by the backend tests instead of starting one. The tests drop every table in it, so use a throwaway database. CI sets it to its Postgres 16 service. A few tests still start their own Postgres. See [`backend/tests/conftest.py`](../../backend/tests/conftest.py) and [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml). |
 | `TEST_POSTGRES_BIN` | Directory of local Postgres 16+ binaries so database tests can run without Docker. See [`backend/tests/conftest.py`](../../backend/tests/conftest.py). |
 | `TRUN_WORKSPACE` | When set, test Postgres containers are labelled `trun.workspace` with this value. See [`backend/tests/conftest.py`](../../backend/tests/conftest.py) and [`backend/tests/test_docker_image.py`](../../backend/tests/test_docker_image.py). |

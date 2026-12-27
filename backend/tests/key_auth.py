@@ -25,7 +25,7 @@ class KeyApi:
         self.database_url = database_url
         self.csrf = {"X-CSRF-Token": sign_in(admin)}
 
-    def create_key(self, integrations: Any = "all", permissions: tuple[str, ...] = ("read",)) -> dict:
+    def create_key(self, integrations: Any = "all", permissions: tuple[str, ...] = ("read",)) -> dict[str, Any]:
         response = self.admin.post(
             "/api/keys",
             json={
@@ -35,7 +35,8 @@ class KeyApi:
             headers=self.csrf,
         )
         assert response.status_code == 201, response.text
-        return response.json()
+        created: dict[str, Any] = response.json()
+        return created
 
     def create_integration(self, slug: str) -> str:
         settings = DEMO_SETTINGS if slug == "demo" else {"title": "x"}
@@ -45,7 +46,8 @@ class KeyApi:
             headers=self.csrf,
         )
         assert response.status_code == 200, response.text
-        return response.json()["id"]
+        integration_id: str = response.json()["id"]
+        return integration_id
 
     def set_column(self, key_id: str, column: str, value: datetime) -> None:
         with psycopg.connect(self.database_url) as connection:
@@ -57,10 +59,11 @@ class KeyApi:
                 "SELECT last_used_at FROM api_keys WHERE id = %s", (key_id,)
             ).fetchone()
         assert row is not None
-        return row[0]
+        value: datetime | None = row[0]
+        return value
 
 
-def bearer(key: dict) -> dict[str, str]:
+def bearer(key: dict[str, Any]) -> dict[str, str]:
     return {"Authorization": f"Bearer {key['key']}"}
 
 
