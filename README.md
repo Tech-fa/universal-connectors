@@ -13,6 +13,8 @@ cp .env.example .env
 backend/.venv/bin/connectors serve
 ```
 
+On start, `connectors serve` applies Alembic migrations. `connectors migrate` applies the same pending migrations and exits. `GET /api/health` reports status, version, database reachability, and worker state without authentication.
+
 Open http://127.0.0.1:8000 for the Vue app and http://127.0.0.1:8000/docs for API docs.
 
 ## Development
@@ -44,3 +46,5 @@ Add new tests under `tests/`. CI runs that pytest suite on each pull request. Wh
 ```bash
 bash scripts/test.sh
 ```
+
+The project suite starts `postgres:16` with Docker. To run the database tests without Docker, set `TEST_POSTGRES_BIN` to the `bin` directory of a local Postgres 16 or later. The Docker image test still needs Docker.
