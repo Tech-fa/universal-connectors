@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -190,9 +191,9 @@ def declaration_problems(module: Any) -> list[str]:
 
 
 def _valid_slug(slug: str) -> bool:
-    if not slug or slug[0] < "a" or slug[0] > "z":
-        return False
-    return all(char.isalnum() or char == "-" for char in slug)
+    """Slugs become URL segments: lowercase ASCII words joined by single hyphens."""
+
+    return re.fullmatch(r"[a-z][a-z0-9]*(-[a-z0-9]+)*", slug) is not None
 
 
 def _form_problems(schema: dict[str, Any]) -> list[str]:
@@ -201,17 +202,22 @@ def _form_problems(schema: dict[str, Any]) -> list[str]:
     if not properties:
         problems.append("form schema has no fields")
         return problems
-    steps = ((schema.get("x-ui") or {}).get("steps")) if isinstance(schema.get("x-ui"), dict) else None
+    form_hints = schema.get("x-ui")
+    steps = form_hints.get("steps") if isinstance(form_hints, dict) else None
+    step_ids = {step.get("id") for step in steps or []}
     for field_name, field_schema in properties.items():
         hints = field_schema.get("x-ui")
         if not isinstance(hints, dict):
             problems.append(f"form field {field_name} is missing x-ui hints")
             continue
+        label = hints.get("label")
+        if not isinstance(label, str) or not label.strip():
+            problems.append(f"form field {field_name} is missing a label")
         field_type = hints.get("type")
         if field_type not in FIELD_TYPES:
             problems.append(f"form field {field_name} has an unsupported type")
         if field_type == "secret" and hints.get("secret") is not True:
             problems.append(f"form field {field_name} must set secret true")
-        if steps and hints.get("step") and hints["step"] not in {step.get("id") for step in steps}:
+        if hints.get("step") and hints["step"] not in step_ids:
             problems.append(f"form field {field_name} uses an unknown step")
     return problems
