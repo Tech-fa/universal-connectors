@@ -30,6 +30,7 @@ async function signOut() {
     <h1>Universal Connectors</h1>
     <p v-if="email">Signed in as {{ email }}.</p>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
+    <p><RouterLink to="/keys">API keys</RouterLink></p>
     <button type="button" @click="signOut">Sign out</button>
   </main>
 </template>
