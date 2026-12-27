@@ -4,13 +4,33 @@ import os
 import subprocess
 import time
 import uuid
-from urllib.parse import urlparse
 
 import httpx
 
-from conftest import REPO_ROOT, TEST_MASTER_KEY, free_port
+from conftest import (
+    REPO_ROOT,
+    TEST_MASTER_KEY,
+    free_port,
+    start_postgres,
+    stop_postgres,
+)
 
 IMAGE_TAG = "universal-connectors:uc-30-test"
+
+
+def bridge_address(container: str) -> str:
+    # The published Postgres port is bound to the host loopback, which other
+    # containers cannot reach on Linux. The bridge address works everywhere.
+    return subprocess.check_output(
+        [
+            "docker",
+            "inspect",
+            "-f",
+            "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}",
+            container,
+        ],
+        text=True,
+    ).strip()
 
 
 def test_image_serves_app() -> None:
@@ -22,20 +42,26 @@ def test_image_serves_app() -> None:
     )
     assert build.returncode == 0, build.stdout + build.stderr
 
+    postgres_name, _url, _port = start_postgres()
+    try:
+        assert_image_serves(bridge_address(postgres_name))
+    finally:
+        stop_postgres(postgres_name)
+
+
+def assert_image_serves(database_host: str) -> None:
     host_port = free_port()
     container_name = f"uc-30-{uuid.uuid4().hex[:8]}"
-    database_port = urlparse(os.environ["DATABASE_URL"]).port
     run_cmd = [
         "docker",
         "run",
         "-d",
         "--name",
         container_name,
-        "--add-host=host.docker.internal:host-gateway",
         "-p",
         f"{host_port}:8000",
         "-e",
-        f"DATABASE_URL=postgresql://connectors@host.docker.internal:{database_port}/connectors",
+        f"DATABASE_URL=postgresql://connectors@{database_host}:5432/connectors",
         "-e",
         f"MASTER_KEYS={TEST_MASTER_KEY}",
         "-e",
@@ -66,6 +92,13 @@ def test_image_serves_app() -> None:
             except Exception as exc:  # noqa: BLE001 - retry until the container is up
                 last_error = str(exc)
             time.sleep(0.5)
-        assert root_ok and docs_ok, f"container did not serve / and /docs within 30s: {last_error}"
+        if not (root_ok and docs_ok):
+            logs = subprocess.run(
+                ["docker", "logs", container_name], capture_output=True, text=True
+            )
+            raise AssertionError(
+                f"container did not serve / and /docs within 30s: {last_error}\n"
+                f"{logs.stdout}{logs.stderr}"
+            )
     finally:
         subprocess.run(["docker", "rm", "-f", container_name], capture_output=True, text=True)

@@ -65,6 +65,12 @@ def load_registry(modules: list[str] | None = None) -> Registry:
 
     for module_path in selected:
         loaded, failure = _load_one(module_path)
+        if loaded is not None and loaded.slug in enabled:
+            failure = DisabledConnector(
+                slug=loaded.slug,
+                module=module_path,
+                problems=[f"duplicate slug {loaded.slug}"],
+            )
         if failure is not None:
             disabled.append(failure)
             logger.warning(
@@ -74,15 +80,6 @@ def load_registry(modules: list[str] | None = None) -> Registry:
             )
             continue
         assert loaded is not None
-        if loaded.slug in enabled:
-            disabled.append(
-                DisabledConnector(
-                    slug=loaded.slug,
-                    module=module_path,
-                    problems=[f"duplicate slug {loaded.slug}"],
-                )
-            )
-            continue
         enabled[loaded.slug] = loaded
 
     _registry = Registry(enabled=enabled, disabled=disabled, started=True)
@@ -130,7 +127,10 @@ def _load_one(module_path: str) -> tuple[LoadedConnector | None, DisabledConnect
             problems=[f"import failed: {exc}"],
         )
 
-    problems = declaration_problems(module)
+    try:
+        problems = declaration_problems(module)
+    except Exception as exc:  # noqa: BLE001 - a malformed value must not stop startup
+        problems = [f"declaration is invalid: {exc}"]
     slug = getattr(module, "slug", None)
     recorded_slug = slug.strip() if isinstance(slug, str) and slug.strip() else fallback_slug
     if problems:
