@@ -15,11 +15,12 @@ Self-hosted FastAPI + Vue app served as one process.
 - `backend/app/cli.py` — `connectors serve` (default port 8000) and `connectors migrate`.
 - `backend/app/db.py` — SQLAlchemy 2 engine and session bound to `DATABASE_URL`.
 - `backend/alembic/` — Alembic environment and revisions. Applied on serve start.
-- `backend/tests/` — routing, SPA fallback, Vite proxy, frontend build, Docker image, migrations, health.
+- `backend/tests/` — routing, SPA fallback, Vite proxy, frontend build, Docker image, migrations, health, required stack. `conftest.py` blocks connections to outside hosts, so mock them.
 - `frontend/` — Vue 3, TypeScript, Vite, Vue Router history mode.
 - `Dockerfile` — builds the Vue app, installs the backend, runs `connectors serve`.
 - `.github/workflows/ci.yml` — runs `bash scripts/ci.sh` on every pull request.
-- `tests/` — repo-level pytest suite. CI runs this, then `scripts/test.sh` when present.
+- `tests/` — repo-level pytest suite. CI runs this, then `scripts/test.sh`.
+- `frontend/tests/` — Vitest tests.
 
 Reserved prefixes that must not fall through to `index.html`: `/api`, `/docs`, `/redoc`, `/openapi.json`, and any path matching `/{slug}-integration/`. Any other path returns the Vue `index.html`.
 
@@ -39,7 +40,8 @@ cd frontend && npm run build
 
 # Tests
 bash scripts/ci.sh
-bash scripts/test.sh
+bash scripts/test.sh            # ruff, mypy, pytest, eslint, vue-tsc, Vitest
+bash scripts/test.sh backend    # or: frontend
 
 # Image
 docker build -t universal-connectors .

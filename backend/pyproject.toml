@@ -11,9 +11,9 @@ requires-python = ">=3.12"
 dependencies = [
   "fastapi",
   "uvicorn[standard]",
-  "pydantic>=2",
+  "pydantic>=2,<3",
   "python-dotenv",
-  "sqlalchemy>=2",
+  "sqlalchemy>=2,<3",
   "alembic",
   "psycopg[binary]",
 ]
@@ -22,6 +22,9 @@ dependencies = [
 dev = [
   "pytest",
   "httpx",
+  "mypy>=2.5,<3",
+  "packaging",
+  "ruff>=0.17,<0.18",
 ]
 
 [project.scripts]
@@ -35,3 +38,26 @@ app = ["static/**/*", "static/.gitkeep"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+
+[tool.ruff.lint]
+# Listed in full so that a new ruff release cannot change the rules.
+select = ["E4", "E7", "E9", "F", "I"]
+
+[tool.ruff.lint.isort]
+# backend/alembic would otherwise make ruff treat the alembic package as ours.
+known-third-party = ["alembic"]
+known-first-party = ["app", "conftest"]
+
+[tool.ruff.lint.per-file-ignores]
+# "alembic revision" generates these files with its own import order.
+"alembic/versions/*" = ["F401", "I001"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["app", "tests", "alembic/env.py"]
+mypy_path = "tests"

@@ -41,10 +41,14 @@ GitHub Actions runs CI on every pull request.
 bash scripts/ci.sh
 ```
 
-Add new tests under `tests/`. CI runs that pytest suite on each pull request. When `scripts/test.sh` is present, CI runs that project suite too.
+Add new tests under `tests/`. CI runs that pytest suite on each pull request. It then runs the project suite in `scripts/test.sh`: ruff, mypy and pytest for the backend, and eslint, vue-tsc and Vitest for the frontend.
 
 ```bash
-bash scripts/test.sh
+bash scripts/test.sh            # everything
+bash scripts/test.sh backend    # ruff, mypy, pytest
+bash scripts/test.sh frontend   # eslint, vue-tsc, Vitest
 ```
 
-The project suite starts `postgres:16` with Docker. To run the database tests without Docker, set `TEST_POSTGRES_BIN` to the `bin` directory of a local Postgres 16 or later. The Docker image test still needs Docker.
+A backend test fails if it connects to any host other than localhost or the test database. Mock outside services instead. The guard is the `network_guard` fixture in `backend/tests/conftest.py`. It does not cover programs that a test starts.
+
+The project suite starts `postgres:16` with Docker. To use a server that is already running, set `TEST_DATABASE_URL` to a throwaway database: the tests drop everything in it. To run without Docker, set `TEST_POSTGRES_BIN` to the `bin` directory of a local Postgres 16 or later. The Docker image test always needs Docker.

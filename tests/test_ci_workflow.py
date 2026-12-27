@@ -52,6 +52,12 @@ def test_ci_workflow_runs_repo_tests_and_project_suite() -> None:
     )
 
 
+def test_project_suite_runs_every_check() -> None:
+    script = (REPO_ROOT / "scripts" / "test.sh").read_text(encoding="utf-8")
+    for command in ("ruff check", "mypy", "pytest", "eslint", "vue-tsc", "vitest run"):
+        assert command in script, f"scripts/test.sh must run {command}"
+
+
 def test_ci_workflow_uses_read_only_token() -> None:
     text = workflow_text()
     assert "contents: read" in text
