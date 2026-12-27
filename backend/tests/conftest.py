@@ -31,6 +31,8 @@ TEST_MASTER_KEY = base64.standard_b64encode(bytes(range(32))).decode("ascii")
 TEST_DATABASE_URL = "postgresql://connectors@127.0.0.1:5432/connectors"
 TEST_ADMIN_EMAIL = "admin@example.com"
 TEST_ADMIN_PASSWORD = "test-admin-password"
+# Hosts the network guard blocked during the current test.
+BLOCKED_CALLS: list[str] = []
 
 
 def settings_environ(base: dict[str, str] | None = None) -> dict[str, str]:
@@ -230,7 +232,15 @@ def check_host(host: object) -> None:
     # pytest.fail raises a BaseException, so "except Exception" in the code
     # under test cannot hide the blocked call.
     if not allowed_host(host):
+        BLOCKED_CALLS.append(repr(host))
         pytest.fail(f"Network guard: a test tried to reach {host!r}. Mock the call instead.")
+
+
+def fail_on_blocked_calls() -> None:
+    hosts = ", ".join(BLOCKED_CALLS)
+    BLOCKED_CALLS.clear()
+    if hosts:
+        pytest.fail(f"Network guard: this test tried to reach {hosts}. Mock the call instead.")
 
 
 def check_address(address: object) -> None:
@@ -300,6 +310,16 @@ def network_guard() -> Iterator[None]:
         patch.setattr(psycopg.Connection, "connect", psycopg_connect)
         patch.setattr(psycopg.AsyncConnection, "connect", psycopg_async_connect)
         yield
+
+
+@pytest.fixture(autouse=True)
+def no_blocked_calls(network_guard: None) -> Iterator[None]:
+    """Fail the test even when the guard's error never reached it.
+
+    That happens when the call ran in another thread, such as the job worker.
+    """
+    yield
+    fail_on_blocked_calls()
 
 
 @pytest.fixture(scope="session", autouse=True)

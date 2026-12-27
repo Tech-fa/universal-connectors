@@ -49,6 +49,6 @@ bash scripts/test.sh backend    # ruff, mypy, pytest
 bash scripts/test.sh frontend   # eslint, vue-tsc, Vitest
 ```
 
-A backend test fails if it connects to any host other than localhost or the test database. Mock outside services instead. The guard is the `network_guard` fixture in `backend/tests/conftest.py`. It does not cover programs that a test starts.
+A backend test fails if it connects to any host other than localhost or the test database, also when the call runs in a background thread. Mock outside services instead. The guard is the `network_guard` fixture in `backend/tests/conftest.py`. It does not cover programs that a test starts.
 
 The project suite starts `postgres:16` with Docker. To use a server that is already running, set `TEST_DATABASE_URL` to a throwaway database: the tests drop everything in it. To run without Docker, set `TEST_POSTGRES_BIN` to the `bin` directory of a local Postgres 16 or later. The Docker image test always needs Docker.
