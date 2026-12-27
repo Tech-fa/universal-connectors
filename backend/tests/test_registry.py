@@ -4,6 +4,7 @@ import os
 import sys
 from pathlib import Path
 
+import pytest
 from fastapi import APIRouter
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
@@ -86,6 +87,20 @@ def test_broken_connector_disabled(postgres_database: str) -> None:
                 os.environ.pop(key, None)
             else:
                 os.environ[key] = value
+
+
+@pytest.mark.parametrize("attribute", ["jobs", "resource_types"])
+def test_malformed_declaration_value_is_disabled(
+    monkeypatch: pytest.MonkeyPatch, attribute: str
+) -> None:
+    from fakes.connectors import extra
+
+    monkeypatch.setattr(extra, attribute, 5)
+    registry = load_registry(["fakes.connectors.extra", "fakes.connectors.demo"])
+
+    assert list(registry.enabled) == ["demo"]
+    assert [item.slug for item in registry.disabled] == ["extra"]
+    assert registry.disabled[0].problems
 
 
 def test_adding_connector_needs_one_line() -> None:

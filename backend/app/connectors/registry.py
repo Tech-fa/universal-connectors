@@ -130,7 +130,10 @@ def _load_one(module_path: str) -> tuple[LoadedConnector | None, DisabledConnect
             problems=[f"import failed: {exc}"],
         )
 
-    problems = declaration_problems(module)
+    try:
+        problems = declaration_problems(module)
+    except Exception as exc:  # noqa: BLE001 - a malformed value must not stop startup
+        problems = [f"declaration is invalid: {exc}"]
     slug = getattr(module, "slug", None)
     recorded_slug = slug.strip() if isinstance(slug, str) and slug.strip() else fallback_slug
     if problems:
