@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
+from typing import Any, NoReturn
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -47,7 +47,7 @@ def _check_grant(request: Request, permissions: list[str]) -> None:
         check_permission(request, permission)
 
 
-def _raise(exc: ApiKeyError) -> None:
+def _raise(exc: ApiKeyError) -> NoReturn:
     raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
 

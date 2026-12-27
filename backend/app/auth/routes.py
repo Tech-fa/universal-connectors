@@ -3,8 +3,8 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from app.auth.rate_limit import clear_failures, is_rate_limited, record_failure
 from app.auth.models import User
+from app.auth.rate_limit import clear_failures, is_rate_limited, record_failure
 from app.auth.service import (
     authenticate,
     clear_session_cookie,

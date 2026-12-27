@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Iterator
+from typing import Any
 
+import httpx
 import psycopg
 import pytest
-
 from key_auth import DEMO_SETTINGS, KeyApi, bearer, running_key_api
 
 
@@ -19,8 +20,9 @@ def api(postgres_database: str) -> Iterator[KeyApi]:
         demo.ping_calls.clear()
 
 
-def _ping(api: KeyApi, integration_id: str, key: dict) -> object:
-    return api.anonymous.get(f"/demo-integration/{integration_id}/ping", headers=bearer(key))
+def _ping(api: KeyApi, integration_id: str, key: dict[str, Any]) -> httpx.Response:
+    response: httpx.Response = api.anonymous.get(f"/demo-integration/{integration_id}/ping", headers=bearer(key))
+    return response
 
 
 def _set_status(api: KeyApi, integration_id: str, status: str) -> None:
@@ -31,11 +33,12 @@ def _set_status(api: KeyApi, integration_id: str, status: str) -> None:
         )
 
 
-def _error_code(response) -> str:
+def _error_code(response: httpx.Response) -> str:
     payload = response.json()
     error = payload.get("error") if isinstance(payload, dict) else None
     assert isinstance(error, dict), payload
-    return error["code"]
+    code: str = error["code"]
+    return code
 
 
 def test_handler_receives_context(api: KeyApi) -> None:

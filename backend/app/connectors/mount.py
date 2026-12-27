@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 from uuid import UUID
 
@@ -65,7 +66,7 @@ def _fallback_index(app: FastAPI) -> int:
     return len(app.router.routes)
 
 
-def _guard_for(slug: str):
+def _guard_for(slug: str) -> Callable[[Request, str], None]:
     def guard(request: Request, integration_id: str) -> None:
         require_connector(request, slug)
         parsed_id = _parse_integration_id(integration_id)

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 from pydantic import BaseModel, ConfigDict
 
 from app.connectors.base import export_form_schema, ui_field
@@ -108,10 +110,11 @@ class FixtureForm(BaseModel):
     )
 
 
-def _ui(schema: dict, field_name: str) -> dict:
+def _ui(schema: dict[str, Any], field_name: str) -> dict[str, Any]:
     field_schema = schema["properties"][field_name]
     assert "x-ui" in field_schema, f"{field_name} is missing x-ui"
-    return field_schema["x-ui"]
+    hints: dict[str, Any] = field_schema["x-ui"]
+    return hints
 
 
 def test_ui_hints() -> None:

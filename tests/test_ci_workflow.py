@@ -52,6 +52,22 @@ def test_ci_workflow_runs_repo_tests_and_project_suite() -> None:
     )
 
 
+def test_project_suite_runs_every_check() -> None:
+    script = (REPO_ROOT / "scripts" / "test.sh").read_text(encoding="utf-8")
+    for command in ("ruff check", "mypy", "pytest", "eslint", "vue-tsc", "vitest run"):
+        assert command in script, f"scripts/test.sh must run {command}"
+
+
+def test_ci_workflow_runs_backend_and_frontend_in_parallel() -> None:
+    text = workflow_text()
+    assert "bash scripts/ci.sh backend" in text
+    assert "bash scripts/ci.sh frontend" in text
+    assert "needs:" not in text, "the two jobs must not wait for each other"
+    assert "image: postgres:16" in text
+    assert "node-version-file: frontend/package.json" in text
+    assert "secrets." not in text, "CI must not need secrets"
+
+
 def test_ci_workflow_uses_read_only_token() -> None:
     text = workflow_text()
     assert "contents: read" in text

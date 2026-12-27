@@ -51,9 +51,10 @@ def save_integration(
             )
             session.add(integration)
         else:
-            integration = session.get(Integration, integration_id)
-            if integration is None:
+            existing = session.get(Integration, integration_id)
+            if existing is None:
                 raise IntegrationSaveError(404, "Integration not found")
+            integration = existing
             integration.connector_slug = connector_slug
             integration.settings = stored_settings
             integration.updated_at = now

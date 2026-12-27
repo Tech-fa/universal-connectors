@@ -59,7 +59,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(title="Universal Connectors", lifespan=lifespan)
 app.middleware("http")(auth_middleware)
 app.middleware("http")(security_middleware)
-app.add_exception_handler(ApiAuthError, api_auth_error_handler)
+app.add_exception_handler(ApiAuthError, api_auth_error_handler)  # type: ignore[arg-type]  # Starlette types exc as Exception
 api_router = APIRouter(prefix="/api")
 api_router.include_router(auth_router)
 api_router.include_router(api_keys_router)
@@ -78,12 +78,12 @@ def health() -> JSONResponse:
 
 
 @api_router.get("/connectors", dependencies=[Depends(require_permission("read"))])
-def list_connectors() -> dict[str, list[dict]]:
+def list_connectors() -> dict[str, list[dict[str, Any]]]:
     return {"connectors": [catalogue_entry(connector) for connector in enabled_connectors()]}
 
 
 @api_router.get("/connectors/{slug}", dependencies=[Depends(require_permission("read"))])
-def connector_detail(slug: str) -> dict:
+def connector_detail(slug: str) -> dict[str, Any]:
     connector = get_enabled(slug)
     if connector is None:
         raise HTTPException(status_code=404, detail="Not Found")

@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-import os
 import sys
 import uuid
 from collections.abc import Iterator
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 import psycopg
 import pytest
@@ -73,7 +73,7 @@ def store_db(
         reset_settings_cache()
 
 
-def _rows(database_url: str) -> list[tuple]:
+def _rows(database_url: str) -> list[tuple[Any, ...]]:
     with psycopg.connect(database_url) as connection:
         return connection.execute(
             """

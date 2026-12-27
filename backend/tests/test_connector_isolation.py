@@ -3,7 +3,6 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-
 from connector_isolation import (
     format_violations,
     lint_connector_tree,

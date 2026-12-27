@@ -26,12 +26,15 @@ class ProviderClient:
 
 
 def get_connector_integration(request: Request) -> ConnectorIntegration:
-    return request.state.connector_integration
+    integration: ConnectorIntegration = request.state.connector_integration
+    return integration
 
 
 def get_connector_settings(request: Request) -> dict[str, Any]:
-    return request.state.connector_settings
+    settings: dict[str, Any] = request.state.connector_settings
+    return settings
 
 
 def get_provider_client(request: Request) -> ProviderClient:
-    return request.state.provider_client
+    client: ProviderClient = request.state.provider_client
+    return client

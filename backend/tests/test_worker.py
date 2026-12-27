@@ -6,6 +6,7 @@ import time
 import uuid
 from collections.abc import Iterator
 from datetime import datetime, timedelta, timezone
+from typing import Any
 
 import httpx
 import psycopg
@@ -57,7 +58,7 @@ def insert_job(
     database_url: str,
     *,
     job_type: str = "test",
-    payload: dict | None = None,
+    payload: dict[str, Any] | None = None,
     status: str = "queued",
     run_at: datetime | None = None,
 ) -> uuid.UUID:
@@ -79,7 +80,7 @@ def insert_job(
     return job_id
 
 
-def fetch_job(database_url: str, job_id: uuid.UUID) -> dict:
+def fetch_job(database_url: str, job_id: uuid.UUID) -> dict[str, Any]:
     with psycopg.connect(database_url) as connection:
         row = connection.execute(
             """
@@ -108,7 +109,7 @@ def wait_for_status(
     job_id: uuid.UUID,
     status: str,
     timeout: float = JOB_WAIT_SECONDS,
-) -> dict:
+) -> dict[str, Any]:
     deadline = time.time() + timeout
     last = None
     while time.time() < deadline:
@@ -196,7 +197,7 @@ def test_job_lost_while_claiming_is_requeued(
 def test_unsavable_outcome_marks_job_failed(
     worker_database: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def nul_error(_payload: dict) -> None:
+    def nul_error(_payload: dict[str, Any]) -> None:
         raise ValueError("bad\x00byte")
 
     monkeypatch.setitem(handlers._HANDLERS, "bad-result", lambda _payload: {"value": object()})

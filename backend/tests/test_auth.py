@@ -5,6 +5,7 @@ import sys
 import threading
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import psycopg
 import pytest
@@ -27,14 +28,14 @@ def _cookie_attrs(header: str) -> list[str]:
     return [part.strip().lower() for part in header.split(";")[1:]]
 
 
-def _session_set_cookie(response) -> str:
-    headers = response.headers.get_list("set-cookie")
+def _session_set_cookie(response: Any) -> str:
+    headers: list[str] = response.headers.get_list("set-cookie")
     matches = [header for header in headers if header.lower().startswith("uc_session=")]
     assert matches, f"expected uc_session Set-Cookie, got {headers}"
     return matches[0]
 
 
-def _users(database_url: str) -> list[tuple]:
+def _users(database_url: str) -> list[tuple[Any, ...]]:
     with psycopg.connect(database_url) as connection:
         exists = connection.execute("SELECT to_regclass('public.users')").fetchone()
         if exists is None or exists[0] is None:

@@ -3,16 +3,16 @@ from __future__ import annotations
 import os
 import sys
 import uuid
-from collections.abc import Iterator
+from collections.abc import Generator
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import psycopg
 import pytest
-from psycopg.types.json import Jsonb
 from alembic.config import Config
 from alembic.script import ScriptDirectory
 from fastapi.testclient import TestClient
+from psycopg.types.json import Jsonb
 
 from conftest import BACKEND_DIR, TEST_MASTER_KEY, admin_environ, reset_database
 
@@ -41,7 +41,7 @@ def alembic_head() -> str:
     return head
 
 
-def _start_app(postgres_database: str) -> Iterator[TestClient]:
+def _start_app(postgres_database: str) -> Generator[TestClient]:
     env = admin_environ()
     env["DATABASE_URL"] = postgres_database
     previous = {key: os.environ.get(key) for key in env}
@@ -80,12 +80,13 @@ def _applied_revision(database_url: str) -> str:
     with psycopg.connect(database_url) as connection:
         row = connection.execute("SELECT version_num FROM alembic_version").fetchone()
     assert row is not None
-    return row[0]
+    return str(row[0])
 
 
 def test_new_field(postgres_database: str) -> None:
-    from app.connectors.base import FilterableField, ResourceType
     from fakes.connectors import demo
+
+    from app.connectors.base import FilterableField, ResourceType
 
     reset_database(postgres_database)
     original_types = list(demo.resource_types)
@@ -197,10 +198,10 @@ def test_index_used(postgres_database: str, monkeypatch: pytest.MonkeyPatch) -> 
             connection.execute("ANALYZE records")
             connection.commit()
 
-            for field_type, (_path, predicate, value) in FIELD_FILTERS.items():
+            for field_type, (_path, predicate, needle) in FIELD_FILTERS.items():
                 plan_rows = connection.execute(
                     f"EXPLAIN SELECT id FROM records WHERE resource_type = %s AND {predicate}",
-                    ("message", value),
+                    ("message", needle),
                 ).fetchall()
                 plan = "\n".join(row[0] for row in plan_rows)
                 used_index = "Index Scan" in plan or "Bitmap Index Scan" in plan
@@ -211,8 +212,9 @@ def test_index_used(postgres_database: str, monkeypatch: pytest.MonkeyPatch) -> 
 
 
 def test_field_type_change_rebuilds_index(postgres_database: str) -> None:
-    from app.connectors.base import FilterableField, ResourceType
     from fakes.connectors import demo
+
+    from app.connectors.base import FilterableField, ResourceType
 
     reset_database(postgres_database)
     original_types = list(demo.resource_types)

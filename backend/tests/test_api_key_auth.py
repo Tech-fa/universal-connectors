@@ -2,9 +2,9 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from datetime import datetime, timedelta, timezone
+from typing import Any
 
 import pytest
-
 from key_auth import KeyApi, bearer, running_key_api
 
 MANAGEMENT = "/api/connectors"
@@ -17,7 +17,7 @@ def api(postgres_database: str) -> Iterator[KeyApi]:
         yield running
 
 
-def _assert_401(response, code: str) -> None:
+def _assert_401(response: Any, code: str) -> None:
     assert response.status_code == 401, response.text
     assert response.json()["error"]["code"] == code
     assert response.json()["error"]["message"]

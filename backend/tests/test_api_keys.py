@@ -47,8 +47,8 @@ def keys_client(postgres_database: str) -> Iterator[TestClient]:
     reset_settings_cache()
     try:
         with TestClient(app) as client:
-            client.csrf_token = sign_in(client)  # type: ignore[attr-defined]
-            client.database_url = postgres_database  # type: ignore[attr-defined]
+            client.csrf_token = sign_in(client)
+            client.database_url = postgres_database
             yield client
     finally:
         reset_settings_cache()
@@ -60,7 +60,7 @@ def keys_client(postgres_database: str) -> Iterator[TestClient]:
 
 
 def _csrf(client: TestClient) -> dict[str, str]:
-    return {"X-CSRF-Token": client.csrf_token}  # type: ignore[attr-defined]
+    return {"X-CSRF-Token": client.csrf_token}
 
 
 def _create_key(
@@ -75,14 +75,15 @@ def _create_key(
         payload["expires_at"] = expires_at
     response = client.post("/api/keys", json=payload, headers=_csrf(client))
     assert response.status_code == 201, response.text
-    return response.json()
+    created: dict[str, Any] = response.json()
+    return created
 
 
 def _secret_part(full_key: str) -> str:
     return full_key[12:]
 
 
-def _api_key_rows(database_url: str) -> tuple[list[str], list[tuple]]:
+def _api_key_rows(database_url: str) -> tuple[list[str], list[tuple[Any, ...]]]:
     with psycopg.connect(database_url) as connection:
         columns = [
             row[0]
@@ -125,7 +126,7 @@ def test_create_shows_once(keys_client: TestClient) -> None:
     assert created["scopes"]["integrations"] == "all"
     assert created["status"] == "active"
 
-    columns, rows = _api_key_rows(keys_client.database_url)  # type: ignore[attr-defined]
+    columns, rows = _api_key_rows(keys_client.database_url)
     assert "prefix" in columns
     assert "key_hash" in columns
     assert "key" not in columns
@@ -263,20 +264,21 @@ def test_revoke_and_rotate(keys_client: TestClient) -> None:
 
 
 def _set_column(client: TestClient, key_id: str, column: str, value: datetime) -> None:
-    with psycopg.connect(client.database_url) as connection:  # type: ignore[attr-defined]
+    with psycopg.connect(client.database_url) as connection:
         connection.execute(f"UPDATE api_keys SET {column} = %s WHERE id = %s", (value, key_id))
 
 
 def _get_column(client: TestClient, key_id: str, column: str) -> datetime:
-    with psycopg.connect(client.database_url) as connection:  # type: ignore[attr-defined]
+    with psycopg.connect(client.database_url) as connection:
         row = connection.execute(
             f"SELECT {column} FROM api_keys WHERE id = %s", (key_id,)
         ).fetchone()
     assert row is not None
-    return row[0]
+    value: datetime = row[0]
+    return value
 
 
-def _rotate(client: TestClient, key_id: str, grace_days: int):
+def _rotate(client: TestClient, key_id: str, grace_days: int) -> Any:
     return client.post(
         f"/api/keys/{key_id}/rotate", json={"grace_days": grace_days}, headers=_csrf(client)
     )
