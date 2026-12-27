@@ -13,7 +13,7 @@ cp .env.example .env
 backend/.venv/bin/connectors serve
 ```
 
-On start, `connectors serve` applies Alembic migrations. `connectors migrate` applies the same pending migrations and exits. `GET /api/health` reports status, version, database reachability, and worker state without authentication.
+On start, `connectors serve` applies Alembic migrations. `connectors migrate` applies the same pending migrations and exits. `GET /api/health` reports status, version, database reachability, and worker state without authentication. The Vue app requires sign-in. If `ADMIN_EMAIL` and `ADMIN_PASSWORD` are set and no user exists, that admin is created on start; otherwise the first-run setup screen creates the first admin.
 
 Open http://127.0.0.1:8000 for the Vue app and http://127.0.0.1:8000/docs for API docs.
 

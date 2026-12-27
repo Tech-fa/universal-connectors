@@ -44,6 +44,8 @@ def serve(host: str, port: int | None, reload: bool) -> None:
         port=listen_port,
         reload=reload,
         log_level=settings.LOG_LEVEL.lower(),
+        proxy_headers=True,
+        forwarded_allow_ips=",".join(settings.TRUSTED_PROXIES),
     )
 
 

@@ -18,6 +18,7 @@ from typing import Any
 import httpx
 import psycopg
 import pytest
+from fastapi.testclient import TestClient
 from psycopg.conninfo import conninfo_to_dict
 from sqlalchemy.engine import make_url
 
@@ -28,6 +29,8 @@ STATIC_INDEX = BACKEND_DIR / "app" / "static" / "index.html"
 CONNECTORS_BIN = Path(sys.executable).parent / "connectors"
 TEST_MASTER_KEY = base64.standard_b64encode(bytes(range(32))).decode("ascii")
 TEST_DATABASE_URL = "postgresql://connectors@127.0.0.1:5432/connectors"
+TEST_ADMIN_EMAIL = "admin@example.com"
+TEST_ADMIN_PASSWORD = "test-admin-password"
 
 
 def settings_environ(base: dict[str, str] | None = None) -> dict[str, str]:
@@ -348,3 +351,21 @@ def serve_process(frontend_build: Path) -> Iterator[tuple[subprocess.Popen[str],
         yield process, port
     finally:
         stop_process(process)
+
+
+def admin_environ(base: dict[str, str] | None = None) -> dict[str, str]:
+    env = settings_environ(base)
+    env["ADMIN_EMAIL"] = TEST_ADMIN_EMAIL
+    env["ADMIN_PASSWORD"] = TEST_ADMIN_PASSWORD
+    return env
+
+
+def sign_in(client: TestClient) -> str:
+    response = client.post(
+        "/api/auth/sign-in",
+        json={"email": TEST_ADMIN_EMAIL, "password": TEST_ADMIN_PASSWORD},
+    )
+    assert response.status_code == 200, response.text
+    token: str = response.json()["csrf_token"]
+    assert token
+    return token

@@ -19,6 +19,8 @@ SETTING_NAMES = (
     "ADMIN_PASSWORD",
     "PORT",
     "LOG_LEVEL",
+    "CORS_ORIGINS",
+    "TRUSTED_PROXIES",
 )
 
 VALID_MASTER_KEY = base64.standard_b64encode(bytes(range(32))).decode("ascii")

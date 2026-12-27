@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite'
+import { defineConfig } from 'vitest/config'
 import vue from '@vitejs/plugin-vue'
 
 const backendUrl = process.env.CONNECTORS_BACKEND_URL ?? 'http://127.0.0.1:8000'
@@ -19,5 +19,8 @@ export default defineConfig({
   build: {
     outDir: '../backend/app/static',
     emptyOutDir: true,
+  },
+  test: {
+    environment: 'jsdom',
   },
 })
