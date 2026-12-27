@@ -4,9 +4,10 @@ import os
 import sys
 from pathlib import Path
 
+import pytest
 from fastapi import APIRouter
 from fastapi.testclient import TestClient
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from conftest import TEST_MASTER_KEY, settings_environ
 
@@ -86,6 +87,67 @@ def test_broken_connector_disabled(postgres_database: str) -> None:
                 os.environ.pop(key, None)
             else:
                 os.environ[key] = value
+
+
+@pytest.mark.parametrize("attribute", ["jobs", "resource_types"])
+def test_malformed_declaration_value_is_disabled(
+    monkeypatch: pytest.MonkeyPatch, attribute: str
+) -> None:
+    from fakes.connectors import extra
+
+    monkeypatch.setattr(extra, attribute, 5)
+    registry = load_registry(["fakes.connectors.extra", "fakes.connectors.demo"])
+
+    assert list(registry.enabled) == ["demo"]
+    assert [item.slug for item in registry.disabled] == ["extra"]
+    assert registry.disabled[0].problems
+
+
+@pytest.mark.parametrize("slug", ["dEmo", "d\u00e9mo", "demo-", "de--mo", "demo\n", "1demo"])
+def test_slug_that_is_not_url_safe_is_disabled(monkeypatch: pytest.MonkeyPatch, slug: str) -> None:
+    from fakes.connectors import extra
+
+    monkeypatch.setattr(extra, "slug", slug)
+    registry = load_registry(["fakes.connectors.extra", "fakes.connectors.demo"])
+
+    assert list(registry.enabled) == ["demo"]
+    assert registry.disabled[0].problems == ["slug is invalid"]
+
+
+@pytest.mark.parametrize(
+    ("hints", "problem"),
+    [
+        ({"type": "text"}, "form field account is missing a label"),
+        (
+            {"type": "text", "label": "Account", "step": "nowhere"},
+            "form field account uses an unknown step",
+        ),
+    ],
+)
+def test_form_field_with_broken_hints_is_disabled(
+    monkeypatch: pytest.MonkeyPatch, hints: dict[str, str], problem: str
+) -> None:
+    from fakes.connectors import extra
+
+    class BrokenHintsForm(BaseModel):
+        account: str = Field(json_schema_extra={"x-ui": hints})
+
+    monkeypatch.setattr(extra, "form", BrokenHintsForm)
+    registry = load_registry(["fakes.connectors.extra", "fakes.connectors.demo"])
+
+    assert list(registry.enabled) == ["demo"]
+    assert registry.disabled[0].problems == [problem]
+
+
+def test_duplicate_slug_keeps_the_first_connector(monkeypatch: pytest.MonkeyPatch) -> None:
+    from fakes.connectors import extra
+
+    monkeypatch.setattr(extra, "slug", "demo")
+    registry = load_registry(["fakes.connectors.demo", "fakes.connectors.extra"])
+
+    assert registry.enabled["demo"].module == "fakes.connectors.demo"
+    assert registry.disabled[0].module == "fakes.connectors.extra"
+    assert registry.disabled[0].problems == ["duplicate slug demo"]
 
 
 def test_adding_connector_needs_one_line() -> None:
