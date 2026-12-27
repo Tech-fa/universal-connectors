@@ -3,17 +3,20 @@ from __future__ import annotations
 import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from pathlib import Path
-
 from importlib.metadata import version as package_version
+from pathlib import Path
+from typing import Any
+from uuid import UUID
 
 from fastapi import APIRouter, FastAPI, HTTPException
 from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel, Field
 from starlette.requests import Request
 from starlette.responses import Response
 
 from app.connectors.registry import catalogue_entry, enabled_connectors, get_enabled, load_registry
 from app.db import configure_engine, database_reachable, dispose_engine, upgrade_to_head
+from app.integrations.store import IntegrationSaveError, save_integration, test_saved_integration
 from app.jobs import start_worker, stop_worker, worker_running
 from app.settings import load_settings
 
@@ -65,6 +68,34 @@ def connector_detail(slug: str) -> dict:
     if connector is None:
         raise HTTPException(status_code=404, detail="Not Found")
     return catalogue_entry(connector)
+
+
+class IntegrationSaveRequest(BaseModel):
+    connector_slug: str
+    settings: dict[str, Any] = Field(default_factory=dict)
+
+
+@api_router.post("/integrations")
+def create_integration(body: IntegrationSaveRequest) -> dict[str, Any]:
+    try:
+        integration, result = save_integration(body.connector_slug, body.settings)
+    except IntegrationSaveError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    return {
+        "id": str(integration.id),
+        "connector_slug": integration.connector_slug,
+        "settings": integration.settings,
+        "last_test": result,
+        "test": result,
+    }
+
+
+@api_router.post("/integrations/{integration_id}/test")
+def test_integration(integration_id: UUID) -> dict[str, Any]:
+    try:
+        return test_saved_integration(integration_id)
+    except IntegrationSaveError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
 
 app.include_router(api_router)

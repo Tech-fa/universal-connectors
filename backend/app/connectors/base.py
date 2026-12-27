@@ -23,7 +23,7 @@ FIELD_TYPES = (
     "json-file",
 )
 
-ConnectionTest = Callable[[dict[str, Any]], Any]
+ConnectionTest = Callable[[dict[str, Any]], dict[str, Any]]
 JobHandler = Callable[[dict[str, Any]], dict[str, Any] | None]
 
 
