@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from conftest import TEST_MASTER_KEY, settings_environ
+from conftest import TEST_MASTER_KEY, admin_environ, reset_database, sign_in
 
 TESTS_DIR = Path(__file__).resolve().parent
 if str(TESTS_DIR) not in sys.path:
@@ -17,7 +17,8 @@ if str(TESTS_DIR) not in sys.path:
 
 @pytest.fixture
 def catalogue_client(postgres_database: str) -> Iterator[TestClient]:
-    env = settings_environ()
+    reset_database(postgres_database)
+    env = admin_environ()
     env["DATABASE_URL"] = postgres_database
     previous = {key: os.environ.get(key) for key in env}
     os.environ.update(env)
@@ -32,6 +33,7 @@ def catalogue_client(postgres_database: str) -> Iterator[TestClient]:
     registry.CONNECTORS[:] = ["fakes.connectors.demo"]
     try:
         with TestClient(app) as client:
+            sign_in(client)
             yield client
     finally:
         registry.CONNECTORS[:] = original

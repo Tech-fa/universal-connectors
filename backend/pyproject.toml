@@ -16,6 +16,8 @@ dependencies = [
   "sqlalchemy>=2",
   "alembic",
   "psycopg[binary]",
+  "httpx",
+  "argon2-cffi",
 ]
 
 [project.optional-dependencies]

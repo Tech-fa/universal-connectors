@@ -19,3 +19,4 @@ if [[ ! -d frontend/node_modules ]]; then
 fi
 
 backend/.venv/bin/python -m pytest backend/tests -v --tb=short
+(cd frontend && npm test)
