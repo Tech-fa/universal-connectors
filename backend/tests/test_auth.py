@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import sys
+import threading
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -128,6 +129,31 @@ def test_first_run_setup(auth_env: dict[str, str], postgres_database: str) -> No
             json={"email": "other@example.com", "password": "another-password"},
         )
         assert second.status_code in {409, 403}
+        assert _user_count(postgres_database) == 1
+
+
+def test_concurrent_setup_creates_one_admin(auth_env: dict[str, str], postgres_database: str) -> None:
+    with _client() as client:
+        statuses: list[int] = []
+
+        def submit(email: str) -> None:
+            response = client.post(
+                "/api/auth/setup",
+                json={"email": email, "password": SETUP_PASSWORD},
+            )
+            statuses.append(response.status_code)
+
+        threads = [
+            threading.Thread(target=submit, args=("one@example.com",)),
+            threading.Thread(target=submit, args=("two@example.com",)),
+        ]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+
+        assert statuses.count(200) == 1
+        assert all(status in {200, 409, 403} for status in statuses)
         assert _user_count(postgres_database) == 1
 
 

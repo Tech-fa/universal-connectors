@@ -104,11 +104,22 @@ def _spy_demo_connection_test() -> list[dict[str, Any]]:
     return calls
 
 
+def _csrf_headers(client: TestClient) -> dict[str, str]:
+    return {"X-CSRF-Token": client.csrf_token}  # type: ignore[attr-defined]
+
+
 def _save_demo(client: TestClient, settings: dict[str, Any]) -> Any:
     return client.post(
         "/api/integrations",
         json={"connector_slug": "demo", "settings": settings},
-        headers={"X-CSRF-Token": client.csrf_token},  # type: ignore[attr-defined]
+        headers=_csrf_headers(client),
+    )
+
+
+def _test_integration(client: TestClient, integration_id: str) -> Any:
+    return client.post(
+        f"/api/integrations/{integration_id}/test",
+        headers=_csrf_headers(client),
     )
 
 
@@ -157,10 +168,7 @@ def test_on_demand(integration_client: TestClient) -> None:
     integration_id = payload["id"]
 
     calls = _spy_demo_connection_test()
-    response = integration_client.post(
-        f"/api/integrations/{integration_id}/test",
-        headers={"X-CSRF-Token": integration_client.csrf_token},  # type: ignore[attr-defined]
-    )
+    response = _test_integration(integration_client, integration_id)
     assert response.status_code == 200
     body = response.json()
     if body.get("ok") is True:
@@ -194,10 +202,7 @@ def test_on_demand_stores_new_result(integration_client: TestClient) -> None:
     problem = {"field": "api_token", "message": "Expired", "hint": "Create a new token"}
     _replace_demo_connection_test(lambda settings: {"ok": False, "problems": [problem]})
 
-    body = integration_client.post(
-        f"/api/integrations/{integration_id}/test",
-        headers={"X-CSRF-Token": integration_client.csrf_token},  # type: ignore[attr-defined]
-    ).json()
+    body = _test_integration(integration_client, integration_id).json()
 
     assert body == {"ok": False, "problems": [problem]}
     assert _stored_last_test(integration_id) == body
@@ -234,10 +239,7 @@ def test_no_database_connection_held_during_test(integration_client: TestClient)
 
     _replace_demo_connection_test(probe)
     integration_id = _save_demo(integration_client, VALID_DEMO_SETTINGS).json()["id"]
-    integration_client.post(
-        f"/api/integrations/{integration_id}/test",
-        headers={"X-CSRF-Token": integration_client.csrf_token},  # type: ignore[attr-defined]
-    )
+    _test_integration(integration_client, integration_id)
 
     assert held == [0, 0]
 
@@ -253,10 +255,7 @@ def test_result_for_replaced_settings_is_not_stored(integration_client: TestClie
         return {"ok": False, "problems": []}
 
     _replace_demo_connection_test(replaced_meanwhile)
-    response = integration_client.post(
-        f"/api/integrations/{integration_id}/test",
-        headers={"X-CSRF-Token": integration_client.csrf_token},  # type: ignore[attr-defined]
-    )
+    response = _test_integration(integration_client, integration_id)
 
     assert response.json()["ok"] is False
     assert _stored_last_test(integration_id) == {"ok": True}

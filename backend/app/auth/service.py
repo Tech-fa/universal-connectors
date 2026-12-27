@@ -4,7 +4,7 @@ import secrets
 from datetime import datetime, timezone
 from urllib.parse import urlparse
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 from starlette.requests import Request
 from starlette.responses import Response
@@ -62,6 +62,11 @@ def user_count(session: Session) -> int:
     return int(session.scalar(select(func.count()).select_from(User)) or 0)
 
 
+def lock_first_admin(session: Session) -> None:
+    # Empty tables have no rows to lock, so serialize first-admin creation.
+    session.execute(text("LOCK TABLE users IN EXCLUSIVE MODE"))
+
+
 def setup_required() -> bool:
     db = get_session_factory()()
     try:
@@ -91,6 +96,7 @@ def bootstrap_admin(settings: Settings) -> None:
         return
     db = get_session_factory()()
     try:
+        lock_first_admin(db)
         if user_count(db) > 0:
             return
         create_admin(db, settings.ADMIN_EMAIL, settings.ADMIN_PASSWORD)
