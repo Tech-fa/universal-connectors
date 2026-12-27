@@ -7,7 +7,7 @@ The process reads these names from the environment. A `.env` file in the current
 | Name | What it does |
 | --- | --- |
 | `DATABASE_URL` | Postgres URL. Schemes `postgres`, `postgresql`, and `postgresql+…` are accepted. See [`backend/app/settings.py`](../../backend/app/settings.py) and [`backend/app/db.py`](../../backend/app/db.py). |
-| `MASTER_KEYS` | One or more comma-separated standard-base64 keys. Each key must decode to 32 bytes. The first key is the active key. The process refuses to start without a valid value. Nothing in the running app encrypts with these keys yet. See [`backend/app/settings.py`](../../backend/app/settings.py) and [`backend/app/kit/vault.py`](../../backend/app/kit/vault.py). |
+| `MASTER_KEYS` | One or more comma-separated standard-base64 keys. Each key must decode to 32 bytes. The first key encrypts. Every listed key can decrypt. The process refuses to start without a valid value. `connectors rotate-keys` re-wraps every integration data key with the first key so an old key can be removed. See [`backend/app/settings.py`](../../backend/app/settings.py), [`backend/app/vault.py`](../../backend/app/vault.py), and [`backend/app/cli.py`](../../backend/app/cli.py). |
 | `PUBLIC_URL` | Absolute `http` or `https` URL of this install. Used for the Secure cookie flag, HSTS, and the OAuth HTTPS check. See [`backend/app/settings.py`](../../backend/app/settings.py), [`backend/app/auth/service.py`](../../backend/app/auth/service.py), and [`backend/app/security_headers.py`](../../backend/app/security_headers.py). |
 
 ## Optional

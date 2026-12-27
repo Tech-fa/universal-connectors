@@ -2,11 +2,17 @@
 
 from __future__ import annotations
 
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
 from starlette.requests import Request
+
+_vault_integration_id: ContextVar[UUID | None] = ContextVar(
+    "vault_integration_id",
+    default=None,
+)
 
 
 @dataclass(frozen=True)
@@ -35,3 +41,16 @@ def get_connector_settings(request: Request) -> dict[str, Any]:
 
 def get_provider_client(request: Request) -> ProviderClient:
     return request.state.provider_client
+
+
+def set_vault_integration(integration_id: UUID | None) -> None:
+    _vault_integration_id.set(integration_id)
+
+
+def get_vault_integration() -> UUID:
+    integration_id = _vault_integration_id.get()
+    if integration_id is None:
+        from app.vault import VaultError
+
+        raise VaultError("No integration is bound to the vault")
+    return integration_id

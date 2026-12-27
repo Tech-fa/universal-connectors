@@ -14,7 +14,8 @@ from app.auth.scopes import check_integration, require_connector
 from app.connectors.registry import enabled_connectors
 from app.db import get_session_factory
 from app.integrations.models import Integration
-from app.kit.context import ConnectorIntegration, ProviderClient
+from app.kit.context import ConnectorIntegration, ProviderClient, set_vault_integration
+from app.vault import decrypt_integration_settings
 
 MOUNT_MARK = "connector_mount"
 BLOCKED_STATUSES = {
@@ -52,10 +53,17 @@ def unmount_connector_routers(app: FastAPI) -> None:
     ]
 
 
-def decrypt_settings(stored: dict[str, Any] | None) -> dict[str, Any]:
-    """Return integration settings. Vault decryption lands in a later ticket."""
+def decrypt_settings(
+    stored: dict[str, Any] | None,
+    *,
+    integration_id: Any | None = None,
+    connector_slug: str | None = None,
+) -> dict[str, Any]:
+    """Return integration settings with secret form fields decrypted."""
 
-    return dict(stored or {})
+    if integration_id is None:
+        return dict(stored or {})
+    return decrypt_integration_settings(integration_id, stored, connector_slug)
 
 
 def _fallback_index(app: FastAPI) -> int:
@@ -84,7 +92,12 @@ def _guard_for(slug: str):
             connector_slug=integration.connector_slug,
             status=integration.status,
         )
-        request.state.connector_settings = decrypt_settings(integration.settings)
+        set_vault_integration(integration.id)
+        request.state.connector_settings = decrypt_settings(
+            integration.settings,
+            integration_id=integration.id,
+            connector_slug=integration.connector_slug,
+        )
         request.state.provider_client = ProviderClient(integration_id=integration.id)
 
     return guard

@@ -8,6 +8,7 @@ These pages describe the product as the code works now. They are written for a p
 - [Settings and environment variables](settings.md) — every setting the process and the tests read. No secret values.
 - [Connectors](connectors.md) — how a connector is loaded, what it may import, how its routes are mounted, and that this install ships none.
 - [Integrations](integrations.md) — saving connector settings and running a connection test.
+- [Secrets](secrets.md) — how integration secrets are encrypted, and how master keys rotate.
 - [API keys](api-keys.md) — creating, listing, rotating, and revoking keys.
 
 The app sends no email. There is no mail server setting and no code that sends a message.

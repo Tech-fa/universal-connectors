@@ -5,8 +5,9 @@ import sys
 
 import uvicorn
 
-from app.db import configure_engine, upgrade_to_head
+from app.db import configure_engine, dispose_engine, upgrade_to_head
 from app.settings import Settings, SettingsError, load_settings
+from app.vault import rotate_keys
 
 DEFAULT_HOST = "0.0.0.0"
 
@@ -24,6 +25,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="Reload the API process when backend files change",
     )
     subparsers.add_parser("migrate", help="Apply pending database migrations")
+    subparsers.add_parser(
+        "rotate-keys",
+        help="Re-encrypt every integration data key with the first MASTER_KEYS value",
+    )
     return parser
 
 
@@ -59,6 +64,19 @@ def migrate() -> None:
         raise SystemExit(1) from None
 
 
+def rotate() -> None:
+    settings = load_runtime_settings()
+    try:
+        configure_engine(settings.DATABASE_URL)
+        upgrade_to_head()
+        rotate_keys()
+    except Exception as exc:
+        print(str(exc), file=sys.stderr)
+        raise SystemExit(1) from None
+    finally:
+        dispose_engine()
+
+
 def main() -> None:
     parser = build_parser()
     args = parser.parse_args()
@@ -66,3 +84,5 @@ def main() -> None:
         serve(host=args.host, port=args.port, reload=args.reload)
     elif args.command == "migrate":
         migrate()
+    elif args.command == "rotate-keys":
+        rotate()

@@ -1,15 +1,18 @@
-"""Secret vault facade. Encryption lands in a later ticket."""
+"""Secret vault facade. Values are encrypted per integration."""
 
 from __future__ import annotations
 
+from app.kit.context import get_vault_integration
+from app.vault import delete_secret, decrypt_secret, encrypt_secret
+
 
 def get(name: str) -> str:
-    raise NotImplementedError("kit.vault.get is filled by a later ticket")
+    return decrypt_secret(get_vault_integration(), name)
 
 
 def set(name: str, value: str) -> None:
-    raise NotImplementedError("kit.vault.set is filled by a later ticket")
+    encrypt_secret(get_vault_integration(), name, value)
 
 
 def delete(name: str) -> None:
-    raise NotImplementedError("kit.vault.delete is filled by a later ticket")
+    delete_secret(get_vault_integration(), name)
