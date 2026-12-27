@@ -260,3 +260,78 @@ def test_revoke_and_rotate(keys_client: TestClient) -> None:
     assert new_listed["status"] == "active"
     assert new_listed["prefix"] == grace_body["prefix"]
     assert _secret_part(grace_body["key"]) not in keys_client.get("/api/keys").text
+
+
+def _set_column(client: TestClient, key_id: str, column: str, value: datetime) -> None:
+    with psycopg.connect(client.database_url) as connection:  # type: ignore[attr-defined]
+        connection.execute(f"UPDATE api_keys SET {column} = %s WHERE id = %s", (value, key_id))
+
+
+def _get_column(client: TestClient, key_id: str, column: str) -> datetime:
+    with psycopg.connect(client.database_url) as connection:  # type: ignore[attr-defined]
+        row = connection.execute(
+            f"SELECT {column} FROM api_keys WHERE id = %s", (key_id,)
+        ).fetchone()
+    assert row is not None
+    return row[0]
+
+
+def _rotate(client: TestClient, key_id: str, grace_days: int):
+    return client.post(
+        f"/api/keys/{key_id}/rotate", json={"grace_days": grace_days}, headers=_csrf(client)
+    )
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"name": "   "},
+        {"name": "n" * 256},
+        {"name": "a\x00b"},
+        {"scopes": {"integrations": "a\x00b", "permissions": ["read"]}},
+        {"scopes": {"integrations": [], "permissions": ["read"]}},
+        {"scopes": {"integrations": "all", "permissions": [{}]}},
+        {"scopes": {"integrations": "all", "permissions": ["admin"]}},
+        {"expires_at": "2020-01-01T00:00:00Z"},
+    ],
+)
+def test_create_rejects_bad_input(keys_client: TestClient, overrides: dict[str, Any]) -> None:
+    payload = {"name": "bad", "scopes": DEFAULT_SCOPES, **overrides}
+    response = keys_client.post("/api/keys", json=payload, headers=_csrf(keys_client))
+    assert response.status_code == 400, response.text
+    assert keys_client.get("/api/keys").json()["keys"] == []
+
+
+def test_old_key_stops_when_grace_ends_and_grace_is_never_extended(
+    keys_client: TestClient,
+) -> None:
+    key = _create_key(keys_client)
+    assert _rotate(keys_client, key["id"], 1).status_code == 200
+    ends = _get_column(keys_client, key["id"], "grace_until")
+    assert _rotate(keys_client, key["id"], 7).status_code == 200
+    assert _get_column(keys_client, key["id"], "grace_until") == ends
+
+    past = datetime.now(timezone.utc) - timedelta(seconds=1)
+    _set_column(keys_client, key["id"], "grace_until", past)
+    assert keys_client.get(f"/api/keys/{key['id']}").json()["status"] == "revoked"
+    assert _rotate(keys_client, key["id"], 1).status_code == 400
+
+
+def test_expired_key_cannot_be_rotated(keys_client: TestClient) -> None:
+    key = _create_key(keys_client)
+    past = datetime.now(timezone.utc) - timedelta(seconds=1)
+    _set_column(keys_client, key["id"], "expires_at", past)
+    assert keys_client.get(f"/api/keys/{key['id']}").json()["status"] == "expired"
+    assert _rotate(keys_client, key["id"], 1).status_code == 400
+    assert len(keys_client.get("/api/keys").json()["keys"]) == 1
+
+
+def test_second_revoke_keeps_the_first_time(keys_client: TestClient) -> None:
+    key = _create_key(keys_client)
+    url = f"/api/keys/{key['id']}/revoke"
+    assert keys_client.post(url, headers=_csrf(keys_client)).status_code == 200
+    revoked_at = _get_column(keys_client, key["id"], "revoked_at")
+    again = keys_client.post(url, headers=_csrf(keys_client))
+    assert again.status_code == 200
+    assert again.json()["status"] == "revoked"
+    assert _get_column(keys_client, key["id"], "revoked_at") == revoked_at

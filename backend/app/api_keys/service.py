@@ -14,6 +14,7 @@ from app.api_keys.models import ApiKey
 
 PREFIX_LENGTH = 8
 SECRET_LENGTH = 32
+MAX_NAME_LENGTH = 255
 URLSAFE_ALPHABET = string.ascii_letters + string.digits + "-_"
 ALLOWED_PERMISSIONS = {"read", "write", "manage"}
 
@@ -44,6 +45,12 @@ def generate_key_material() -> tuple[str, str, str]:
     return full_key, prefix, hash_key(full_key)
 
 
+def _reject_nul(value: str, field: str) -> None:
+    # Postgres text and JSONB cannot store NUL.
+    if "\x00" in value:
+        raise ApiKeyError(400, f"{field} contains an invalid character")
+
+
 def normalize_scopes(scopes: Any) -> dict[str, Any]:
     if not isinstance(scopes, dict):
         raise ApiKeyError(400, "scopes must be an object")
@@ -59,11 +66,12 @@ def normalize_scopes(scopes: Any) -> dict[str, Any]:
         normalized_integrations = integrations.strip()
     else:
         raise ApiKeyError(400, "integrations must be all, a list of ids, or a connector slug")
+    _reject_nul("".join(normalized_integrations), "integrations")
     if not isinstance(permissions, list) or not permissions:
         raise ApiKeyError(400, "permissions must include read, write, or manage")
     normalized_permissions: list[str] = []
     for permission in permissions:
-        if permission not in ALLOWED_PERMISSIONS:
+        if not isinstance(permission, str) or permission not in ALLOWED_PERMISSIONS:
             raise ApiKeyError(400, "permissions must be read, write, or manage")
         if permission not in normalized_permissions:
             normalized_permissions.append(permission)
@@ -117,9 +125,14 @@ def create_api_key(
     cleaned_name = name.strip()
     if not cleaned_name:
         raise ApiKeyError(400, "name is required")
+    if len(cleaned_name) > MAX_NAME_LENGTH:
+        raise ApiKeyError(400, f"name must be at most {MAX_NAME_LENGTH} characters")
+    _reject_nul(cleaned_name, "name")
     normalized = normalize_scopes(scopes)
     if expires_at is not None and expires_at.tzinfo is None:
         expires_at = expires_at.replace(tzinfo=timezone.utc)
+    if expires_at is not None and expires_at <= utcnow():
+        raise ApiKeyError(400, "expires_at must be in the future")
     full_key, prefix, key_hash = _unique_material(session)
     api_key = ApiKey(
         user_id=user_id,
@@ -143,19 +156,21 @@ def list_api_keys(session: Session, user_id: uuid.UUID) -> list[ApiKey]:
     )
 
 
-def get_api_key(session: Session, user_id: uuid.UUID, key_id: uuid.UUID) -> ApiKey:
-    api_key = session.get(ApiKey, key_id)
+def get_api_key(
+    session: Session, user_id: uuid.UUID, key_id: uuid.UUID, *, for_update: bool = False
+) -> ApiKey:
+    api_key = session.get(ApiKey, key_id, with_for_update=for_update)
     if api_key is None or api_key.user_id != user_id:
         raise ApiKeyError(404, "Not Found")
     return api_key
 
 
 def revoke_api_key(session: Session, user_id: uuid.UUID, key_id: uuid.UUID) -> ApiKey:
-    api_key = get_api_key(session, user_id, key_id)
-    now = utcnow()
-    api_key.revoked_at = now
-    api_key.grace_until = None
-    session.flush()
+    api_key = get_api_key(session, user_id, key_id, for_update=True)
+    if key_status(api_key) != "revoked":
+        api_key.revoked_at = utcnow()
+        api_key.grace_until = None
+        session.flush()
     return api_key
 
 
@@ -169,15 +184,19 @@ def rotate_api_key(
         raise ApiKeyError(400, "grace_days must be an integer from 0 to 7")
     if grace_days < 0 or grace_days > 7:
         raise ApiKeyError(400, "grace_days must be between 0 and 7")
-    old_key = get_api_key(session, user_id, key_id)
-    if key_status(old_key) == "revoked":
-        raise ApiKeyError(400, "Cannot rotate a revoked key")
+    old_key = get_api_key(session, user_id, key_id, for_update=True)
+    status = key_status(old_key)
+    if status != "active":
+        # The new key copies the expiry, so rotating an expired key would create a dead one.
+        raise ApiKeyError(400, f"Cannot rotate a key that is {status}")
     now = utcnow()
     if grace_days == 0:
         old_key.revoked_at = now
         old_key.grace_until = None
     else:
-        old_key.grace_until = now + timedelta(days=grace_days)
+        # Rotating again may shorten a running grace period, never extend it.
+        grace_until = now + timedelta(days=grace_days)
+        old_key.grace_until = min(old_key.grace_until or grace_until, grace_until)
     new_key, full_key = create_api_key(
         session,
         user_id=user_id,

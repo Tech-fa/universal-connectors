@@ -92,6 +92,19 @@ describe('API keys table', () => {
     expect(headers.some((header) => header.includes('expir'))).toBe(true)
     expect(headers.some((header) => header.includes('status'))).toBe(true)
 
+    // Emptying the grace field must not rotate with grace 0, which revokes the old key at once.
+    const grace = table.querySelector<HTMLInputElement>('input[type="number"]')!
+    const rotate = [...table.querySelectorAll('button')].find(
+      (button) => button.textContent?.trim() === 'Rotate',
+    )!
+    expect(rotate.disabled).toBe(false)
+    for (const [value, disabled] of [['', true], ['8', true], ['1.5', true], ['0', false]] as const) {
+      grace.value = value
+      grace.dispatchEvent(new Event('input'))
+      await flushUi()
+      expect(rotate.disabled, `grace "${value}"`).toBe(disabled)
+    }
+
     app.unmount()
   })
 })

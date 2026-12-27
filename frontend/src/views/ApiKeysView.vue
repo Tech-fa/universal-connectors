@@ -34,7 +34,31 @@ const revealedKey = ref('')
 const copied = ref(false)
 const rotateGrace = ref<Record<string, number>>({})
 
-const canCreate = computed(() => name.value.trim().length > 0 && selectedPermissions().length > 0)
+const canCreate = computed(
+  () => name.value.trim().length > 0 && selectedPermissions().length > 0 && integrationsChosen(),
+)
+
+function integrationsChosen(): boolean {
+  if (integrationMode.value === 'all') return true
+  const { integrations } = scopesPayload()
+  // "all" is the wildcard, so it must not be typed in as a connector slug.
+  return integrations.length > 0 && integrations !== 'all'
+}
+
+function graceIsValid(id: string): boolean {
+  // An emptied number input is '', which Number() would turn into 0: revoke at once.
+  const grace: unknown = rotateGrace.value[id]
+  return typeof grace === 'number' && Number.isInteger(grace) && grace >= 0 && grace <= 7
+}
+
+async function failure(response: Response, fallback: string): Promise<string> {
+  try {
+    const { detail } = (await response.json()) as { detail?: unknown }
+    return typeof detail === 'string' ? `${fallback} ${detail}.` : fallback
+  } catch {
+    return fallback
+  }
+}
 
 function selectedPermissions(): string[] {
   const permissions: string[] = []
@@ -105,11 +129,12 @@ async function createKey() {
       scopes: scopesPayload(),
     }
     if (expiry.value) {
-      body.expires_at = new Date(`${expiry.value}T00:00:00Z`).toISOString()
+      // The key works through the chosen day, in the user's own time zone.
+      body.expires_at = new Date(`${expiry.value}T23:59:59`).toISOString()
     }
     const response = await postJson('/api/keys', body, csrfToken.value)
     if (!response.ok) {
-      error.value = 'Could not create the API key.'
+      error.value = await failure(response, 'Could not create the API key.')
       return
     }
     const created = (await response.json()) as ApiKey & { key: string }
@@ -136,26 +161,44 @@ async function copyKey() {
 
 async function revokeKey(id: string) {
   error.value = ''
-  const response = await postJson(`/api/keys/${id}/revoke`, {}, csrfToken.value)
-  if (!response.ok) {
+  pending.value = true
+  try {
+    const response = await postJson(`/api/keys/${id}/revoke`, {}, csrfToken.value)
+    if (!response.ok) {
+      error.value = await failure(response, 'Could not revoke the API key.')
+      return
+    }
+    await loadKeys()
+  } catch {
     error.value = 'Could not revoke the API key.'
-    return
+  } finally {
+    pending.value = false
   }
-  await loadKeys()
 }
 
 async function rotateKey(id: string) {
+  if (!graceIsValid(id)) return
   error.value = ''
   copied.value = false
-  const grace = Number(rotateGrace.value[id] ?? 1)
-  const response = await postJson(`/api/keys/${id}/rotate`, { grace_days: grace }, csrfToken.value)
-  if (!response.ok) {
+  pending.value = true
+  try {
+    const response = await postJson(
+      `/api/keys/${id}/rotate`,
+      { grace_days: rotateGrace.value[id] },
+      csrfToken.value,
+    )
+    if (!response.ok) {
+      error.value = await failure(response, 'Could not rotate the API key.')
+      return
+    }
+    const rotated = (await response.json()) as ApiKey & { key: string }
+    revealedKey.value = rotated.key
+    await loadKeys()
+  } catch {
     error.value = 'Could not rotate the API key.'
-    return
+  } finally {
+    pending.value = false
   }
-  const rotated = (await response.json()) as ApiKey & { key: string }
-  revealedKey.value = rotated.key
-  await loadKeys()
 }
 </script>
 
@@ -176,7 +219,7 @@ async function rotateKey(id: string) {
       <h2>Create a key</h2>
       <label>
         Name
-        <input v-model="name" name="name" required />
+        <input v-model="name" name="name" maxlength="255" required />
       </label>
       <label>
         Expiry (optional)
@@ -242,7 +285,7 @@ async function rotateKey(id: string) {
           <td class="actions">
             <button
               type="button"
-              :disabled="key.status === 'revoked'"
+              :disabled="pending || key.status === 'revoked'"
               @click="revokeKey(key.id)"
             >
               Revoke
@@ -254,12 +297,12 @@ async function rotateKey(id: string) {
                 type="number"
                 min="0"
                 max="7"
-                :disabled="key.status === 'revoked'"
+                :disabled="key.status !== 'active'"
               />
             </label>
             <button
               type="button"
-              :disabled="key.status === 'revoked'"
+              :disabled="pending || key.status !== 'active' || !graceIsValid(key.id)"
               @click="rotateKey(key.id)"
             >
               Rotate
