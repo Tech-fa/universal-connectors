@@ -14,6 +14,8 @@ from pydantic import BaseModel, Field
 from starlette.requests import Request
 from starlette.responses import Response
 
+from app.auth import auth_middleware, bootstrap_admin
+from app.auth import router as auth_router
 from app.connectors.registry import catalogue_entry, enabled_connectors, get_enabled, load_registry
 from app.db import configure_engine, database_reachable, dispose_engine, upgrade_to_head
 from app.integrations.store import IntegrationSaveError, save_integration, test_saved_integration
@@ -32,6 +34,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     settings = load_settings()
     configure_engine(settings.DATABASE_URL)
     upgrade_to_head()
+    bootstrap_admin(settings)
     load_registry()
     start_worker()
     try:
@@ -42,7 +45,9 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="Universal Connectors", lifespan=lifespan)
+app.middleware("http")(auth_middleware)
 api_router = APIRouter(prefix="/api")
+api_router.include_router(auth_router)
 
 
 @api_router.get("/health")

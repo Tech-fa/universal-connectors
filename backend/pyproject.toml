@@ -17,6 +17,7 @@ dependencies = [
   "alembic",
   "psycopg[binary]",
   "httpx",
+  "argon2-cffi",
 ]
 
 [project.optional-dependencies]
