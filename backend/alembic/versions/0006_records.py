@@ -1,7 +1,7 @@
 """records and resource_schemas
 
-Revision ID: 0005_records
-Revises: 0004_users
+Revision ID: 0006_records
+Revises: 0005_api_keys
 Create Date: 2026-12-27 00:00:00.000000
 
 """
@@ -12,8 +12,8 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision: str = "0005_records"
-down_revision: Union[str, Sequence[str], None] = "0004_users"
+revision: str = "0006_records"
+down_revision: Union[str, Sequence[str], None] = "0005_api_keys"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
