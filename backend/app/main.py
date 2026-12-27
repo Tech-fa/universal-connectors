@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import re
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import APIRouter, FastAPI, HTTPException
@@ -8,13 +10,22 @@ from fastapi.responses import FileResponse, JSONResponse
 from starlette.requests import Request
 from starlette.responses import Response
 
+from app.settings import load_settings
+
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 INDEX_FILE = STATIC_DIR / "index.html"
 
 RESERVED_PREFIXES = ("/api", "/docs", "/redoc")
 INTEGRATION_PATH = re.compile(r"^/[^/]+-integration(?:/|$)")
 
-app = FastAPI(title="Universal Connectors")
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    load_settings()
+    yield
+
+
+app = FastAPI(title="Universal Connectors", lifespan=lifespan)
 api_router = APIRouter(prefix="/api")
 app.include_router(api_router)
 

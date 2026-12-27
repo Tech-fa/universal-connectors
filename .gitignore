@@ -14,3 +14,4 @@ backend/app/static/*
 *.log
 .env
 .env.*
+!.env.example

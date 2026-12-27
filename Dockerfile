@@ -14,4 +14,4 @@ COPY backend/app ./backend/app
 COPY --from=frontend /src/backend/app/static ./backend/app/static
 RUN pip install --no-cache-dir ./backend
 EXPOSE 8000
-CMD ["connectors", "serve", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["connectors", "serve", "--host", "0.0.0.0"]

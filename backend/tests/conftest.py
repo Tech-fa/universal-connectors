@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import os
 import socket
 import subprocess
@@ -16,6 +17,21 @@ BACKEND_DIR = REPO_ROOT / "backend"
 FRONTEND_DIR = REPO_ROOT / "frontend"
 STATIC_INDEX = BACKEND_DIR / "app" / "static" / "index.html"
 CONNECTORS_BIN = Path(sys.executable).parent / "connectors"
+TEST_MASTER_KEY = base64.standard_b64encode(bytes(range(32))).decode("ascii")
+
+
+def settings_environ(base: dict[str, str] | None = None) -> dict[str, str]:
+    env = dict(os.environ if base is None else base)
+    env.update(
+        {
+            "DATABASE_URL": "postgresql://connectors@localhost:5432/connectors",
+            "MASTER_KEYS": TEST_MASTER_KEY,
+            "PUBLIC_URL": "http://127.0.0.1:8000",
+            "PORT": env.get("PORT", "8000"),
+            "LOG_LEVEL": env.get("LOG_LEVEL", "INFO"),
+        }
+    )
+    return env
 
 
 def free_port() -> int:
@@ -78,7 +94,7 @@ def serve_process(frontend_build: Path) -> Iterator[tuple[subprocess.Popen[str],
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
-        env=os.environ.copy(),
+        env=settings_environ(),
     )
     try:
         wait_for_http(f"http://127.0.0.1:{port}/")
