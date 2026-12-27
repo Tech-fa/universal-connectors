@@ -18,6 +18,8 @@ Self-hosted FastAPI + Vue app served as one process.
 - `backend/tests/` — routing, SPA fallback, Vite proxy, frontend build, Docker image, migrations, health.
 - `frontend/` — Vue 3, TypeScript, Vite, Vue Router history mode.
 - `Dockerfile` — builds the Vue app, installs the backend, runs `connectors serve`.
+- `.github/workflows/ci.yml` — runs `bash scripts/ci.sh` on every pull request.
+- `tests/` — repo-level pytest suite. CI runs this, then `scripts/test.sh` when present.
 
 Reserved prefixes that must not fall through to `index.html`: `/api`, `/docs`, `/redoc`, `/openapi.json`, and any path matching `/{slug}-integration/`. Any other path returns the Vue `index.html`.
 
@@ -36,11 +38,12 @@ cd frontend && npm install && npm run dev
 cd frontend && npm run build
 
 # Tests
+bash scripts/ci.sh
 bash scripts/test.sh
 
 # Image
 docker build -t universal-connectors .
-docker run --rm -p 8000:8000 universal-connectors
+docker run --rm -p 8000:8000 --env-file .env universal-connectors
 ```
 
 Development: start `connectors serve --reload` and `npm run dev`. Open the Vite origin. Production: `npm run build` then `connectors serve`, or run the Docker image. One process, one port.
