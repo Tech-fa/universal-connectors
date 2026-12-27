@@ -9,8 +9,25 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  # ruff, mypy and pytest. Node is here because backend tests build the Vue app.
+  backend:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: connectors
+          POSTGRES_DB: connectors
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U connectors -d connectors"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://connectors@127.0.0.1:5432/connectors
     steps:
       - uses: actions/checkout@v7
 
@@ -20,10 +37,22 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: "24"
+          node-version-file: frontend/package.json
           package-manager-cache: false
 
-      # Add new tests under tests/. scripts/ci.sh runs pytest on that directory
-      # and, when present, the project suite in scripts/test.sh.
-      - name: Run tests
-        run: bash scripts/ci.sh
+      - name: Run ruff, mypy and pytest
+        run: bash scripts/ci.sh backend
+
+  # eslint, vue-tsc and Vitest.
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: frontend/package.json
+          package-manager-cache: false
+
+      - name: Run eslint, vue-tsc and Vitest
+        run: bash scripts/ci.sh frontend
