@@ -1,0 +1,32 @@
+# Settings and environment variables
+
+The process reads these names from the environment. A `.env` file in the current directory or the repository root is used when the process environment does not set the name. See [`backend/app/settings.py`](../../backend/app/settings.py) and [`.env.example`](../../.env.example). This page does not hold secret values.
+
+## Required to start
+
+| Name | What it does |
+| --- | --- |
+| `DATABASE_URL` | Postgres URL. Schemes `postgres`, `postgresql`, and `postgresql+…` are accepted. See [`backend/app/settings.py`](../../backend/app/settings.py) and [`backend/app/db.py`](../../backend/app/db.py). |
+| `MASTER_KEYS` | One or more comma-separated standard-base64 keys. Each key must decode to 32 bytes. The first key is the active key. The process refuses to start without a valid value. Nothing in the running app encrypts with these keys yet. See [`backend/app/settings.py`](../../backend/app/settings.py) and [`backend/app/kit/vault.py`](../../backend/app/kit/vault.py). |
+| `PUBLIC_URL` | Absolute `http` or `https` URL of this install. Used for the Secure cookie flag, HSTS, and the OAuth HTTPS check. See [`backend/app/settings.py`](../../backend/app/settings.py), [`backend/app/auth/service.py`](../../backend/app/auth/service.py), and [`backend/app/security_headers.py`](../../backend/app/security_headers.py). |
+
+## Optional
+
+| Name | Default | What it does |
+| --- | --- | --- |
+| `ADMIN_EMAIL` | empty | With `ADMIN_PASSWORD`, creates the first admin on start if no user exists. If one of the pair is set, the other must be set. See [`backend/app/settings.py`](../../backend/app/settings.py) and [`backend/app/auth/service.py`](../../backend/app/auth/service.py). |
+| `ADMIN_PASSWORD` | empty | Password for that first admin. |
+| `PORT` | `8000` | Listen port, 1 to 65535. `--port` on `connectors serve` overrides it. See [`backend/app/cli.py`](../../backend/app/cli.py). |
+| `LOG_LEVEL` | `INFO` | One of `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL`. |
+| `CORS_ORIGINS` | empty | Comma-separated browser origins allowed to call the API with credentials. Empty means same-origin only. `*` is refused. |
+| `TRUSTED_PROXIES` | empty | Comma-separated proxy IP addresses or CIDR ranges whose forwarded headers are trusted. |
+
+## Development and tests
+
+These names are not read by the running app.
+
+| Name | What it does |
+| --- | --- |
+| `CONNECTORS_BACKEND_URL` | Vite proxy target. Default `http://127.0.0.1:8000`. See [`frontend/vite.config.ts`](../../frontend/vite.config.ts). |
+| `TEST_POSTGRES_BIN` | Directory of local Postgres 16+ binaries so database tests can run without Docker. See [`backend/tests/conftest.py`](../../backend/tests/conftest.py). |
+| `TRUN_WORKSPACE` | When set, test Postgres containers are labelled `trun.workspace` with this value. See [`backend/tests/conftest.py`](../../backend/tests/conftest.py) and [`backend/tests/test_docker_image.py`](../../backend/tests/test_docker_image.py). |

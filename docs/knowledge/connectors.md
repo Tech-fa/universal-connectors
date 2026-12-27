@@ -1,0 +1,47 @@
+# Connectors
+
+This install ships no connector. `CONNECTORS` in [`backend/app/connectors/registry.py`](../../backend/app/connectors/registry.py) is an empty list, so `GET /api/connectors` returns an empty catalogue.
+
+The folders under [`backend/tests/fakes/connectors/`](../../backend/tests/fakes/connectors/) are test doubles. They are not loaded in a normal start.
+
+## What a connector would declare
+
+A connector package must declare a slug, name, description, icon, form, resource types, router, jobs, and a connection test. A slug is lowercase words joined by single hyphens. See [`backend/app/connectors/base.py`](../../backend/app/connectors/base.py).
+
+The form may use these field types: text, secret, textarea, number, boolean, select, multi-select, date, json-file. See [`backend/app/connectors/base.py`](../../backend/app/connectors/base.py).
+
+A connector may import only [`backend/app/kit/`](../../backend/app/kit/__init__.py) and its own package. [`backend/tests/test_connector_isolation.py`](../../backend/tests/test_connector_isolation.py) fails if it imports another `app` module or another connector.
+
+## What the kit can do today
+
+| Kit piece | Behaviour now |
+| --- | --- |
+| `http` | Makes an HTTP call and retries up to three times on 429 or 5xx. See [`backend/app/kit/http.py`](../../backend/app/kit/http.py). |
+| `jobs.enqueue` | Writes a job to the queue. See [`backend/app/kit/jobs.py`](../../backend/app/kit/jobs.py). |
+| `jobs.schedule` | Raises "filled by a later ticket". |
+| `vault` | Raises "filled by a later ticket". See [`backend/app/kit/vault.py`](../../backend/app/kit/vault.py). |
+| `store` | Raises "filled by a later ticket". See [`backend/app/kit/store.py`](../../backend/app/kit/store.py). |
+| `oauth` | Raises "filled by a later ticket". See [`backend/app/kit/oauth.py`](../../backend/app/kit/oauth.py). |
+| `errors` | Shared error types a connector can raise. See [`backend/app/kit/errors.py`](../../backend/app/kit/errors.py). |
+
+## What a connector would read and write
+
+Until a real connector is added, nothing in this install reads a third-party account or writes records from one.
+
+When a connector is added, the intended split is:
+
+- It reads the settings saved on the integration, including any secret fields the form asked for.
+- It may call the provider through `kit.http`.
+- It may enqueue jobs through `kit.jobs`.
+- Record storage (`kit.store`) and secret storage (`kit.vault`) are not implemented yet.
+- Its router is supposed to serve `/{slug}-integration/`. Those paths currently need a valid API key with the matching permission and connector reach, then return "Not Found", because [`backend/app/main.py`](../../backend/app/main.py) does not mount connector routers. A web session does not open them. See [`backend/app/auth/middleware.py`](../../backend/app/auth/middleware.py) and [`backend/app/auth/scopes.py`](../../backend/app/auth/scopes.py).
+
+## Access a connector would ask for
+
+No connector asks for access today. A future connector would ask only for the fields on its own form. The demo fake used in tests asks for an account name, an API token, and a region. Optional fields are notes, page size, enabled, labels, start date, and a mapping file. It does not call a third-party account. Its test job copies the payload and marks it synced. See [`backend/tests/fakes/connectors/demo/__init__.py`](../../backend/tests/fakes/connectors/demo/__init__.py).
+
+## Loading
+
+On start, each listed package is imported. If import fails, the declaration is incomplete, or two connectors share a slug, that connector is disabled and the others still load. See [`backend/app/connectors/registry.py`](../../backend/app/connectors/registry.py).
+
+A signed-in admin, or an API key with `read`, can list enabled connectors and open one connector's form schema. See [`backend/app/main.py`](../../backend/app/main.py).
