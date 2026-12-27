@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from app.kit.context import get_vault_integration
-from app.vault import delete_secret, decrypt_secret, encrypt_secret
+from app.vault import VaultError, decrypt_secret, delete_secret, encrypt_secret
+
+__all__ = ["VaultError", "delete", "get", "set"]
 
 
 def get(name: str) -> str:

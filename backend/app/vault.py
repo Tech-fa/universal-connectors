@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import uuid
 from typing import Any
@@ -11,11 +12,14 @@ from typing import Any
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from sqlalchemy import ForeignKey, LargeBinary, String, Uuid, delete, select, text
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from app.db import Base, get_session_factory
 from app.settings import get_settings
+
+logger = logging.getLogger(__name__)
 
 NONCE_SIZE = 12
 DATA_KEY_SIZE = 32
@@ -96,7 +100,7 @@ def store_form_secrets(
 
     public, secrets = split_secret_settings(connector_slug, settings)
     names = secret_field_names(connector_slug)
-    for name in names:
+    for name in sorted(names):
         if name in secrets:
             _store_secret(session, integration_id, name, secrets[name])
         else:
@@ -114,7 +118,10 @@ def decrypt_integration_settings(
     stored: dict[str, Any] | None,
     connector_slug: str | None = None,
 ) -> dict[str, Any]:
-    """Return stored settings with secret form fields decrypted into memory."""
+    """Return stored settings with secret form fields decrypted into memory.
+
+    Other vault values, such as OAuth tokens, are not form fields and are left out.
+    """
 
     merged = dict(stored or {})
     if connector_slug is None:
@@ -126,7 +133,7 @@ def decrypt_integration_settings(
             select(IntegrationSecret).where(IntegrationSecret.integration_id == integration_id)
         ).all()
         for row in rows:
-            if names and row.name not in names:
+            if row.name not in names:
                 continue
             merged[row.name] = _decrypt_row(session, row)
     finally:
@@ -146,7 +153,7 @@ def encrypt_secret(integration_id: uuid.UUID, name: str, value: Any) -> None:
         session.close()
 
 
-def decrypt_secret(integration_id: uuid.UUID, name: str) -> str:
+def decrypt_secret(integration_id: uuid.UUID, name: str) -> Any:
     session = get_session_factory()()
     try:
         row = session.get(IntegrationSecret, (integration_id, name))
@@ -207,7 +214,7 @@ def rotate_keys() -> int:
 def encrypt_existing_plaintext(connection: Connection) -> None:
     """Move plaintext secret form fields out of integrations.settings."""
 
-    from app.connectors.registry import load_registry
+    from app.connectors.registry import get_enabled, load_registry
 
     load_registry()
     rows = connection.execute(
@@ -218,6 +225,13 @@ def encrypt_existing_plaintext(connection: Connection) -> None:
         if not isinstance(integration_id, uuid.UUID):
             integration_id = uuid.UUID(str(integration_id))
         settings = dict(row["settings"] or {})
+        if get_enabled(row["connector_slug"]) is None:
+            logger.warning(
+                "Settings of integration %s were not encrypted: connector %s is not enabled",
+                integration_id,
+                row["connector_slug"],
+            )
+            continue
         names = secret_field_names(row["connector_slug"])
         secrets = {
             name: settings.pop(name)
@@ -283,21 +297,17 @@ def restore_plaintext_secrets(connection: Connection) -> None:
 def _store_secret(session: Session, integration_id: uuid.UUID, name: str, value: Any) -> None:
     data_key = _data_key_for_session(session, integration_id)
     blob = _seal(data_key, _encode_secret(value), _aad(integration_id))
-    existing = session.get(IntegrationSecret, (integration_id, name))
-    if existing is None:
-        session.add(
-            IntegrationSecret(
-                integration_id=integration_id,
-                name=name,
-                ciphertext=blob,
-            )
+    session.execute(
+        insert(IntegrationSecret)
+        .values(integration_id=integration_id, name=name, ciphertext=blob)
+        .on_conflict_do_update(
+            index_elements=[IntegrationSecret.integration_id, IntegrationSecret.name],
+            set_={"ciphertext": blob},
         )
-    else:
-        existing.ciphertext = blob
-    session.flush()
+    )
 
 
-def _decrypt_row(session: Session, row: IntegrationSecret) -> str:
+def _decrypt_row(session: Session, row: IntegrationSecret) -> Any:
     data_key = _load_data_key(session, row.integration_id)
     try:
         plain = _open(data_key, row.ciphertext, _aad(row.integration_id))
@@ -312,15 +322,17 @@ def _data_key_for_session(session: Session, integration_id: uuid.UUID) -> bytes:
         return _unwrap_data_key(integration_id, row.wrapped_key, row.master_key_fingerprint)
     data_key = AESGCM.generate_key(bit_length=256)
     active = get_settings().MASTER_KEYS[0]
-    session.add(
-        IntegrationDataKey(
+    session.execute(
+        insert(IntegrationDataKey)
+        .values(
             integration_id=integration_id,
             wrapped_key=_wrap_data_key(integration_id, data_key, active),
             master_key_fingerprint=master_key_fingerprint(active),
         )
+        .on_conflict_do_nothing()
     )
-    session.flush()
-    return data_key
+    # Another writer may have stored the first data key; the stored one is the one to use.
+    return _load_data_key(session, integration_id)
 
 
 def _data_key_for_connection(connection: Connection, integration_id: uuid.UUID) -> bytes:
@@ -405,13 +417,13 @@ def _open(key: bytes, blob: bytes, aad: bytes) -> bytes:
 
 
 def _encode_secret(value: Any) -> bytes:
-    if isinstance(value, str):
-        return value.encode("utf-8")
+    """Encode as JSON so numbers, booleans, and objects keep their type."""
+
     return json.dumps(value, separators=(",", ":")).encode("utf-8")
 
 
-def _decode_secret(plain: bytes) -> str:
-    return plain.decode("utf-8")
+def _decode_secret(plain: bytes) -> Any:
+    return json.loads(plain)
 
 
 def _connector_slug(integration_id: uuid.UUID) -> str | None:

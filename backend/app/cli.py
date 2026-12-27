@@ -7,7 +7,7 @@ import uvicorn
 
 from app.db import configure_engine, dispose_engine, upgrade_to_head
 from app.settings import Settings, SettingsError, load_settings
-from app.vault import rotate_keys
+from app.vault import VaultError, rotate_keys
 
 DEFAULT_HOST = "0.0.0.0"
 
@@ -69,12 +69,17 @@ def rotate() -> None:
     try:
         configure_engine(settings.DATABASE_URL)
         upgrade_to_head()
-        rotate_keys()
-    except Exception as exc:
+        rotated = rotate_keys()
+    except VaultError as exc:
         print(str(exc), file=sys.stderr)
+        raise SystemExit(1) from None
+    except Exception:
+        # A database error can quote settings values, so its text is not shown.
+        print("Key rotation failed. Check that Postgres is reachable.", file=sys.stderr)
         raise SystemExit(1) from None
     finally:
         dispose_engine()
+    print(f"Data keys re-encrypted with the first MASTER_KEYS value: {rotated}")
 
 
 def main() -> None:

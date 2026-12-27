@@ -217,13 +217,73 @@ def test_kit_vault_round_trip(api: KeyApi) -> None:
         vault.set("oauth_access_token", "oauth-token-uc44")
         assert vault.get("oauth_access_token") == "oauth-token-uc44"
         vault.delete("oauth_access_token")
-        with pytest.raises(Exception):
+        with pytest.raises(vault.VaultError):
             vault.get("oauth_access_token")
     finally:
         set_vault_integration(None)
 
     matches = _plain_matches(api.database_url, "oauth-token-uc44")
     assert matches == 0
+
+
+@pytest.mark.parametrize(
+    ("path", "token"),
+    [("vault", "handler-token"), ("vault-async", "async-handler-token")],
+)
+def test_handler_uses_kit_vault(api: KeyApi, path: str, token: str) -> None:
+    integration_id = _save_secret(api)
+    key = api.create_key("all", ("read",))
+    response = api.anonymous.get(
+        f"/demo-integration/{integration_id}/{path}", headers=bearer(key)
+    )
+    assert response.status_code == 200, response.text
+    assert response.json() == {"token": token}
+    assert _plain_matches(api.database_url, token) == 0
+
+
+def test_vault_values_stay_out_of_settings(api: KeyApi) -> None:
+    """The extra connector has no secret field, so its settings gain nothing."""
+
+    from app.vault import decrypt_integration_settings, encrypt_secret
+
+    integration_id = uuid.UUID(api.create_integration("extra"))
+    encrypt_secret(integration_id, "oauth_access_token", "oauth-token-uc44")
+    settings = decrypt_integration_settings(integration_id, {"title": "x"}, "extra")
+    assert settings == {"title": "x"}
+
+
+@pytest.mark.parametrize("value", [1234, True, {"key": "v"}, "", "nul\x00", '"quoted"', "é"])
+def test_secret_value_keeps_its_type(api: KeyApi, value: Any) -> None:
+    from app.vault import decrypt_integration_settings, encrypt_secret
+
+    integration_id = uuid.UUID(_save_secret(api))
+    encrypt_secret(integration_id, "api_token", value)
+    settings = decrypt_integration_settings(integration_id, {}, "demo")
+    assert settings["api_token"] == value
+    assert type(settings["api_token"]) is type(value)
+
+
+def test_concurrent_first_secrets_all_stored(api: KeyApi) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from app.vault import decrypt_secret, encrypt_secret
+
+    workers = 4
+    for _ in range(5):
+        integration_id = uuid.UUID(api.create_integration("extra"))
+        barrier = Barrier(workers)
+
+        def store(index: int) -> None:
+            barrier.wait(timeout=10)
+            encrypt_secret(integration_id, f"token_{index}", f"value-{index}")
+            encrypt_secret(integration_id, "shared", "same")
+
+        with ThreadPoolExecutor(workers) as pool:
+            list(pool.map(store, range(workers)))
+        for index in range(workers):
+            assert decrypt_secret(integration_id, f"token_{index}") == f"value-{index}"
+        assert decrypt_secret(integration_id, "shared") == "same"
 
 
 def test_migration_encrypts_existing_plaintext(postgres_database: str) -> None:

@@ -35,7 +35,7 @@ def mount_connector_routers(app: FastAPI) -> None:
         app.include_router(
             connector.router,
             prefix=f"/{connector.slug}-integration/{{integration_id}}",
-            dependencies=[Depends(_guard_for(connector.slug))],
+            dependencies=[Depends(_guard_for(connector.slug)), Depends(_bind_vault)],
             include_in_schema=False,
         )
         added = list(app.router.routes[before:])
@@ -92,7 +92,6 @@ def _guard_for(slug: str):
             connector_slug=integration.connector_slug,
             status=integration.status,
         )
-        set_vault_integration(integration.id)
         request.state.connector_settings = decrypt_settings(
             integration.settings,
             integration_id=integration.id,
@@ -101,6 +100,16 @@ def _guard_for(slug: str):
         request.state.provider_client = ProviderClient(integration_id=integration.id)
 
     return guard
+
+
+async def _bind_vault(request: Request) -> None:
+    """Bind ``kit.vault`` to the guarded integration.
+
+    This must stay async: a sync dependency runs in a worker thread with a copy of the
+    context, so the handler would not see the binding.
+    """
+
+    set_vault_integration(request.state.connector_integration.id)
 
 
 def _parse_integration_id(raw: str) -> UUID | None:
