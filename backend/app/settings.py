@@ -108,8 +108,14 @@ def _parse_database_url(values: Mapping[str, str]) -> str:
         "DATABASE_URL",
         "Set DATABASE_URL to a Postgres URL, for example postgresql://user:password@localhost:5432/connectors.",
     )
-    parsed = urlparse(value)
-    scheme = parsed.scheme.lower()
+    try:
+        scheme = urlparse(value).scheme.lower()
+    except ValueError as exc:
+        raise SettingsError(
+            "DATABASE_URL",
+            "Set DATABASE_URL to a valid Postgres URL and percent-encode special characters in the password, "
+            "for example [ as %5B.",
+        ) from exc
     if scheme not in POSTGRES_SCHEMES and not scheme.startswith("postgresql+"):
         raise SettingsError(
             "DATABASE_URL",
@@ -151,17 +157,16 @@ def _parse_master_keys(values: Mapping[str, str]) -> tuple[str, tuple[bytes, ...
 
 
 def _parse_public_url(values: Mapping[str, str]) -> str:
-    value = _require(
-        values,
-        "PUBLIC_URL",
-        "Set PUBLIC_URL to an absolute http or https URL, for example http://localhost:8000.",
-    )
-    parsed = urlparse(value)
-    if parsed.scheme.lower() not in {"http", "https"} or not parsed.netloc:
-        raise SettingsError(
-            "PUBLIC_URL",
-            "Set PUBLIC_URL to an absolute http or https URL, for example http://localhost:8000.",
-        )
+    fix = "Set PUBLIC_URL to an absolute http or https URL, for example http://localhost:8000."
+    value = _require(values, "PUBLIC_URL", fix)
+    try:
+        parsed = urlparse(value)
+        # Reading .port raises ValueError when the port is not a number from 0 to 65535.
+        valid = parsed.scheme.lower() in {"http", "https"} and bool(parsed.hostname) and parsed.port != 0
+    except ValueError as exc:
+        raise SettingsError("PUBLIC_URL", fix) from exc
+    if not valid:
+        raise SettingsError("PUBLIC_URL", fix)
     return value
 
 

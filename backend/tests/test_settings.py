@@ -126,6 +126,25 @@ def test_missing_database_url() -> None:
     assert "DATABASE_URL" in result.stderr
 
 
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("DATABASE_URL", "mysql://localhost/connectors"),
+        ("DATABASE_URL", "postgresql://user:p[ss@localhost:5432/connectors"),
+        ("PUBLIC_URL", "localhost:8000"),
+        ("PUBLIC_URL", "http://[bad"),
+        ("PUBLIC_URL", "http://:8000"),
+        ("PUBLIC_URL", "http://localhost:abc"),
+    ],
+)
+def test_invalid_url_names_variable(name: str, value: str) -> None:
+    with pytest.raises(SettingsError) as raised:
+        load_settings(environ=valid_values(**{name: value}), env_file=None)
+
+    assert raised.value.variable == name
+    assert f"Set {name} to" in str(raised.value)
+
+
 def test_master_key_wrong_length() -> None:
     values = valid_values(MASTER_KEYS=SHORT_MASTER_KEY)
 
