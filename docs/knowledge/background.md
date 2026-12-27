@@ -32,8 +32,8 @@ Connector job handlers are loaded into the registry, but they are not registered
 
 Every response gets security headers. When `PUBLIC_URL` is https, the response also gets Strict-Transport-Security. See [`backend/app/security_headers.py`](../../backend/app/security_headers.py).
 
-A browser origin listed in `CORS_ORIGINS` may call the app with credentials. An empty list means same-origin only. A `*` origin is refused at startup. See [`backend/app/settings.py`](../../backend/app/settings.py) and [`backend/app/security_headers.py`](../../backend/app/security_headers.py).
+A browser origin listed in `CORS_ORIGINS` may call the app with credentials. Allowed request headers include `Authorization`, `X-API-Key`, and `X-CSRF-Token`. An empty list means same-origin only. A `*` origin is refused at startup. See [`backend/app/settings.py`](../../backend/app/settings.py) and [`backend/app/security_headers.py`](../../backend/app/security_headers.py).
 
 If the request comes from an address in `TRUSTED_PROXIES`, the process trusts `X-Forwarded-For` and `X-Forwarded-Proto`. See [`backend/app/security_headers.py`](../../backend/app/security_headers.py). Uvicorn is also told to accept forwarded headers only from those addresses. See [`backend/app/cli.py`](../../backend/app/cli.py).
 
-OAuth callback paths (`/oauth/callback` and `/{slug}-integration/oauth/callback`) are refused unless `PUBLIC_URL` is https, or http on localhost. See [`backend/app/security_headers.py`](../../backend/app/security_headers.py). Those connector paths still answer "Not Found" after that check, because no connector route is mounted. See [`backend/app/main.py`](../../backend/app/main.py).
+OAuth callback paths (`/oauth/callback` and `/{slug}-integration/oauth/callback`) are refused unless `PUBLIC_URL` is https, or http on localhost. See [`backend/app/security_headers.py`](../../backend/app/security_headers.py). After that check, a connector callback still needs a valid API key, then answers "Not Found" because no connector route is mounted. See [`backend/app/auth/middleware.py`](../../backend/app/auth/middleware.py) and [`backend/app/main.py`](../../backend/app/main.py).

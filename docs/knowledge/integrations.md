@@ -2,7 +2,7 @@
 
 An integration is one saved set of settings for one connector. See [`backend/app/integrations/models.py`](../../backend/app/integrations/models.py).
 
-A signed-in admin saves settings with `POST /api/integrations`. The body names the connector and the settings object. See [`backend/app/main.py`](../../backend/app/main.py) and [`backend/app/integrations/store.py`](../../backend/app/integrations/store.py).
+A signed-in admin, or an API key with `manage` and reach to that connector, saves settings with `POST /api/integrations`. The body names the connector and the settings object. A key limited to integration ids cannot create a new integration. See [`backend/app/main.py`](../../backend/app/main.py), [`backend/app/auth/scopes.py`](../../backend/app/auth/scopes.py), and [`backend/app/integrations/store.py`](../../backend/app/integrations/store.py).
 
 If the connector is not enabled, the save is refused with "Connector not found".
 
@@ -10,7 +10,7 @@ The settings are stored as JSON in Postgres as they were sent. Secret fields are
 
 After the save, the connector's connection test runs with a copy of those settings. The result is stored on the integration and returned in the save response, together with the settings. See [`backend/app/integrations/store.py`](../../backend/app/integrations/store.py) and [`backend/app/connectors/connection.py`](../../backend/app/connectors/connection.py).
 
-`POST /api/integrations/{id}/test` runs the same test again for a saved integration. See [`backend/app/main.py`](../../backend/app/main.py).
+`POST /api/integrations/{id}/test` runs the same test again for a saved integration. The caller needs `manage` and reach to that integration. See [`backend/app/main.py`](../../backend/app/main.py) and [`backend/app/auth/scopes.py`](../../backend/app/auth/scopes.py).
 
 If the connector's test raises, the API does not return the exception text, because that text can contain a token. It returns the error type instead. See [`backend/app/connectors/connection.py`](../../backend/app/connectors/connection.py).
 

@@ -27,7 +27,7 @@ Sign-out needs a signed-in session and the CSRF header. See `POST /api/auth/sign
 
 ## What is public
 
-These API calls work without a session. See [`backend/app/auth/middleware.py`](../../backend/app/auth/middleware.py):
+These API calls work without a session or an API key. See [`backend/app/auth/middleware.py`](../../backend/app/auth/middleware.py):
 
 - `GET /api/health` — status, version, whether the database answers, and whether the job worker thread is alive. See [`backend/app/main.py`](../../backend/app/main.py).
 - `GET /api/auth/session` — whether setup is still needed and whether this browser is signed in.
@@ -38,19 +38,31 @@ API docs at `/docs`, `/redoc`, and `/openapi.json` are outside `/api`, so they o
 
 The server also returns the Vue page without checking the cookie. The Vue router then sends a visitor who is not signed in to setup or sign-in. See [`frontend/src/router/index.ts`](../../frontend/src/router/index.ts).
 
-## What needs a signed-in session
+## What needs a session or an API key
 
-Every other `/api` call needs the `uc_session` cookie. A missing or unknown cookie gets "Not authenticated". See [`backend/app/auth/middleware.py`](../../backend/app/auth/middleware.py).
+Every other `/api` call, and every `/{slug}-integration/` call, needs proof of identity. See [`backend/app/auth/middleware.py`](../../backend/app/auth/middleware.py).
 
-Writes (`POST`, `PUT`, `PATCH`, `DELETE`) also need the `X-CSRF-Token` header to match the session. A missing or wrong token is refused.
+A caller may send an API key as `Authorization: Bearer` or as `X-API-Key`. `Authorization: Bearer` wins if both are present. A key that was sent decides the request, even when the browser also has a session. API key calls do not need the CSRF header. A missing, unknown, expired, or revoked key is refused. See [`backend/app/auth/api_keys.py`](../../backend/app/auth/api_keys.py) and [`backend/app/auth/errors.py`](../../backend/app/auth/errors.py).
 
-A signed-in admin may:
+If no key is sent, a `/api` call may use the `uc_session` cookie. A missing or unknown cookie is refused. Writes (`POST`, `PUT`, `PATCH`, `DELETE`) with a session also need the `X-CSRF-Token` header to match the session. A missing or wrong token is refused.
+
+Connector paths `/{slug}-integration/` accept a key only. A web session does not open them.
+
+A signed-in admin may do everything on the management API:
 
 - See the home screen and sign out. See [`frontend/src/views/HomeView.vue`](../../frontend/src/views/HomeView.vue).
 - List connectors and open one connector's form schema. See `GET /api/connectors` in [`backend/app/main.py`](../../backend/app/main.py).
 - Save an integration and run its connection test. See [Integrations](integrations.md).
 - Create, list, open, rotate, and revoke their own API keys. See [API keys](api-keys.md).
 
-An API key cannot call the API. The middleware accepts only the session cookie. See [`backend/app/auth/middleware.py`](../../backend/app/auth/middleware.py).
+An API key may do only what its scopes allow. A web session is not limited by scopes. Permissions do not include each other: a key with only `manage` cannot read. See [`backend/app/auth/scopes.py`](../../backend/app/auth/scopes.py).
 
-Connector paths `/{slug}-integration/` currently answer "Not Found" for every method. See [`backend/app/main.py`](../../backend/app/main.py).
+For an API key:
+
+- Listing connectors needs `read`.
+- Saving an integration needs `manage`, and a key limited to ids cannot create one. A key limited to one connector slug may create an integration for that slug.
+- Testing a saved integration needs `manage` and reach to that integration.
+- Listing or opening keys needs `read` and `integrations: all`. Creating, rotating, or revoking keys needs `manage` and `integrations: all`. A key cannot grant a permission it does not have.
+- Connector paths need `read` for `GET`, `HEAD`, and `OPTIONS`, and `write` for other methods, plus reach to that connector slug. A key limited to ids passes this slug check.
+
+Connector paths currently answer "Not Found" after those checks, because no connector route is mounted. See [`backend/app/main.py`](../../backend/app/main.py).

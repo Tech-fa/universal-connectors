@@ -34,14 +34,14 @@ When a connector is added, the intended split is:
 - It may call the provider through `kit.http`.
 - It may enqueue jobs through `kit.jobs`.
 - Record storage (`kit.store`) and secret storage (`kit.vault`) are not implemented yet.
-- Its router is supposed to serve `/{slug}-integration/`. Those paths currently always return "Not Found", because [`backend/app/main.py`](../../backend/app/main.py) does not mount connector routers.
+- Its router is supposed to serve `/{slug}-integration/`. Those paths currently need a valid API key with the matching permission and connector reach, then return "Not Found", because [`backend/app/main.py`](../../backend/app/main.py) does not mount connector routers. A web session does not open them. See [`backend/app/auth/middleware.py`](../../backend/app/auth/middleware.py) and [`backend/app/auth/scopes.py`](../../backend/app/auth/scopes.py).
 
 ## Access a connector would ask for
 
-No connector asks for access today. A future connector would ask only for the fields on its own form. The demo fake used in tests asks for an account name, an API token, and a region, plus optional notes and sync options. See [`backend/tests/fakes/connectors/demo/__init__.py`](../../backend/tests/fakes/connectors/demo/__init__.py).
+No connector asks for access today. A future connector would ask only for the fields on its own form. The demo fake used in tests asks for an account name, an API token, and a region. Optional fields are notes, page size, enabled, labels, start date, and a mapping file. It does not call a third-party account. Its test job copies the payload and marks it synced. See [`backend/tests/fakes/connectors/demo/__init__.py`](../../backend/tests/fakes/connectors/demo/__init__.py).
 
 ## Loading
 
 On start, each listed package is imported. If import fails, the declaration is incomplete, or two connectors share a slug, that connector is disabled and the others still load. See [`backend/app/connectors/registry.py`](../../backend/app/connectors/registry.py).
 
-A signed-in admin can list enabled connectors and open one connector's form schema. See [`backend/app/main.py`](../../backend/app/main.py).
+A signed-in admin, or an API key with `read`, can list enabled connectors and open one connector's form schema. See [`backend/app/main.py`](../../backend/app/main.py).

@@ -4,6 +4,8 @@ A signed-in admin can create keys meant for agents and scripts. The keys screen 
 
 Each admin sees only their own keys. See [`backend/app/api_keys/service.py`](../../backend/app/api_keys/service.py).
 
+An API key with `read` and `integrations: all` can list and open that admin's keys. A key with `manage` and `integrations: all` can also create, rotate, and revoke them, but it cannot grant a permission it does not have. See [`backend/app/api_keys/routes.py`](../../backend/app/api_keys/routes.py) and [`backend/app/auth/scopes.py`](../../backend/app/auth/scopes.py).
+
 ## Creating a key
 
 The admin chooses a name, optional expiry, which integrations the key is for, and at least one of read, write, or manage.
@@ -20,8 +22,8 @@ Revoke marks the key revoked immediately.
 
 ## What a key can do today
 
-Nothing in the API accepts a key as proof of identity. Calls still need the signed-in session cookie. See [`backend/app/auth/middleware.py`](../../backend/app/auth/middleware.py).
+A caller sends the key as `Authorization: Bearer` or as `X-API-Key`. The process checks the hash, then refuses a revoked or expired key. A successful call writes `last_used_at`. See [`backend/app/auth/api_keys.py`](../../backend/app/auth/api_keys.py) and [`backend/app/auth/middleware.py`](../../backend/app/auth/middleware.py).
 
-The scopes are stored and shown. They are not checked on any request.
+The scopes stored on the key are checked on each request. See [`backend/app/auth/scopes.py`](../../backend/app/auth/scopes.py) and [Who may do what](access.md).
 
-`last_used_at` is stored and shown. Nothing updates it, so it stays empty. See [`backend/app/api_keys/models.py`](../../backend/app/api_keys/models.py) and [`backend/app/api_keys/service.py`](../../backend/app/api_keys/service.py).
+A key in a rotation grace period stays usable until `grace_until`. After that it is treated as revoked.
