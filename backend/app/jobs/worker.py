@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import logging
 import threading
 
 from sqlalchemy import select, update
+from sqlalchemy.exc import OperationalError
 
 from app.db import get_session_factory
 from app.jobs import handlers as _handlers  # noqa: F401  # registers built-in job types
@@ -11,15 +13,18 @@ from app.jobs.models import STATUS_FAILED, STATUS_QUEUED, STATUS_RUNNING, STATUS
 from app.jobs.queue import utcnow
 
 POLL_INTERVAL_SECONDS = 0.25
+SAVE_RETRY_SECONDS = 1.0
+
+logger = logging.getLogger(__name__)
 
 _stop = threading.Event()
 _thread: threading.Thread | None = None
-_running = False
 _lock = threading.Lock()
 
 
 def worker_running() -> bool:
-    return _running
+    thread = _thread
+    return thread is not None and thread.is_alive()
 
 
 def requeue_interrupted_jobs() -> None:
@@ -54,7 +59,6 @@ def claim_due_job() -> Job | None:
         job.attempts = job.attempts + 1
         job.updated_at = now
         session.commit()
-        session.refresh(job)
         session.expunge(job)
         return job
     finally:
@@ -79,13 +83,27 @@ def finish_job(job_id: object, *, status: str, payload: dict | None, error: str 
         session.close()
 
 
+def save_outcome(job_id: object, *, status: str, payload: dict | None, error: str | None) -> None:
+    """Save a finished job, waiting out a database outage so the job is not left running."""
+    if error is not None:
+        error = error.replace("\x00", "")  # Postgres text cannot hold NUL
+    while True:
+        try:
+            finish_job(job_id, status=status, payload=payload, error=error)
+            return
+        except OperationalError:
+            logger.error("Could not save job %s: database unavailable, retrying", job_id)
+            if _stop.wait(SAVE_RETRY_SECONDS):
+                raise  # still running in the database, so the next start resumes it
+
+
 def run_once() -> bool:
     job = claim_due_job()
     if job is None:
         return False
     handler = get_handler(job.type)
     if handler is None:
-        finish_job(
+        save_outcome(
             job.id,
             status=STATUS_FAILED,
             payload=None,
@@ -94,50 +112,57 @@ def run_once() -> bool:
         return True
     try:
         result = handler(dict(job.payload or {}))
-        finish_job(
-            job.id,
-            status=STATUS_SUCCEEDED,
-            payload=result if result is not None else dict(job.payload or {}),
-            error=None,
-        )
     except Exception as exc:  # noqa: BLE001 - persist the failure on the job row
-        finish_job(
+        save_outcome(job.id, status=STATUS_FAILED, payload=None, error=str(exc))
+        return True
+    try:
+        save_outcome(job.id, status=STATUS_SUCCEEDED, payload=result, error=None)
+    except OperationalError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - the result itself cannot be stored
+        save_outcome(
             job.id,
             status=STATUS_FAILED,
             payload=None,
-            error=str(exc),
+            error=f"could not save job result: {type(exc).__name__}",
         )
     return True
 
 
 def _loop() -> None:
+    recover = False
     while not _stop.is_set():
         try:
+            if recover:
+                # Nothing is in flight here, so a running row is one this loop lost.
+                requeue_interrupted_jobs()
+                recover = False
             ran = run_once()
-        except Exception:
+        except Exception as exc:  # noqa: BLE001 - the loop must outlive any one failure
+            # Only the type: database errors carry the job payload in their message.
+            logger.error("Job worker error: %s", type(exc).__name__)
+            recover = True
             ran = False
         if not ran:
             _stop.wait(POLL_INTERVAL_SECONDS)
 
 
 def start_worker() -> None:
-    global _thread, _running
+    global _thread
     with _lock:
-        if _running:
+        if worker_running():
             return
         requeue_interrupted_jobs()
         _stop.clear()
         _thread = threading.Thread(target=_loop, name="job-worker", daemon=True)
         _thread.start()
-        _running = True
 
 
 def stop_worker() -> None:
-    global _thread, _running
+    global _thread
     with _lock:
         _stop.set()
         thread = _thread
         _thread = None
-        _running = False
     if thread is not None:
         thread.join(timeout=5)

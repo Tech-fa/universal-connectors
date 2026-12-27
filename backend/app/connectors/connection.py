@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping
+from copy import deepcopy
 from typing import Any, TypedDict
 
 from pydantic import BaseModel, Field
 
 from app.connectors.registry import LoadedConnector, get_enabled
+
+logger = logging.getLogger(__name__)
 
 
 class ConnectionProblemDict(TypedDict):
@@ -95,11 +99,14 @@ def run_connection_test(connector_slug: str, settings: Mapping[str, Any]) -> dic
         ).as_dict()
 
     try:
-        raw = connector.connection_test(dict(settings))
+        raw = connector.connection_test(deepcopy(dict(settings)))
     except Exception as exc:  # noqa: BLE001 - a connector failure must become a test result
+        # The exception text can hold secrets, such as a token in a URL, so only its type is shown.
+        error = type(exc).__name__
+        logger.warning("Connection test of connector %s raised %s", connector_slug, error)
         return _failed(
             field="",
-            message=f"The connection test failed: {exc}",
+            message=f"The connection test stopped with an error ({error}).",
             hint="Check the saved settings and the provider, then run the test again.",
         ).as_dict()
 

@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import os
 import sys
+import uuid
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 
 from conftest import TEST_MASTER_KEY, admin_environ, reset_database, sign_in
 
@@ -102,11 +104,22 @@ def _spy_demo_connection_test() -> list[dict[str, Any]]:
     return calls
 
 
+def _csrf_headers(client: TestClient) -> dict[str, str]:
+    return {"X-CSRF-Token": client.csrf_token}  # type: ignore[attr-defined]
+
+
 def _save_demo(client: TestClient, settings: dict[str, Any]) -> Any:
     return client.post(
         "/api/integrations",
         json={"connector_slug": "demo", "settings": settings},
-        headers={"X-CSRF-Token": client.csrf_token},  # type: ignore[attr-defined]
+        headers=_csrf_headers(client),
+    )
+
+
+def _test_integration(client: TestClient, integration_id: str) -> Any:
+    return client.post(
+        f"/api/integrations/{integration_id}/test",
+        headers=_csrf_headers(client),
     )
 
 
@@ -155,10 +168,7 @@ def test_on_demand(integration_client: TestClient) -> None:
     integration_id = payload["id"]
 
     calls = _spy_demo_connection_test()
-    response = integration_client.post(
-        f"/api/integrations/{integration_id}/test",
-        headers={"X-CSRF-Token": integration_client.csrf_token},  # type: ignore[attr-defined]
-    )
+    response = _test_integration(integration_client, integration_id)
     assert response.status_code == 200
     body = response.json()
     if body.get("ok") is True:
@@ -167,3 +177,93 @@ def test_on_demand(integration_client: TestClient) -> None:
         _assert_problems(body)
         assert body.get("ok") is False
     assert len(calls) == 1
+
+
+def _replace_demo_connection_test(replacement: Any) -> None:
+    from app.connectors.registry import get_enabled
+
+    loaded = get_enabled("demo")
+    assert loaded is not None
+    loaded.connection_test = replacement
+
+
+def _stored_last_test(integration_id: str) -> Any:
+    from app.db import get_session_factory
+    from app.integrations.models import Integration
+
+    with get_session_factory()() as session:
+        stored = session.get(Integration, uuid.UUID(integration_id))
+        assert stored is not None
+        return stored.last_test
+
+
+def test_on_demand_stores_new_result(integration_client: TestClient) -> None:
+    integration_id = _save_demo(integration_client, VALID_DEMO_SETTINGS).json()["id"]
+    problem = {"field": "api_token", "message": "Expired", "hint": "Create a new token"}
+    _replace_demo_connection_test(lambda settings: {"ok": False, "problems": [problem]})
+
+    body = _test_integration(integration_client, integration_id).json()
+
+    assert body == {"ok": False, "problems": [problem]}
+    assert _stored_last_test(integration_id) == body
+
+
+def test_connector_error_does_not_leak_settings(integration_client: TestClient) -> None:
+    def broken(settings: dict[str, Any]) -> Any:
+        raise RuntimeError(f"GET https://provider.test/?token={settings['api_token']}")
+
+    _replace_demo_connection_test(broken)
+    result = _save_demo(integration_client, VALID_DEMO_SETTINGS).json()["test"]
+
+    assert result["ok"] is False
+    assert "RuntimeError" in result["problems"][0]["message"]
+    assert "token-value" not in str(result)
+
+
+def test_no_database_connection_held_during_test(integration_client: TestClient) -> None:
+    from app.db import get_engine
+
+    held: list[int] = []
+
+    def probe(settings: dict[str, Any]) -> dict[str, Any]:
+        with get_engine().connect() as connection:
+            held.append(
+                connection.execute(
+                    text(
+                        "SELECT count(*) FROM pg_stat_activity WHERE state = 'idle in transaction'"
+                        " AND datname = current_database()"
+                    )
+                ).scalar_one()
+            )
+        return {"ok": True}
+
+    _replace_demo_connection_test(probe)
+    integration_id = _save_demo(integration_client, VALID_DEMO_SETTINGS).json()["id"]
+    _test_integration(integration_client, integration_id)
+
+    assert held == [0, 0]
+
+
+def test_result_for_replaced_settings_is_not_stored(integration_client: TestClient) -> None:
+    from app.integrations.store import save_integration
+
+    integration_id = _save_demo(integration_client, VALID_DEMO_SETTINGS).json()["id"]
+
+    def replaced_meanwhile(settings: dict[str, Any]) -> dict[str, Any]:
+        _replace_demo_connection_test(lambda new_settings: {"ok": True})
+        save_integration("demo", VALID_DEMO_SETTINGS, integration_id=uuid.UUID(integration_id))
+        return {"ok": False, "problems": []}
+
+    _replace_demo_connection_test(replaced_meanwhile)
+    response = _test_integration(integration_client, integration_id)
+
+    assert response.json()["ok"] is False
+    assert _stored_last_test(integration_id) == {"ok": True}
+
+
+def test_value_postgres_cannot_store_is_rejected(integration_client: TestClient) -> None:
+    calls = _spy_demo_connection_test()
+    response = _save_demo(integration_client, {**VALID_DEMO_SETTINGS, "notes": "a\x00b"})
+
+    assert response.status_code == 422
+    assert calls == []

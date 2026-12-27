@@ -2,9 +2,12 @@ from __future__ import annotations
 
 import base64
 import os
+import re
+import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 import uuid
 from collections.abc import Iterator
@@ -46,7 +49,41 @@ def workspace_labels() -> list[str]:
     return []
 
 
+def start_local_postgres(bin_dir: Path) -> tuple[str, str, int]:
+    """Run a throwaway server from local binaries, for machines without Docker."""
+    version = subprocess.check_output([str(bin_dir / "postgres"), "--version"], text=True)
+    major = re.search(r"\d+", version)
+    if major is None or int(major.group()) < 16:
+        raise RuntimeError(f"TEST_POSTGRES_BIN needs Postgres 16 or later, found: {version}")
+    port = free_port()
+    root = Path(tempfile.mkdtemp(prefix="uc-pg-"))
+    data = root / "data"
+    options = f"-p {port} -c listen_addresses=127.0.0.1 -c unix_socket_directories="
+    commands = [
+        [str(bin_dir / "initdb"), "-D", str(data), "-U", "connectors", "-A", "trust"],
+        [str(bin_dir / "pg_ctl"), "-D", str(data), "-w", "-l", str(root / "log"), "-o", options, "start"],
+    ]
+    try:
+        for command in commands:
+            # A file, not a pipe: the server inherits it and would hold a pipe open.
+            with (root / "setup.log").open("a") as log:
+                result = subprocess.run(command, stdout=log, stderr=log)
+            if result.returncode != 0:
+                raise RuntimeError("".join(p.read_text() for p in root.glob("*log")))
+        with psycopg.connect(
+            f"postgresql://connectors@127.0.0.1:{port}/postgres", autocommit=True
+        ) as connection:
+            connection.execute("CREATE DATABASE connectors")
+    except Exception:
+        stop_postgres(str(root))
+        raise
+    return str(root), f"postgresql://connectors@127.0.0.1:{port}/connectors", port
+
+
 def start_postgres() -> tuple[str, str, int]:
+    local_bin = os.environ.get("TEST_POSTGRES_BIN")
+    if local_bin:
+        return start_local_postgres(Path(local_bin))
     port = free_port()
     name = f"uc-32-pg-{uuid.uuid4().hex[:8]}"
     command = [
@@ -93,6 +130,15 @@ def start_postgres() -> tuple[str, str, int]:
 
 
 def stop_postgres(name: str) -> None:
+    local_bin = os.environ.get("TEST_POSTGRES_BIN")
+    if local_bin:
+        subprocess.run(
+            [str(Path(local_bin) / "pg_ctl"), "-D", str(Path(name) / "data"), "-m", "fast", "stop"],
+            capture_output=True,
+            text=True,
+        )
+        shutil.rmtree(name, ignore_errors=True)
+        return
     subprocess.run(["docker", "rm", "-f", name], capture_output=True, text=True)
 
 

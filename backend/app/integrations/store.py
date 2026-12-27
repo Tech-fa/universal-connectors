@@ -6,6 +6,9 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
+from sqlalchemy import update
+from sqlalchemy.exc import DataError
+
 from app.connectors.connection import run_connection_test
 from app.connectors.registry import get_enabled
 from app.db import get_session_factory
@@ -55,37 +58,43 @@ def save_integration(
             integration.updated_at = now
 
         session.commit()
-        session.refresh(integration)
-
-        result = run_connection_test(integration.connector_slug, integration.settings)
-        integration.last_test = result
-        integration.updated_at = datetime.now(timezone.utc)
-        session.commit()
-        session.refresh(integration)
-        session.expunge(integration)
-        return integration, result
+    except DataError as exc:
+        # Postgres refuses some JSON values, such as a NUL character in a string.
+        session.rollback()
+        raise IntegrationSaveError(422, "Settings contain a value that cannot be stored") from exc
     except Exception:
         session.rollback()
         raise
     finally:
         session.close()
+
+    result = _test_and_store(integration)
+    integration.last_test = result
+    return integration, result
 
 
 def test_saved_integration(integration_id: uuid.UUID) -> dict[str, Any]:
     """Run the connection test for a saved integration."""
 
-    session = get_session_factory()()
-    try:
+    with get_session_factory()() as session:
         integration = session.get(Integration, integration_id)
-        if integration is None:
-            raise IntegrationSaveError(404, "Integration not found")
-        result = run_connection_test(integration.connector_slug, integration.settings)
-        integration.last_test = result
-        integration.updated_at = datetime.now(timezone.utc)
-        session.commit()
-        return result
-    except Exception:
-        session.rollback()
-        raise
-    finally:
-        session.close()
+    if integration is None:
+        raise IntegrationSaveError(404, "Integration not found")
+    return _test_and_store(integration)
+
+
+def _test_and_store(integration: Integration) -> dict[str, Any]:
+    """Test a detached integration and store the result.
+
+    No database connection is held while the provider is called. ``updated_at`` marks the
+    settings save, so a result for settings replaced in the meantime is not stored.
+    """
+
+    result = run_connection_test(integration.connector_slug, integration.settings)
+    with get_session_factory().begin() as session:
+        session.execute(
+            update(Integration)
+            .where(Integration.id == integration.id, Integration.updated_at == integration.updated_at)
+            .values(last_test=result)
+        )
+    return result
