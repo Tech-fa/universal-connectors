@@ -4,9 +4,9 @@ These pages describe the product as the code works now. They are written for a p
 
 - [Who may do what](access.md) — setup, sign-in, sessions, and which screens and API calls need an account.
 - [What runs by itself](background.md) — work the process starts without a person clicking anything, including the job worker.
-- [Statuses](statuses.md) — job, API key, health, and connection-test states.
+- [Statuses](statuses.md) — job, API key, health, connection-test, and integration states.
 - [Settings and environment variables](settings.md) — every setting the process and the tests read. No secret values.
-- [Connectors](connectors.md) — how a connector is loaded, what it may import, and that this install ships none.
+- [Connectors](connectors.md) — how a connector is loaded, what it may import, how its routes are mounted, and that this install ships none.
 - [Integrations](integrations.md) — saving connector settings and running a connection test.
 - [API keys](api-keys.md) — creating, listing, rotating, and revoking keys.
 

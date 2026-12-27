@@ -45,6 +45,7 @@ def save_integration(
                 connector_slug=connector_slug,
                 settings=stored_settings,
                 last_test=None,
+                status="active",
                 created_at=now,
                 updated_at=now,
             )

@@ -78,7 +78,7 @@ def test_scope_allows(api: KeyApi, connector_api: TestClient) -> None:
         assert connector_api.post(f"{target}/pause", headers=manage).status_code == 200
         assert connector_api.delete(target, headers=manage).status_code == 200
 
-        # No connector router is mounted yet, so an allowed call gets the normal 404.
+        # The demo connector has no /messages route, so an allowed call still 404s.
         assert client.get(messages, headers=read).status_code == 404
         assert client.post(messages, headers=write).status_code == 404
 

@@ -11,7 +11,7 @@ APP_CONNECTORS_DIR = BACKEND_DIR / "app" / "connectors"
 FAKE_CONNECTORS_DIR = BACKEND_DIR / "tests" / "fakes" / "connectors"
 
 # Core files that live beside the connector packages. Any other module there is a connector.
-CORE_CONNECTOR_MODULES = frozenset({"__init__", "base", "connection", "registry"})
+CORE_CONNECTOR_MODULES = frozenset({"__init__", "base", "connection", "mount", "registry"})
 
 # Import roots that belong to this project. Everything else is a third-party or stdlib package.
 # "backend" is included because the repository root on sys.path makes backend.app importable.

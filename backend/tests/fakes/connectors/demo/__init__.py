@@ -4,16 +4,38 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict
 
-from app.kit import ConnectorJob, FilterableField, ResourceType, ui_field
+from app.kit import (
+    ConnectorIntegration,
+    ConnectorJob,
+    FilterableField,
+    ProviderClient,
+    ResourceType,
+    get_connector_integration,
+    get_connector_settings,
+    get_provider_client,
+    ui_field,
+)
 
 router = APIRouter()
+ping_calls: list[dict[str, Any]] = []
 
 
 @router.get("/ping")
-def ping() -> dict[str, str]:
+def ping(
+    integration: ConnectorIntegration = Depends(get_connector_integration),
+    settings: dict[str, Any] = Depends(get_connector_settings),
+    client: ProviderClient = Depends(get_provider_client),
+) -> dict[str, str]:
+    ping_calls.append(
+        {
+            "integration_id": str(integration.id),
+            "settings": dict(settings),
+            "client": client,
+        }
+    )
     return {"status": "ok"}
 
 
