@@ -12,6 +12,11 @@ FAKE_CONNECTORS_DIR = BACKEND_DIR / "tests" / "fakes" / "connectors"
 
 CORE_CONNECTOR_MODULES = frozenset({"base", "connection", "registry"})
 
+# Packages whose direct children are connectors. "" is the root of a fixture tree.
+CONNECTOR_CONTAINERS = frozenset(
+    {"", "app.connectors", "fakes.connectors", "tests.fakes.connectors"}
+)
+
 
 @dataclass(frozen=True)
 class IsolationViolation:
@@ -110,9 +115,11 @@ def _imported_modules(node: ast.AST, package_parts: list[str]) -> list[str]:
     if isinstance(node, ast.Import):
         return [alias.name for alias in node.names]
     if isinstance(node, ast.ImportFrom):
-        if node.level == 0:
-            return [node.module] if node.module else []
-        return [_resolve_relative(node, package_parts)]
+        module = _resolve_relative(node, package_parts) if node.level else node.module or ""
+        if module in CONNECTOR_CONTAINERS:
+            # "from .. import beta" names the connector in the alias, not the module.
+            return [f"{module}.{alias.name}" if module else alias.name for alias in node.names]
+        return [module]
     return []
 
 

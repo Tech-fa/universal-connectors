@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from connector_isolation import (
     format_violations,
     lint_connector_tree,
@@ -32,3 +34,37 @@ def test_lint_catches_violations() -> None:
     other_file = other_root / "alpha" / "__init__.py"
     assert str(other_file) in other_message
     assert "beta" in other_message or "app.connectors.beta" in other_message
+
+
+@pytest.mark.parametrize(
+    ("statement", "imported"),
+    [
+        ("from .. import beta", "beta"),
+        ("from ..beta import thing", "beta"),
+        ("from app.connectors import beta", "app.connectors.beta"),
+        ("from fakes.connectors import beta", "fakes.connectors.beta"),
+        ("from app import db", "app"),
+    ],
+)
+def test_lint_catches_import_forms(tmp_path: Path, statement: str, imported: str) -> None:
+    offender = _write_connectors(tmp_path, statement)
+    violations = lint_connector_tree(tmp_path)
+    assert [(item.path, item.imported) for item in violations] == [(offender, imported)]
+
+
+@pytest.mark.parametrize(
+    "statement",
+    ["from app.kit import http", "from . import client", "from .client import fetch", "import json"],
+)
+def test_lint_allows_kit_and_own_package(tmp_path: Path, statement: str) -> None:
+    _write_connectors(tmp_path, statement)
+    assert lint_connector_tree(tmp_path) == []
+
+
+def _write_connectors(root: Path, statement: str) -> Path:
+    for name in ("alpha", "beta"):
+        (root / name).mkdir()
+        (root / name / "__init__.py").write_text("", encoding="utf-8")
+    path = root / "alpha" / "__init__.py"
+    path.write_text(f"{statement}\n", encoding="utf-8")
+    return path

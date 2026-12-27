@@ -16,6 +16,7 @@ Self-hosted FastAPI + Vue app served as one process.
 - `backend/app/db.py` — SQLAlchemy 2 engine and session bound to `DATABASE_URL`.
 - `backend/app/jobs/` — `jobs` table, `enqueue`/`schedule` helpers, handler registry, and the worker thread started by `connectors serve`.
 - `backend/app/connectors/` — `base.py` has the declaration types and the form schema export; `registry.py` loads connectors and disables broken ones. To add a connector, add its package `connectors/<slug>/` and one line in `CONNECTORS`. Test fakes are in `backend/tests/fakes/connectors/`.
+- `backend/app/kit/` — the only core module a connector may import, besides its own package: `store`, `vault`, `jobs`, `http` (retries 429 and 5xx), `errors`, `oauth`, and the declaration helpers. `backend/tests/test_connector_isolation.py` fails on any other `app` import or on importing another connector.
 - `backend/app/integrations/` — `integrations` table and `save_integration`, which runs the connector's connection test after every save. `connectors/connection.py` has the test runner and result shape. `POST /api/integrations/{id}/test` runs it on demand.
 - `backend/alembic/` — Alembic environment and revisions. Applied on serve start.
 - `backend/tests/` — routing, SPA fallback, Vite proxy, frontend build, Docker image, migrations, health.
