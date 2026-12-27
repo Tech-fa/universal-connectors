@@ -1,0 +1,39 @@
+# What runs by itself
+
+When `connectors serve` starts, the process does this without a person clicking anything. See the lifespan in [`backend/app/main.py`](../../backend/app/main.py) and [`backend/app/cli.py`](../../backend/app/cli.py).
+
+1. It loads settings. A missing or invalid required setting stops the process. See [`backend/app/settings.py`](../../backend/app/settings.py).
+2. It applies pending database migrations. See [`backend/app/db.py`](../../backend/app/db.py). `connectors migrate` does the same and then exits.
+3. It creates the first admin if `ADMIN_EMAIL` and `ADMIN_PASSWORD` are set and no user exists. See [`backend/app/auth/service.py`](../../backend/app/auth/service.py).
+4. It loads the connector list. A broken connector is disabled; the process stays up. See [`backend/app/connectors/registry.py`](../../backend/app/connectors/registry.py).
+5. It starts one background thread named `job-worker`. See [`backend/app/jobs/worker.py`](../../backend/app/jobs/worker.py).
+
+When the process stops, it asks that worker to stop and waits up to five seconds.
+
+## Job worker
+
+The worker looks for a queued job whose `run_at` time has arrived. It takes the oldest due job, marks it running, and adds one to its attempt count. See `claim_due_job` in [`backend/app/jobs/worker.py`](../../backend/app/jobs/worker.py).
+
+If no job is due, it waits a quarter of a second and looks again.
+
+On start, and after a worker error, any job still marked running is put back to queued so it can run again. See `requeue_interrupted_jobs` in [`backend/app/jobs/worker.py`](../../backend/app/jobs/worker.py).
+
+The only built-in job type is `test`. It copies the payload, optionally sleeps, and sets `ran` to true. See [`backend/app/jobs/handlers.py`](../../backend/app/jobs/handlers.py). An unknown type is marked failed.
+
+If the handler raises, the job is marked failed and the error text is stored. If the result cannot be saved, the job is marked failed with the error type. If the database is down while saving, the worker retries until the database answers or the process is stopping. See [`backend/app/jobs/worker.py`](../../backend/app/jobs/worker.py).
+
+`enqueue` writes a queued job. `schedule` in [`backend/app/jobs/queue.py`](../../backend/app/jobs/queue.py) is the same write with a chosen `run_at`. Connector code is meant to call `kit.jobs.enqueue`. `kit.jobs.schedule` is not filled in yet and raises an error. See [`backend/app/kit/jobs.py`](../../backend/app/kit/jobs.py).
+
+Nothing in the running app enqueues a job on a timer. There is no cron and no repeating job.
+
+Connector job handlers are loaded into the registry, but they are not registered with the worker. See [`backend/app/connectors/registry.py`](../../backend/app/connectors/registry.py) and [`backend/app/jobs/handlers.py`](../../backend/app/jobs/handlers.py).
+
+## Other automatic checks
+
+Every response gets security headers. When `PUBLIC_URL` is https, the response also gets Strict-Transport-Security. See [`backend/app/security_headers.py`](../../backend/app/security_headers.py).
+
+A browser origin listed in `CORS_ORIGINS` may call the app with credentials. Allowed request headers include `Authorization`, `X-API-Key`, and `X-CSRF-Token`. An empty list means same-origin only. A `*` origin is refused at startup. See [`backend/app/settings.py`](../../backend/app/settings.py) and [`backend/app/security_headers.py`](../../backend/app/security_headers.py).
+
+If the request comes from an address in `TRUSTED_PROXIES`, the process trusts `X-Forwarded-For` and `X-Forwarded-Proto`. See [`backend/app/security_headers.py`](../../backend/app/security_headers.py). Uvicorn is also told to accept forwarded headers only from those addresses. See [`backend/app/cli.py`](../../backend/app/cli.py).
+
+OAuth callback paths (`/oauth/callback` and `/{slug}-integration/oauth/callback`) are refused unless `PUBLIC_URL` is https, or http on localhost. See [`backend/app/security_headers.py`](../../backend/app/security_headers.py). After that check, a connector callback still needs a valid API key, then answers "Not Found" because no connector route is mounted. See [`backend/app/auth/middleware.py`](../../backend/app/auth/middleware.py) and [`backend/app/main.py`](../../backend/app/main.py).

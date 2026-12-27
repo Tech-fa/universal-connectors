@@ -1,11 +1,8 @@
----
-name: project
-description: Universal Connectors repo layout and commands. Use when working in this repository, starting the app, building the Vue frontend, running tests, or changing backend/frontend structure.
----
-
 # Universal Connectors
 
-Self-hosted FastAPI + Vue app served as one process.
+Self-hosted FastAPI and Vue app served as one process on one port. The Vue app requires sign-in. The management API is under `/api`. API docs are at `/docs`, `/redoc`, and `/openapi.json`. Connector paths match `/{slug}-integration/`.
+
+How the product behaves is in [docs/knowledge/](docs/knowledge/README.md).
 
 ## Layout
 
@@ -14,23 +11,34 @@ Self-hosted FastAPI + Vue app served as one process.
 - `backend/app/static/` — production Vue build output. `npm run build` writes here.
 - `backend/app/cli.py` — `connectors serve` (default port 8000) and `connectors migrate`.
 - `backend/app/db.py` — SQLAlchemy 2 engine and session bound to `DATABASE_URL`.
+- `backend/app/settings.py` — settings from the process environment and `.env`. Process environment wins.
+- `backend/app/auth/` — first-admin setup, sign-in, sessions, CSRF, sign-in rate limit, API key authentication (`api_keys.py`), and scopes (`scopes.py`). `middleware.py` authenticates every `/api` and `/{slug}-integration` request by API key or, for `/api` only, by web session. Every new route must also declare its scope with a dependency from `scopes.py`: `require_permission`, `require_integration` or `require_connector`.
+- `backend/app/api_keys/` — create, list, revoke, and rotate API keys.
+- `backend/app/security_headers.py` — security headers, CORS, trusted proxies, and the OAuth-callback HTTPS check.
 - `backend/app/jobs/` — `jobs` table, `enqueue`/`schedule` helpers, handler registry, and the worker thread started by `connectors serve`.
 - `backend/app/connectors/` — `base.py` has the declaration types and the form schema export; `registry.py` loads connectors and disables broken ones. To add a connector, add its package `connectors/<slug>/` and one line in `CONNECTORS`. Test fakes are in `backend/tests/fakes/connectors/`.
 - `backend/app/kit/` — the only core module a connector may import, besides its own package: `store`, `vault`, `jobs`, `http` (retries 429 and 5xx), `errors`, `oauth`, and the declaration helpers. `backend/tests/test_connector_isolation.py` fails on any other `app` import or on importing another connector.
 - `backend/app/integrations/` — `integrations` table and `save_integration`, which runs the connector's connection test after every save. `connectors/connection.py` has the test runner and result shape. `POST /api/integrations/{id}/test` runs it on demand.
-- `backend/app/auth/` — `middleware.py` authenticates every `/api` and `/{slug}-integration` request by API key (`api_keys.py`) or, for `/api` only, by web session. Every new route must also declare its scope with a dependency from `scopes.py`: `require_permission`, `require_integration` or `require_connector`.
 - `backend/alembic/` — Alembic environment and revisions. Applied on serve start.
-- `backend/tests/` — routing, SPA fallback, Vite proxy, frontend build, Docker image, migrations, health.
+- `backend/tests/` — routing, SPA fallback, Vite proxy, frontend build, Docker image, migrations, health, auth, API keys, API key auth, scopes, connectors.
 - `frontend/` — Vue 3, TypeScript, Vite, Vue Router history mode.
 - `Dockerfile` — builds the Vue app, installs the backend, runs `connectors serve`.
 - `.github/workflows/ci.yml` — runs `bash scripts/ci.sh` on every pull request.
 - `tests/` — repo-level pytest suite. CI runs this, then `scripts/test.sh` when present.
+- `docs/knowledge/` — current product behaviour, one page per subject.
 
 Reserved prefixes that must not fall through to `index.html`: `/api`, `/docs`, `/redoc`, `/openapi.json`, and any path matching `/{slug}-integration/`. Any other path returns the Vue `index.html`.
 
 ## Commands
 
 ```bash
+# Setup (from repo root)
+python3.12 -m venv backend/.venv
+backend/.venv/bin/pip install -e "./backend[dev]"
+cd frontend && npm install && npm run build && cd ..
+cp .env.example .env
+# Set DATABASE_URL, MASTER_KEYS, and PUBLIC_URL in .env
+
 # Backend (from repo root, after pip install -e "./backend[dev]")
 connectors serve
 connectors serve --reload
@@ -52,3 +60,20 @@ docker run --rm -p 8000:8000 --env-file .env universal-connectors
 ```
 
 Development: start `connectors serve --reload` and `npm run dev`. Open the Vite origin. Production: `npm run build` then `connectors serve`, or run the Docker image. One process, one port.
+
+The project suite starts `postgres:16` with Docker. To run the database tests without Docker, set `TEST_POSTGRES_BIN` to the `bin` directory of a local Postgres 16 or later. The Docker image test still needs Docker.
+
+## Rules
+
+- Do not commit `.env` or secret values.
+- Do not let reserved paths fall through to the Vue `index.html`.
+- A connector may import only `app.kit` and its own package. It must not import other `app` modules or another connector.
+- Add a connector by adding `backend/app/connectors/<slug>/` and one line in `CONNECTORS` in `backend/app/connectors/registry.py`. Core code stays unchanged.
+- Cookie-authenticated writes to `/api` need the `X-CSRF-Token` header.
+- API keys are sent as `Authorization: Bearer` or `X-API-Key`. Connector paths accept a key only, not a web session.
+- Every new `/api` or `/{slug}-integration` route must declare its scope with `require_permission`, `require_integration`, or `require_connector`.
+- Public API routes: `GET /api/health`, `GET /api/auth/session`, `POST /api/auth/sign-in`, `POST /api/auth/setup`.
+
+## Knowledge
+
+- [docs/knowledge/README.md](docs/knowledge/README.md) — index of behaviour pages
