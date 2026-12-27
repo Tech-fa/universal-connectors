@@ -1,12 +1,17 @@
 from __future__ import annotations
 
 import hmac
+import re
 
+from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
+from app.auth.api_keys import authenticate_api_key, presented_key
+from app.auth.errors import ApiAuthError, error_response, invalid_api_key
 from app.auth.service import CSRF_HEADER, load_session
 
+INTEGRATION_PATH = re.compile(r"^/[^/]+-integration(?:/|$)")
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 PUBLIC_API = {
     ("GET", "/api/health"),
@@ -24,15 +29,27 @@ def _normalized_path(path: str) -> str:
 
 async def auth_middleware(request: Request, call_next) -> Response:
     path = _normalized_path(request.url.path)
-    if not path.startswith("/api"):
+    is_connector_path = INTEGRATION_PATH.match(path) is not None
+    if not is_connector_path and not path.startswith("/api"):
         return await call_next(request)
 
     if (request.method, path) in PUBLIC_API:
         return await call_next(request)
 
-    auth_session = load_session(request)
+    # A key that was sent decides the request, even when the browser also has a session.
+    # No CSRF check: a browser never adds these headers by itself.
+    full_key = presented_key(request)
+    if full_key is not None:
+        try:
+            request.state.api_key = await run_in_threadpool(authenticate_api_key, full_key)
+        except ApiAuthError as exc:
+            return error_response(exc)
+        return await call_next(request)
+
+    # The web session is for the management API only. Connector endpoints need a key.
+    auth_session = None if is_connector_path else load_session(request)
     if auth_session is None:
-        return JSONResponse({"detail": "Not authenticated"}, status_code=401)
+        return error_response(invalid_api_key())
 
     if request.method not in SAFE_METHODS:
         provided = request.headers.get(CSRF_HEADER, "")

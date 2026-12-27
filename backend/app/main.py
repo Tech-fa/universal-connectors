@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from importlib.metadata import version as package_version
@@ -8,7 +7,7 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, FastAPI, HTTPException
+from fastapi import APIRouter, Depends, FastAPI, HTTPException
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 from starlette.requests import Request
@@ -17,6 +16,14 @@ from starlette.responses import Response
 from app.api_keys import router as api_keys_router
 from app.auth import auth_middleware, bootstrap_admin
 from app.auth import router as auth_router
+from app.auth.errors import ApiAuthError, api_auth_error_handler
+from app.auth.middleware import INTEGRATION_PATH
+from app.auth.scopes import (
+    check_new_integration,
+    require_connector,
+    require_integration,
+    require_permission,
+)
 from app.connectors.registry import catalogue_entry, enabled_connectors, get_enabled, load_registry
 from app.db import configure_engine, database_reachable, dispose_engine, upgrade_to_head
 from app.integrations.store import IntegrationSaveError, save_integration, test_saved_integration
@@ -27,7 +34,6 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 INDEX_FILE = STATIC_DIR / "index.html"
 
 RESERVED_PREFIXES = ("/api", "/docs", "/redoc")
-INTEGRATION_PATH = re.compile(r"^/[^/]+-integration(?:/|$)")
 
 
 @asynccontextmanager
@@ -47,6 +53,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="Universal Connectors", lifespan=lifespan)
 app.middleware("http")(auth_middleware)
+app.add_exception_handler(ApiAuthError, api_auth_error_handler)
 api_router = APIRouter(prefix="/api")
 api_router.include_router(auth_router)
 api_router.include_router(api_keys_router)
@@ -64,12 +71,12 @@ def health() -> JSONResponse:
     return JSONResponse(payload, status_code=200 if reachable else 503)
 
 
-@api_router.get("/connectors")
+@api_router.get("/connectors", dependencies=[Depends(require_permission("read"))])
 def list_connectors() -> dict[str, list[dict]]:
     return {"connectors": [catalogue_entry(connector) for connector in enabled_connectors()]}
 
 
-@api_router.get("/connectors/{slug}")
+@api_router.get("/connectors/{slug}", dependencies=[Depends(require_permission("read"))])
 def connector_detail(slug: str) -> dict:
     connector = get_enabled(slug)
     if connector is None:
@@ -82,8 +89,9 @@ class IntegrationSaveRequest(BaseModel):
     settings: dict[str, Any] = Field(default_factory=dict)
 
 
-@api_router.post("/integrations")
-def create_integration(body: IntegrationSaveRequest) -> dict[str, Any]:
+@api_router.post("/integrations", dependencies=[Depends(require_permission("manage"))])
+def create_integration(body: IntegrationSaveRequest, request: Request) -> dict[str, Any]:
+    check_new_integration(request, body.connector_slug)
     try:
         integration, result = save_integration(body.connector_slug, body.settings)
     except IntegrationSaveError as exc:
@@ -97,7 +105,10 @@ def create_integration(body: IntegrationSaveRequest) -> dict[str, Any]:
     }
 
 
-@api_router.post("/integrations/{integration_id}/test")
+@api_router.post(
+    "/integrations/{integration_id}/test",
+    dependencies=[Depends(require_integration("manage"))],
+)
 def test_integration(integration_id: UUID) -> dict[str, Any]:
     try:
         return test_saved_integration(integration_id)
@@ -143,11 +154,13 @@ def spa_index() -> FileResponse:
     "/{slug}-integration",
     methods=["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"],
     include_in_schema=False,
+    dependencies=[Depends(require_connector)],
 )
 @app.api_route(
     "/{slug}-integration/{path:path}",
     methods=["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"],
     include_in_schema=False,
+    dependencies=[Depends(require_connector)],
 )
 async def connector_endpoint(slug: str, path: str = "") -> JSONResponse:
     return JSONResponse({"detail": "Not Found"}, status_code=404)
