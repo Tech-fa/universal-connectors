@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import ipaddress
 import os
 from collections.abc import Mapping
 from pathlib import Path
@@ -19,6 +20,8 @@ SETTING_NAMES = (
     "ADMIN_PASSWORD",
     "PORT",
     "LOG_LEVEL",
+    "CORS_ORIGINS",
+    "TRUSTED_PROXIES",
 )
 DEFAULT_PORT = 8000
 DEFAULT_LOG_LEVEL = "INFO"
@@ -49,6 +52,8 @@ class Settings(BaseModel):
     ADMIN_PASSWORD: str | None = Field(default=None, repr=False)
     PORT: int = DEFAULT_PORT
     LOG_LEVEL: str = DEFAULT_LOG_LEVEL
+    CORS_ORIGINS: tuple[str, ...] = ()
+    TRUSTED_PROXIES: tuple[str, ...] = ()
     master_keys_raw: str = Field(repr=False)
 
     @property
@@ -199,6 +204,67 @@ def _parse_port(values: Mapping[str, str]) -> int:
     return port
 
 
+def _parse_cors_origins(values: Mapping[str, str]) -> tuple[str, ...]:
+    raw = _raw(values, "CORS_ORIGINS")
+    if raw is None:
+        return ()
+    origins: list[str] = []
+    for part in raw.split(","):
+        origin = part.strip()
+        if not origin:
+            continue
+        if origin == "*":
+            raise SettingsError(
+                "CORS_ORIGINS",
+                "Set CORS_ORIGINS to a comma-separated list of origins such as https://app.example. A * wildcard is refused.",
+            )
+        try:
+            parsed = urlparse(origin)
+            valid = (
+                parsed.scheme.lower() in {"http", "https"}
+                and bool(parsed.hostname)
+                and parsed.path in {"", "/"}
+                and not parsed.params
+                and not parsed.query
+                and not parsed.fragment
+                and parsed.username is None
+                and parsed.password is None
+            )
+        except ValueError as exc:
+            raise SettingsError(
+                "CORS_ORIGINS",
+                "Set CORS_ORIGINS to a comma-separated list of http or https origins, for example https://app.example.",
+            ) from exc
+        if not valid:
+            raise SettingsError(
+                "CORS_ORIGINS",
+                "Set CORS_ORIGINS to a comma-separated list of http or https origins, for example https://app.example.",
+            )
+        origins.append(origin.rstrip("/"))
+    return tuple(origins)
+
+
+def _parse_trusted_proxies(values: Mapping[str, str]) -> tuple[str, ...]:
+    raw = _raw(values, "TRUSTED_PROXIES")
+    if raw is None:
+        return ()
+    proxies: list[str] = []
+    fix = "Set TRUSTED_PROXIES to a comma-separated list of proxy IP addresses or CIDR ranges, for example 127.0.0.1,10.0.0.0/8."
+    for part in raw.split(","):
+        proxy = part.strip()
+        if not proxy:
+            continue
+        try:
+            if "/" in proxy:
+                ipaddress.ip_network(proxy, strict=False)
+            else:
+                ipaddress.ip_address(proxy)
+        except ValueError as exc:
+            raise SettingsError("TRUSTED_PROXIES", fix) from exc
+        proxies.append(proxy)
+    return tuple(proxies)
+
+
 def _parse_log_level(values: Mapping[str, str]) -> str:
     raw = _raw(values, "LOG_LEVEL")
     if raw is None:
@@ -233,6 +299,8 @@ def load_settings(
         ADMIN_PASSWORD=admin_password,
         PORT=_parse_port(values),
         LOG_LEVEL=_parse_log_level(values),
+        CORS_ORIGINS=_parse_cors_origins(values),
+        TRUSTED_PROXIES=_parse_trusted_proxies(values),
         master_keys_raw=master_keys_raw,
     )
 
