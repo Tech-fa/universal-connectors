@@ -34,7 +34,7 @@ When a connector is added, the intended split is:
 - It may call the provider through `kit.http`.
 - It may enqueue jobs through `kit.jobs`.
 - Record storage (`kit.store`) and secret storage (`kit.vault`) are not implemented yet.
-- Its router is served at `/{slug}-integration/{integration_id}/`. Those paths need a valid API key. Before the handler runs, the core loads the integration, answers 404 `integration_not_found` when the id is unknown or belongs to another connector, 409 `integration_paused` or `integration_disconnected` when it cannot be used, and 403 when the key scopes do not cover it. The handler then receives the integration, its settings, and a provider client. A web session does not open these paths. See [`backend/app/connectors/mount.py`](../../backend/app/connectors/mount.py), [`backend/app/auth/middleware.py`](../../backend/app/auth/middleware.py), and [`backend/app/auth/scopes.py`](../../backend/app/auth/scopes.py).
+- Its router is served at `/{slug}-integration/{integration_id}/`. Those paths need a valid API key. Before the handler runs, the core loads the integration, answers 404 `integration_not_found` when the id is unknown, is not an integration id, or belongs to another connector, 403 when the key scopes do not cover it, and 409 `integration_paused` or `integration_disconnected` when it cannot be used. The handler then receives the integration, its settings, and a provider client. A web session does not open these paths. See [`backend/app/connectors/mount.py`](../../backend/app/connectors/mount.py), [`backend/app/auth/middleware.py`](../../backend/app/auth/middleware.py), and [`backend/app/auth/scopes.py`](../../backend/app/auth/scopes.py).
 
 ## Access a connector would ask for
 

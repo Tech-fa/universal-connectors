@@ -63,6 +63,7 @@ def test_not_found(api: KeyApi) -> None:
 
     unknown = _ping(api, unknown_id, key)
     wrong_connector = _ping(api, extra_id, key)
+    malformed = _ping(api, "not-a-uuid", key)
 
     assert unknown.status_code == 404, unknown.text
     assert _error_code(unknown) == "integration_not_found"
@@ -70,6 +71,8 @@ def test_not_found(api: KeyApi) -> None:
     assert _error_code(wrong_connector) == "integration_not_found"
     assert extra_id not in wrong_connector.text
     assert "extra" not in wrong_connector.text.lower()
+    assert malformed.status_code == 404, malformed.text
+    assert _error_code(malformed) == "integration_not_found"
 
 
 def test_paused_and_disconnected(api: KeyApi) -> None:

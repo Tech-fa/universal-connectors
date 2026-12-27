@@ -66,12 +66,15 @@ def _fallback_index(app: FastAPI) -> int:
 
 
 def _guard_for(slug: str):
-    def guard(request: Request, integration_id: UUID) -> None:
+    def guard(request: Request, integration_id: str) -> None:
         require_connector(request, slug)
-        integration = _load_integration(integration_id)
+        parsed_id = _parse_integration_id(integration_id)
+        if parsed_id is None:
+            raise ApiAuthError(404, "integration_not_found", "Integration not found.")
+        integration = _load_integration(parsed_id)
         if integration is None or integration.connector_slug != slug:
             raise ApiAuthError(404, "integration_not_found", "Integration not found.")
-        check_integration(request, integration_id)
+        check_integration(request, parsed_id)
         blocked = BLOCKED_STATUSES.get(integration.status)
         if blocked is not None:
             code, message = blocked
@@ -85,6 +88,13 @@ def _guard_for(slug: str):
         request.state.provider_client = ProviderClient(integration_id=integration.id)
 
     return guard
+
+
+def _parse_integration_id(raw: str) -> UUID | None:
+    try:
+        return UUID(raw)
+    except ValueError:
+        return None
 
 
 def _load_integration(integration_id: UUID) -> Integration | None:
