@@ -26,13 +26,27 @@ FIELD_TYPES = (
 ConnectionTest = Callable[[dict[str, Any]], dict[str, Any]]
 JobHandler = Callable[[dict[str, Any]], dict[str, Any] | None]
 
+FILTERABLE_FIELD_TYPES = ("string", "number", "boolean", "datetime", "string list")
+JSON_PATH = re.compile(r"^\$?(?:\.)?[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*$")
+RESOURCE_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]*$")
+
+
+@dataclass(frozen=True)
+class FilterableField:
+    """JSON path and type a connector wants indexed for filters."""
+
+    path: str
+    type: str
+
 
 @dataclass(frozen=True)
 class ResourceType:
     """Declared data shape a connector stores."""
 
     name: str
-    fields: tuple[str, ...]
+    schema: dict[str, Any]
+    filterable_fields: tuple[FilterableField, ...] = ()
+    schema_version: int = 1
 
 
 @dataclass(frozen=True)
@@ -166,8 +180,9 @@ def declaration_problems(module: Any) -> list[str]:
         problems.append("resource types are missing")
     else:
         for item in resource_types:
-            if not isinstance(item, ResourceType) or not item.name or not item.fields:
-                problems.append("resource types are invalid")
+            item_problems = _resource_type_problems(item)
+            if item_problems:
+                problems.extend(item_problems)
                 break
 
     router = getattr(module, "router", None)
@@ -188,6 +203,38 @@ def declaration_problems(module: Any) -> list[str]:
         problems.append("connection test is missing")
 
     return problems
+
+
+def _resource_type_problems(item: Any) -> list[str]:
+    if not isinstance(item, ResourceType) or not item.name:
+        return ["resource types are invalid"]
+    if RESOURCE_NAME.fullmatch(item.name) is None:
+        return ["resource types are invalid"]
+    if not isinstance(item.schema, dict) or not item.schema:
+        return ["resource types are invalid"]
+    if not _json_schema_is_valid(item.schema):
+        return ["resource types are invalid"]
+    if not isinstance(item.schema_version, int) or item.schema_version < 1:
+        return ["resource types are invalid"]
+    for field in item.filterable_fields:
+        if not isinstance(field, FilterableField):
+            return ["resource types are invalid"]
+        if field.type not in FILTERABLE_FIELD_TYPES:
+            return ["resource types are invalid"]
+        if not isinstance(field.path, str) or JSON_PATH.fullmatch(field.path) is None:
+            return ["resource types are invalid"]
+    return []
+
+
+def _json_schema_is_valid(schema: dict[str, Any]) -> bool:
+    from jsonschema import Draft202012Validator
+    from jsonschema.exceptions import SchemaError
+
+    try:
+        Draft202012Validator.check_schema(schema)
+    except SchemaError:
+        return False
+    return True
 
 
 def _valid_slug(slug: str) -> bool:
