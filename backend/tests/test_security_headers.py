@@ -97,6 +97,11 @@ def test_headers(security_env: dict[str, str]) -> None:
             if path == "/docs":
                 docs_csp = response.headers["content-security-policy"]
                 assert "cdn.jsdelivr.net" in docs_csp
+        redoc = client.get("/redoc")
+        _assert_security_headers(redoc, https=True)
+        redoc_csp = redoc.headers["content-security-policy"]
+        assert "cdn.jsdelivr.net" in redoc_csp
+        assert "cdn.redoc.ly" in redoc_csp
 
     _apply_env({**security_env, "PUBLIC_URL": HTTP_PUBLIC_URL})
     with _client() as client:
