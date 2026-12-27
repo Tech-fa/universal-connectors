@@ -124,6 +124,7 @@ def test_cors(security_env: dict[str, str]) -> None:
     with _client() as client:
         allowed = client.options("/api/health", headers=preflight)
         assert allowed.headers.get("access-control-allow-origin") == OTHER_ORIGIN
+        assert "X-API-Key" in allowed.headers["access-control-allow-headers"]
 
 
 def test_https_needed(security_env: dict[str, str]) -> None:
