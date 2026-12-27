@@ -210,6 +210,54 @@ def test_index_used(postgres_database: str, monkeypatch: pytest.MonkeyPatch) -> 
         reset_settings_cache()
 
 
+def test_field_type_change_rebuilds_index(postgres_database: str) -> None:
+    from app.connectors.base import FilterableField, ResourceType
+    from fakes.connectors import demo
+
+    reset_database(postgres_database)
+    original_types = list(demo.resource_types)
+    client_cm = _start_app(postgres_database)
+    client = next(client_cm)
+    try:
+        assert client.get("/api/health").status_code == 200
+        defs = _index_defs(postgres_database)
+        assert any("uc_immutable_timestamptz" in indexdef for _name, indexdef in defs)
+    finally:
+        client_cm.close()
+
+    message = demo.resource_types[0]
+    demo.resource_types = [
+        ResourceType(
+            name=message.name,
+            schema=message.schema,
+            filterable_fields=tuple(
+                FilterableField(path=field.path, type="string")
+                if field.path == "sent_at"
+                else field
+                for field in message.filterable_fields
+            ),
+            schema_version=message.schema_version,
+        )
+    ]
+    try:
+        client_cm = _start_app(postgres_database)
+        client = next(client_cm)
+        try:
+            assert client.get("/api/health").status_code == 200
+            sent_defs = [
+                indexdef
+                for _name, indexdef in _index_defs(postgres_database)
+                if "sent_at" in indexdef
+            ]
+            assert sent_defs
+            assert all("uc_immutable_timestamptz" not in indexdef for indexdef in sent_defs)
+            assert any("data ->> 'sent_at'" in indexdef for indexdef in sent_defs)
+        finally:
+            client_cm.close()
+    finally:
+        demo.resource_types = original_types
+
+
 def test_start_stores_declared_schemas(postgres_database: str) -> None:
     reset_database(postgres_database)
     client_cm = _start_app(postgres_database)

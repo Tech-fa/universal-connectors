@@ -5,11 +5,10 @@ from __future__ import annotations
 import hashlib
 import re
 
-from app.connectors.base import FILTERABLE_FIELD_TYPES, JSON_PATH
+from app.connectors.base import FILTERABLE_FIELD_TYPES, JSON_PATH, RESOURCE_NAME
 
 INDEX_PREFIX = "rec_"
 PATH_SEGMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
-RESOURCE_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]*$")
 
 
 def normalize_path(path: str) -> tuple[str, ...]:

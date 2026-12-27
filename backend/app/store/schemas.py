@@ -110,15 +110,24 @@ def _create_sql(name: str, resource: str, field: FilterableField) -> str:
 
 def _definition_matches(definition: str, create_sql: str) -> bool:
     lowered = definition.lower()
-    if "using gin" in create_sql.lower():
-        return "using gin" in lowered
-    if "::numeric" in create_sql:
-        return "numeric" in lowered
-    if "::boolean" in create_sql:
-        return "boolean" in lowered
-    if "uc_immutable_timestamptz" in create_sql:
-        return "uc_immutable_timestamptz" in lowered
-    return "using gin" not in lowered and "numeric" not in lowered and "boolean" not in lowered
+    create_lowered = create_sql.lower()
+    wants_gin = "using gin" in create_lowered
+    has_gin = "using gin" in lowered
+    if wants_gin or has_gin:
+        return wants_gin and has_gin
+    wants_numeric = "::numeric" in create_sql
+    wants_boolean = "::boolean" in create_sql
+    wants_datetime = "uc_immutable_timestamptz" in create_sql
+    has_numeric = "numeric" in lowered
+    has_boolean = "boolean" in lowered
+    has_datetime = "uc_immutable_timestamptz" in lowered
+    if wants_numeric:
+        return has_numeric
+    if wants_boolean:
+        return has_boolean
+    if wants_datetime:
+        return has_datetime
+    return not has_numeric and not has_boolean and not has_datetime
 
 
 def _existing_indexes() -> dict[str, tuple[bool, str]]:
