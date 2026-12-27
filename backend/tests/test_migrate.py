@@ -48,6 +48,12 @@ def start_serve(database_url: str) -> tuple[subprocess.Popen[str], int]:
     return process, port
 
 
+def stop_and_read_log(process: subprocess.Popen[str]) -> str:
+    stop_process(process)
+    assert process.stdout is not None
+    return process.stdout.read()
+
+
 def test_migrate_on_start(postgres_database: str) -> None:
     reset_database(postgres_database)
     assert alembic_versions(postgres_database) == []
@@ -57,14 +63,39 @@ def test_migrate_on_start(postgres_database: str) -> None:
         head = alembic_head()
         assert alembic_versions(postgres_database) == [head]
     finally:
-        stop_process(process)
+        first_log = stop_and_read_log(process)
+    assert "Running upgrade" in first_log
+    # Migrating must not silence the server's own logs.
+    assert "Application startup complete" in first_log
+    assert "GET / HTTP" in first_log
 
     process, _port = start_serve(postgres_database)
     try:
         head = alembic_head()
         assert alembic_versions(postgres_database) == [head]
     finally:
-        stop_process(process)
+        second_log = stop_and_read_log(process)
+    assert "Application startup complete" in second_log
+    assert "Running upgrade" not in second_log
+
+
+def test_serve_reports_unreachable_database() -> None:
+    env = settings_environ()
+    password = "unreachable-password-uc32"
+    env["DATABASE_URL"] = f"postgresql://connectors:{password}@127.0.0.1:{free_port()}/connectors"
+    result = subprocess.run(
+        [str(CONNECTORS_BIN), "serve", "--host", "127.0.0.1", "--port", str(free_port())],
+        cwd=BACKEND_DIR,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    output = result.stdout + result.stderr
+    assert result.returncode != 0
+    assert "Application startup failed" in output
+    assert "connection failed" in output
+    assert password not in output
 
 
 def test_migrate_command(postgres_database: str) -> None:
