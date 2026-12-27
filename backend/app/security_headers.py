@@ -38,7 +38,7 @@ OAUTH_CALLBACK_PATH = re.compile(
     r"^/(?:oauth/callback|[^/]+-integration/oauth/callback)/?$"
 )
 CORS_ALLOW_METHODS = "GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS"
-CORS_ALLOW_HEADERS = "Authorization, Content-Type, X-CSRF-Token"
+CORS_ALLOW_HEADERS = "Authorization, Content-Type, X-API-Key, X-CSRF-Token"
 
 
 def public_url_is_https(settings: Settings | None = None) -> bool:
