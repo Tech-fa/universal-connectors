@@ -56,7 +56,7 @@ def upsert_many(
                 raise ValueError("Record data must be an object")
             validate_data(schema, data)
             version = item.get("schema_version") or default_version
-            stmt = insert(Record).values(
+            new_row = insert(Record).values(
                 id=uuid.uuid4(),
                 integration_id=integration_uuid,
                 resource_type=resource_type,
@@ -69,15 +69,15 @@ def upsert_many(
                 deleted_at=None,
             )
             unchanged = and_(
-                Record.data == stmt.excluded.data,
+                Record.data == new_row.excluded.data,
                 Record.deleted_at.is_(None),
             )
-            stmt = stmt.on_conflict_do_update(
+            stmt = new_row.on_conflict_do_update(
                 constraint="uq_records_integration_resource_external",
                 set_={
-                    "data": stmt.excluded.data,
-                    "schema_version": stmt.excluded.schema_version,
-                    "provider_updated_at": stmt.excluded.provider_updated_at,
+                    "data": new_row.excluded.data,
+                    "schema_version": new_row.excluded.schema_version,
+                    "provider_updated_at": new_row.excluded.provider_updated_at,
                     "deleted_at": None,
                     "updated_at": case((unchanged, Record.updated_at), else_=now),
                 },

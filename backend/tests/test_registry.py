@@ -107,8 +107,9 @@ def test_malformed_declaration_value_is_disabled(
 
 
 def test_invalid_json_schema_is_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
-    from app.connectors.base import ResourceType
     from fakes.connectors import extra
+
+    from app.connectors.base import ResourceType
 
     monkeypatch.setattr(
         extra,
@@ -123,8 +124,9 @@ def test_invalid_json_schema_is_disabled(monkeypatch: pytest.MonkeyPatch) -> Non
 
 
 def test_invalid_resource_name_is_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
-    from app.connectors.base import ResourceType
     from fakes.connectors import extra
+
+    from app.connectors.base import ResourceType
 
     monkeypatch.setattr(
         extra,
