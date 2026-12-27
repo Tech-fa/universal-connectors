@@ -1,0 +1,21 @@
+# Integrations
+
+An integration is one saved set of settings for one connector. See [`backend/app/integrations/models.py`](../../backend/app/integrations/models.py).
+
+A signed-in admin saves settings with `POST /api/integrations`. The body names the connector and the settings object. See [`backend/app/main.py`](../../backend/app/main.py) and [`backend/app/integrations/store.py`](../../backend/app/integrations/store.py).
+
+If the connector is not enabled, the save is refused with "Connector not found".
+
+The settings are stored as JSON in Postgres as they were sent. Secret fields are not moved into a vault. `MASTER_KEYS` is not used on this path. See [`backend/app/integrations/store.py`](../../backend/app/integrations/store.py) and [`backend/app/kit/vault.py`](../../backend/app/kit/vault.py).
+
+After the save, the connector's connection test runs with a copy of those settings. The result is stored on the integration and returned in the save response, together with the settings. See [`backend/app/integrations/store.py`](../../backend/app/integrations/store.py) and [`backend/app/connectors/connection.py`](../../backend/app/connectors/connection.py).
+
+`POST /api/integrations/{id}/test` runs the same test again for a saved integration. See [`backend/app/main.py`](../../backend/app/main.py).
+
+If the connector's test raises, the API does not return the exception text, because that text can contain a token. It returns the error type instead. See [`backend/app/connectors/connection.py`](../../backend/app/connectors/connection.py).
+
+A test result is written only if the integration's settings have not been saved again in the meantime. See `_test_and_store` in [`backend/app/integrations/store.py`](../../backend/app/integrations/store.py).
+
+There is no list or get endpoint for integrations. The Vue app has no integrations screen. See [`frontend/src/router/index.ts`](../../frontend/src/router/index.ts).
+
+Because this install ships no connector, a save against a real slug is refused until a connector is enabled.
