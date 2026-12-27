@@ -14,6 +14,7 @@ from app.auth.service import (
     delete_session,
     find_user_by_email,
     load_session,
+    lock_first_admin,
     normalize_email,
     set_session_cookie,
     setup_required,
@@ -57,6 +58,7 @@ def read_session(request: Request) -> dict[str, object]:
 def setup(body: Credentials, response: Response) -> dict[str, object]:
     db = get_session_factory()()
     try:
+        lock_first_admin(db)
         if user_count(db) > 0:
             raise HTTPException(status_code=409, detail="Setup is already complete")
         user = create_admin(db, body.email, body.password)
