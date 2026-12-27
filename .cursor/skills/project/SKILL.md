@@ -40,7 +40,7 @@ bash scripts/test.sh
 
 # Image
 docker build -t universal-connectors .
-docker run --rm -p 8000:8000 universal-connectors
+docker run --rm -p 8000:8000 --env-file .env universal-connectors
 ```
 
 Development: start `connectors serve --reload` and `npm run dev`. Open the Vite origin. Production: `npm run build` then `connectors serve`, or run the Docker image. One process, one port.
