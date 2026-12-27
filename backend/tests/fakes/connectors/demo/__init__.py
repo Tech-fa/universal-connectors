@@ -7,7 +7,7 @@ from typing import Any
 from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict
 
-from app.kit import ConnectorJob, ResourceType, ui_field
+from app.kit import ConnectorJob, FilterableField, ResourceType, ui_field
 
 router = APIRouter()
 
@@ -139,7 +139,29 @@ description = "Fake connector used by tests."
 icon = "demo"
 form = DemoForm
 resource_types = [
-    ResourceType(name="message", fields=("id", "subject", "body")),
+    ResourceType(
+        name="message",
+        schema={
+            "type": "object",
+            "required": ["id", "subject"],
+            "properties": {
+                "id": {"type": "string"},
+                "subject": {"type": "string"},
+                "body": {"type": "string"},
+                "size": {"type": "number"},
+                "unread": {"type": "boolean"},
+                "sent_at": {"type": "string"},
+                "labels": {"type": "array", "items": {"type": "string"}},
+            },
+        },
+        filterable_fields=(
+            FilterableField(path="subject", type="string"),
+            FilterableField(path="size", type="number"),
+            FilterableField(path="unread", type="boolean"),
+            FilterableField(path="sent_at", type="datetime"),
+            FilterableField(path="labels", type="string list"),
+        ),
+    ),
 ]
 jobs = [ConnectorJob(type="demo.sync", handler=sync_demo)]
 connection_test = test_connection

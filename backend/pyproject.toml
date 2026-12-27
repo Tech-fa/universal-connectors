@@ -18,6 +18,7 @@ dependencies = [
   "psycopg[binary]",
   "httpx",
   "argon2-cffi",
+  "jsonschema",
 ]
 
 [project.optional-dependencies]

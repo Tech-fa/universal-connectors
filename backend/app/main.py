@@ -21,6 +21,7 @@ from app.db import configure_engine, database_reachable, dispose_engine, upgrade
 from app.integrations.store import IntegrationSaveError, save_integration, test_saved_integration
 from app.jobs import start_worker, stop_worker, worker_running
 from app.settings import load_settings
+from app.store.schemas import sync_resource_schemas
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 INDEX_FILE = STATIC_DIR / "index.html"
@@ -36,6 +37,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     upgrade_to_head()
     bootstrap_admin(settings)
     load_registry()
+    sync_resource_schemas()
     start_worker()
     try:
         yield

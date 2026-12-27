@@ -33,6 +33,11 @@ name = "Broken"
 description = "Missing slug on purpose."
 icon = "broken"
 form = BrokenForm
-resource_types = [ResourceType(name="item", fields=("id",))]
+resource_types = [
+    ResourceType(
+        name="item",
+        schema={"type": "object", "properties": {"id": {"type": "string"}}},
+    )
+]
 jobs = [ConnectorJob(type="broken.noop", handler=noop_job)]
 connection_test = test_connection

@@ -95,10 +95,8 @@ def test_http_stops_after_three_attempts(monkeypatch: pytest.MonkeyPatch) -> Non
 
 
 def test_unfinished_kit_methods_raise_not_implemented() -> None:
-    from app.kit import oauth, store, vault
+    from app.kit import oauth, vault
 
-    with pytest.raises(NotImplementedError):
-        store.get("demo", "message", "1")
     with pytest.raises(NotImplementedError):
         vault.get("secret-name")
     with pytest.raises(NotImplementedError):
