@@ -14,12 +14,12 @@ POLL_INTERVAL_SECONDS = 0.25
 
 _stop = threading.Event()
 _thread: threading.Thread | None = None
-_running = False
 _lock = threading.Lock()
 
 
 def worker_running() -> bool:
-    return _running
+    thread = _thread
+    return thread is not None and thread.is_alive()
 
 
 def requeue_interrupted_jobs() -> None:
@@ -121,23 +121,21 @@ def _loop() -> None:
 
 
 def start_worker() -> None:
-    global _thread, _running
+    global _thread
     with _lock:
-        if _running:
+        if worker_running():
             return
         requeue_interrupted_jobs()
         _stop.clear()
         _thread = threading.Thread(target=_loop, name="job-worker", daemon=True)
         _thread.start()
-        _running = True
 
 
 def stop_worker() -> None:
-    global _thread, _running
+    global _thread
     with _lock:
         _stop.set()
         thread = _thread
         _thread = None
-        _running = False
     if thread is not None:
         thread.join(timeout=5)

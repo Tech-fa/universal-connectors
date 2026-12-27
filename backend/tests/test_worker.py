@@ -7,8 +7,10 @@ from datetime import datetime, timedelta, timezone
 
 import httpx
 import psycopg
+import pytest
 from psycopg.types.json import Json
 
+from app.jobs import worker
 from conftest import (
     BACKEND_DIR,
     CONNECTORS_BIN,
@@ -124,6 +126,18 @@ def child_pids(pid: int) -> list[int]:
     if result.returncode != 0:
         return []
     return [int(line) for line in result.stdout.splitlines() if line.strip()]
+
+
+def test_worker_not_running_after_loop_dies(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(worker, "requeue_interrupted_jobs", lambda: None)
+    monkeypatch.setattr(worker, "_loop", lambda: None)
+    worker.start_worker()
+    try:
+        assert worker._thread is not None
+        worker._thread.join(timeout=5)
+        assert worker.worker_running() is False
+    finally:
+        worker.stop_worker()
 
 
 def test_job_runs_in_process(postgres_database: str) -> None:
