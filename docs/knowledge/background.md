@@ -6,7 +6,8 @@ When `connectors serve` starts, the process does this without a person clicking 
 2. It applies pending database migrations. See [`backend/app/db.py`](../../backend/app/db.py). `connectors migrate` does the same and then exits.
 3. It creates the first admin if `ADMIN_EMAIL` and `ADMIN_PASSWORD` are set and no user exists. See [`backend/app/auth/service.py`](../../backend/app/auth/service.py).
 4. It loads the connector list. A broken connector is disabled; the process stays up. See [`backend/app/connectors/registry.py`](../../backend/app/connectors/registry.py).
-5. It starts one background thread named `job-worker`. See [`backend/app/jobs/worker.py`](../../backend/app/jobs/worker.py).
+5. It mounts each enabled connector router at `/{slug}-integration/{integration_id}/`. See [`backend/app/connectors/mount.py`](../../backend/app/connectors/mount.py).
+6. It starts one background thread named `job-worker`. See [`backend/app/jobs/worker.py`](../../backend/app/jobs/worker.py).
 
 When the process stops, it asks that worker to stop and waits up to five seconds.
 
@@ -36,4 +37,4 @@ A browser origin listed in `CORS_ORIGINS` may call the app with credentials. All
 
 If the request comes from an address in `TRUSTED_PROXIES`, the process trusts `X-Forwarded-For` and `X-Forwarded-Proto`. See [`backend/app/security_headers.py`](../../backend/app/security_headers.py). Uvicorn is also told to accept forwarded headers only from those addresses. See [`backend/app/cli.py`](../../backend/app/cli.py).
 
-OAuth callback paths (`/oauth/callback` and `/{slug}-integration/oauth/callback`) are refused unless `PUBLIC_URL` is https, or http on localhost. See [`backend/app/security_headers.py`](../../backend/app/security_headers.py). After that check, a connector callback still needs a valid API key, then answers "Not Found" because no connector route is mounted. See [`backend/app/auth/middleware.py`](../../backend/app/auth/middleware.py) and [`backend/app/main.py`](../../backend/app/main.py).
+OAuth callback paths (`/oauth/callback` and `/{slug}-integration/oauth/callback`) are refused unless `PUBLIC_URL` is https, or http on localhost. See [`backend/app/security_headers.py`](../../backend/app/security_headers.py). After that check, a connector callback still needs a valid API key. Connector routers are mounted under `/{slug}-integration/{integration_id}/`, so a callback path that is not a connector route still answers "Not Found". See [`backend/app/auth/middleware.py`](../../backend/app/auth/middleware.py), [`backend/app/connectors/mount.py`](../../backend/app/connectors/mount.py), and [`backend/app/main.py`](../../backend/app/main.py).

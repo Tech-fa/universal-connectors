@@ -38,6 +38,16 @@ A connection test result is either `{ "ok": true }` or `{ "ok": false, "problems
 
 The last result is stored on the integration as `last_test`. See [`backend/app/integrations/models.py`](../../backend/app/integrations/models.py).
 
+## Integrations
+
+An integration row uses a status. See [`backend/app/integrations/models.py`](../../backend/app/integrations/models.py) and [`backend/app/connectors/mount.py`](../../backend/app/connectors/mount.py).
+
+| Status | Meaning |
+| --- | --- |
+| `active` | The integration can be used. New saves start in this status. |
+| `paused` | Connector calls for this integration return 409 `integration_paused`. |
+| `disconnected` | Connector calls for this integration return 409 `integration_disconnected`. |
+
 ## Connectors
 
 A connector is either enabled or disabled. A disabled connector is left out of the catalogue. The process logs why it was disabled. See [`backend/app/connectors/registry.py`](../../backend/app/connectors/registry.py).

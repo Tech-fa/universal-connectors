@@ -24,6 +24,7 @@ from app.auth.scopes import (
     require_integration,
     require_permission,
 )
+from app.connectors.mount import mount_connector_routers
 from app.connectors.registry import catalogue_entry, enabled_connectors, get_enabled, load_registry
 from app.db import configure_engine, database_reachable, dispose_engine, upgrade_to_head
 from app.integrations.store import IntegrationSaveError, save_integration, test_saved_integration
@@ -39,13 +40,14 @@ RESERVED_PREFIXES = ("/api", "/docs", "/redoc")
 
 
 @asynccontextmanager
-async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = load_settings()
     configure_engine(settings.DATABASE_URL)
     upgrade_to_head()
     bootstrap_admin(settings)
     load_registry()
     sync_resource_schemas()
+    mount_connector_routers(app)
     start_worker()
     try:
         yield

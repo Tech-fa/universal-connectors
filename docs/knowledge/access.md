@@ -63,6 +63,4 @@ For an API key:
 - Saving an integration needs `manage`, and a key limited to ids cannot create one. A key limited to one connector slug may create an integration for that slug.
 - Testing a saved integration needs `manage` and reach to that integration.
 - Listing or opening keys needs `read` and `integrations: all`. Creating, rotating, or revoking keys needs `manage` and `integrations: all`. A key cannot grant a permission it does not have.
-- Connector paths need `read` for `GET`, `HEAD`, and `OPTIONS`, and `write` for other methods, plus reach to that connector slug. A key limited to ids passes this slug check.
-
-Connector paths currently answer "Not Found" after those checks, because no connector route is mounted. See [`backend/app/main.py`](../../backend/app/main.py).
+- Connector paths need `read` for `GET`, `HEAD`, and `OPTIONS`, and `write` for other methods, plus reach to that connector slug. A key limited to ids passes this slug check. After the slug check, the core loads the integration named in the path. An unknown id, or an id that belongs to another connector, is 404 `integration_not_found`. A paused integration is 409 `integration_paused`. A disconnected integration is 409 `integration_disconnected`. A key whose scopes do not cover that integration is 403. See [`backend/app/connectors/mount.py`](../../backend/app/connectors/mount.py).

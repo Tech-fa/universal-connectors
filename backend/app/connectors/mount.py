@@ -1,0 +1,92 @@
+"""Mount enabled connector routers and guard each integration call."""
+
+from __future__ import annotations
+
+from typing import Any
+from uuid import UUID
+
+from fastapi import Depends, FastAPI
+from starlette.requests import Request
+from starlette.routing import BaseRoute
+
+from app.auth.errors import ApiAuthError
+from app.auth.scopes import check_integration, require_connector
+from app.connectors.registry import enabled_connectors
+from app.db import get_session_factory
+from app.integrations.models import Integration
+from app.kit.context import ConnectorIntegration, ProviderClient
+
+MOUNT_MARK = "connector_mount"
+BLOCKED_STATUSES = {
+    "paused": ("integration_paused", "The integration is paused."),
+    "disconnected": ("integration_disconnected", "The integration is disconnected."),
+}
+
+
+def mount_connector_routers(app: FastAPI) -> None:
+    """Serve each enabled connector at ``/{slug}-integration/{integration_id}/``."""
+
+    unmount_connector_routers(app)
+    insert_at = _fallback_index(app)
+    mounted: list[BaseRoute] = []
+    for connector in enabled_connectors():
+        before = len(app.router.routes)
+        app.include_router(
+            connector.router,
+            prefix=f"/{connector.slug}-integration/{{integration_id}}",
+            dependencies=[Depends(_guard_for(connector.slug))],
+            include_in_schema=False,
+        )
+        added = list(app.router.routes[before:])
+        del app.router.routes[before:]
+        for route in added:
+            setattr(route, MOUNT_MARK, True)
+        mounted.extend(added)
+    for offset, route in enumerate(mounted):
+        app.router.routes.insert(insert_at + offset, route)
+
+
+def unmount_connector_routers(app: FastAPI) -> None:
+    app.router.routes[:] = [
+        route for route in app.router.routes if not getattr(route, MOUNT_MARK, False)
+    ]
+
+
+def decrypt_settings(stored: dict[str, Any] | None) -> dict[str, Any]:
+    """Return integration settings. Vault decryption lands in a later ticket."""
+
+    return dict(stored or {})
+
+
+def _fallback_index(app: FastAPI) -> int:
+    for index, route in enumerate(app.router.routes):
+        if getattr(route, "name", None) == "connector_endpoint":
+            return index
+    return len(app.router.routes)
+
+
+def _guard_for(slug: str):
+    def guard(request: Request, integration_id: UUID) -> None:
+        require_connector(request, slug)
+        integration = _load_integration(integration_id)
+        if integration is None or integration.connector_slug != slug:
+            raise ApiAuthError(404, "integration_not_found", "Integration not found.")
+        check_integration(request, integration_id)
+        blocked = BLOCKED_STATUSES.get(integration.status)
+        if blocked is not None:
+            code, message = blocked
+            raise ApiAuthError(409, code, message)
+        request.state.connector_integration = ConnectorIntegration(
+            id=integration.id,
+            connector_slug=integration.connector_slug,
+            status=integration.status,
+        )
+        request.state.connector_settings = decrypt_settings(integration.settings)
+        request.state.provider_client = ProviderClient(integration_id=integration.id)
+
+    return guard
+
+
+def _load_integration(integration_id: UUID) -> Integration | None:
+    with get_session_factory()() as session:
+        return session.get(Integration, integration_id)

@@ -1,12 +1,14 @@
 # Integrations
 
-An integration is one saved set of settings for one connector. See [`backend/app/integrations/models.py`](../../backend/app/integrations/models.py).
+An integration is one saved set of settings for one connector. A new integration is stored with status `active`. See [`backend/app/integrations/models.py`](../../backend/app/integrations/models.py).
 
 A signed-in admin, or an API key with `manage` and reach to that connector, saves settings with `POST /api/integrations`. The body names the connector and the settings object. A key limited to integration ids cannot create a new integration. See [`backend/app/main.py`](../../backend/app/main.py), [`backend/app/auth/scopes.py`](../../backend/app/auth/scopes.py), and [`backend/app/integrations/store.py`](../../backend/app/integrations/store.py).
 
 If the connector is not enabled, the save is refused with "Connector not found".
 
-The settings are stored as JSON in Postgres as they were sent. Secret fields are not moved into a vault. `MASTER_KEYS` is not used on this path. See [`backend/app/integrations/store.py`](../../backend/app/integrations/store.py) and [`backend/app/kit/vault.py`](../../backend/app/kit/vault.py).
+The settings are stored as JSON in Postgres as they were sent. Secret fields are not moved into a vault. `MASTER_KEYS` is not used on this path. Connector handlers receive those stored settings until vault decryption lands. See [`backend/app/integrations/store.py`](../../backend/app/integrations/store.py), [`backend/app/connectors/mount.py`](../../backend/app/connectors/mount.py), and [`backend/app/kit/vault.py`](../../backend/app/kit/vault.py).
+
+A paused or disconnected integration cannot be used on `/{slug}-integration/{integration_id}/`. Those calls return 409. See [Statuses](statuses.md).
 
 After the save, the connector's connection test runs with a copy of those settings. The result is stored on the integration and returned in the save response, together with the settings. See [`backend/app/integrations/store.py`](../../backend/app/integrations/store.py) and [`backend/app/connectors/connection.py`](../../backend/app/connectors/connection.py).
 
