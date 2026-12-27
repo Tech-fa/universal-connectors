@@ -28,6 +28,7 @@ from app.connectors.registry import catalogue_entry, enabled_connectors, get_ena
 from app.db import configure_engine, database_reachable, dispose_engine, upgrade_to_head
 from app.integrations.store import IntegrationSaveError, save_integration, test_saved_integration
 from app.jobs import start_worker, stop_worker, worker_running
+from app.security_headers import security_middleware
 from app.settings import load_settings
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -53,6 +54,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="Universal Connectors", lifespan=lifespan)
 app.middleware("http")(auth_middleware)
+app.middleware("http")(security_middleware)
 app.add_exception_handler(ApiAuthError, api_auth_error_handler)
 api_router = APIRouter(prefix="/api")
 api_router.include_router(auth_router)
