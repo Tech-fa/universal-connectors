@@ -6,7 +6,9 @@ A signed-in admin, or an API key with `manage` and reach to that connector, save
 
 If the connector is not enabled, the save is refused with "Connector not found".
 
-The settings are stored as JSON in Postgres as they were sent. Secret fields are not moved into a vault. `MASTER_KEYS` is not used on this path. Connector handlers receive those stored settings until vault decryption lands. See [`backend/app/integrations/store.py`](../../backend/app/integrations/store.py), [`backend/app/connectors/mount.py`](../../backend/app/connectors/mount.py), and [`backend/app/kit/vault.py`](../../backend/app/kit/vault.py).
+Fields marked secret on the connector form are encrypted before they are stored. Each integration has its own random data key. That data key is itself encrypted with the first key in `MASTER_KEYS`. The integration id is bound as associated data, so ciphertext copied onto another integration does not decrypt. Non-secret settings stay as JSON on the integration row. Connector handlers and the connection test receive the decrypted secret values in memory. See [`backend/app/integrations/store.py`](../../backend/app/integrations/store.py), [`backend/app/connectors/mount.py`](../../backend/app/connectors/mount.py), [`backend/app/vault.py`](../../backend/app/vault.py), and [`backend/app/kit/vault.py`](../../backend/app/kit/vault.py).
+
+A migration encrypts secret fields that were already saved as plain JSON. See [`backend/alembic/versions/0008_integration_secrets.py`](../../backend/alembic/versions/0008_integration_secrets.py).
 
 A paused or disconnected integration cannot be used on `/{slug}-integration/{integration_id}/`. Those calls return 409. See [Statuses](statuses.md).
 

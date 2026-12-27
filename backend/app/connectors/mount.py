@@ -15,7 +15,8 @@ from app.auth.scopes import check_integration, require_connector
 from app.connectors.registry import enabled_connectors
 from app.db import get_session_factory
 from app.integrations.models import Integration
-from app.kit.context import ConnectorIntegration, ProviderClient
+from app.kit.context import ConnectorIntegration, ProviderClient, set_vault_integration
+from app.vault import decrypt_integration_settings
 
 MOUNT_MARK = "connector_mount"
 BLOCKED_STATUSES = {
@@ -35,7 +36,7 @@ def mount_connector_routers(app: FastAPI) -> None:
         app.include_router(
             connector.router,
             prefix=f"/{connector.slug}-integration/{{integration_id}}",
-            dependencies=[Depends(_guard_for(connector.slug))],
+            dependencies=[Depends(_guard_for(connector.slug)), Depends(_bind_vault)],
             include_in_schema=False,
         )
         added = list(app.router.routes[before:])
@@ -53,10 +54,17 @@ def unmount_connector_routers(app: FastAPI) -> None:
     ]
 
 
-def decrypt_settings(stored: dict[str, Any] | None) -> dict[str, Any]:
-    """Return integration settings. Vault decryption lands in a later ticket."""
+def decrypt_settings(
+    stored: dict[str, Any] | None,
+    *,
+    integration_id: Any | None = None,
+    connector_slug: str | None = None,
+) -> dict[str, Any]:
+    """Return integration settings with secret form fields decrypted."""
 
-    return dict(stored or {})
+    if integration_id is None:
+        return dict(stored or {})
+    return decrypt_integration_settings(integration_id, stored, connector_slug)
 
 
 def _fallback_index(app: FastAPI) -> int:
@@ -85,10 +93,24 @@ def _guard_for(slug: str) -> Callable[[Request, str], None]:
             connector_slug=integration.connector_slug,
             status=integration.status,
         )
-        request.state.connector_settings = decrypt_settings(integration.settings)
+        request.state.connector_settings = decrypt_settings(
+            integration.settings,
+            integration_id=integration.id,
+            connector_slug=integration.connector_slug,
+        )
         request.state.provider_client = ProviderClient(integration_id=integration.id)
 
     return guard
+
+
+async def _bind_vault(request: Request) -> None:
+    """Bind ``kit.vault`` to the guarded integration.
+
+    This must stay async: a sync dependency runs in a worker thread with a copy of the
+    context, so the handler would not see the binding.
+    """
+
+    set_vault_integration(request.state.connector_integration.id)
 
 
 def _parse_integration_id(raw: str) -> UUID | None:

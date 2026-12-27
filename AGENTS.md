@@ -9,7 +9,8 @@ How the product behaves is in [docs/knowledge/](docs/knowledge/README.md).
 - `backend/` — Python 3.12+, FastAPI, Pydantic v2. Package `app`. Console script `connectors`.
 - `backend/app/main.py` — FastAPI app. Management API under `/api`. Docs at `/docs`, `/redoc`, `/openapi.json`. Connector paths match `/{slug}-integration/`.
 - `backend/app/static/` — production Vue build output. `npm run build` writes here.
-- `backend/app/cli.py` — `connectors serve` (default port 8000) and `connectors migrate`.
+- `backend/app/cli.py` — `connectors serve` (default port 8000), `connectors migrate`, and `connectors rotate-keys`.
+- `backend/app/vault.py` — envelope encryption for integration secrets. The kit exposes it as `vault`.
 - `backend/app/db.py` — SQLAlchemy 2 engine and session bound to `DATABASE_URL`.
 - `backend/app/settings.py` — settings from the process environment and `.env`. Process environment wins.
 - `backend/app/auth/` — first-admin setup, sign-in, sessions, CSRF, sign-in rate limit, API key authentication (`api_keys.py`), and scopes (`scopes.py`). `middleware.py` authenticates every `/api` and `/{slug}-integration` request by API key or, for `/api` only, by web session. Every new route must also declare its scope with a dependency from `scopes.py`: `require_permission`, `require_integration` or `require_connector`.

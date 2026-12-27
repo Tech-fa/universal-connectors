@@ -13,6 +13,7 @@ from app.connectors.connection import run_connection_test
 from app.connectors.registry import get_enabled
 from app.db import get_session_factory
 from app.integrations.models import Integration
+from app.vault import decrypt_integration_settings, store_form_secrets
 
 
 class IntegrationSaveError(Exception):
@@ -36,29 +37,34 @@ def save_integration(
         raise IntegrationSaveError(404, "Connector not found")
 
     now = datetime.now(timezone.utc)
-    stored_settings = dict(settings)
     session = get_session_factory()()
     try:
         if integration_id is None:
             integration = Integration(
                 id=uuid.uuid4(),
                 connector_slug=connector_slug,
-                settings=stored_settings,
+                settings={},
                 last_test=None,
                 status="active",
                 created_at=now,
                 updated_at=now,
             )
             session.add(integration)
+            session.flush()
         else:
             existing = session.get(Integration, integration_id)
             if existing is None:
                 raise IntegrationSaveError(404, "Integration not found")
             integration = existing
             integration.connector_slug = connector_slug
-            integration.settings = stored_settings
             integration.updated_at = now
 
+        integration.settings = store_form_secrets(
+            session,
+            integration.id,
+            connector_slug,
+            dict(settings),
+        )
         session.commit()
     except DataError as exc:
         # Postgres refuses some JSON values, such as a NUL character in a string.
@@ -92,7 +98,12 @@ def _test_and_store(integration: Integration) -> dict[str, Any]:
     settings save, so a result for settings replaced in the meantime is not stored.
     """
 
-    result = run_connection_test(integration.connector_slug, integration.settings)
+    plain_settings = decrypt_integration_settings(
+        integration.id,
+        integration.settings,
+        integration.connector_slug,
+    )
+    result = run_connection_test(integration.connector_slug, plain_settings)
     with get_session_factory().begin() as session:
         session.execute(
             update(Integration)

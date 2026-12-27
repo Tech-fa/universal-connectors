@@ -19,7 +19,7 @@ A connector may import only [`backend/app/kit/`](../../backend/app/kit/__init__.
 | `http` | Makes an HTTP call and retries up to three times on 429 or 5xx. See [`backend/app/kit/http.py`](../../backend/app/kit/http.py). |
 | `jobs.enqueue` | Writes a job to the queue. See [`backend/app/kit/jobs.py`](../../backend/app/kit/jobs.py). |
 | `jobs.schedule` | Raises "filled by a later ticket". |
-| `vault` | Raises "filled by a later ticket". See [`backend/app/kit/vault.py`](../../backend/app/kit/vault.py). |
+| `vault` | Reads, writes, and deletes named secrets for the current integration. Values are encrypted at rest. See [`backend/app/kit/vault.py`](../../backend/app/kit/vault.py) and [`backend/app/vault.py`](../../backend/app/vault.py). |
 | `store` | Raises "filled by a later ticket". See [`backend/app/kit/store.py`](../../backend/app/kit/store.py). |
 | `oauth` | Raises "filled by a later ticket". See [`backend/app/kit/oauth.py`](../../backend/app/kit/oauth.py). |
 | `errors` | Shared error types a connector can raise. See [`backend/app/kit/errors.py`](../../backend/app/kit/errors.py). |
@@ -30,10 +30,11 @@ Until a real connector is added, nothing in this install reads a third-party acc
 
 When a connector is added, the intended split is:
 
-- It reads the settings saved on the integration, including any secret fields the form asked for.
+- It reads the settings saved on the integration, including any secret fields the form asked for. Those secret fields are decrypted for the handler.
 - It may call the provider through `kit.http`.
 - It may enqueue jobs through `kit.jobs`.
-- Record storage (`kit.store`) and secret storage (`kit.vault`) are not implemented yet.
+- It may store named secrets such as OAuth tokens through `kit.vault`.
+- Record storage (`kit.store`) is not implemented yet.
 - Its router is served at `/{slug}-integration/{integration_id}/`. Those paths need a valid API key. Before the handler runs, the core loads the integration, answers 404 `integration_not_found` when the id is unknown, is not an integration id, or belongs to another connector, 403 when the key scopes do not cover it, and 409 `integration_paused` or `integration_disconnected` when it cannot be used. The handler then receives the integration, its settings, and a provider client. A web session does not open these paths. See [`backend/app/connectors/mount.py`](../../backend/app/connectors/mount.py), [`backend/app/auth/middleware.py`](../../backend/app/auth/middleware.py), and [`backend/app/auth/scopes.py`](../../backend/app/auth/scopes.py).
 
 ## Access a connector would ask for

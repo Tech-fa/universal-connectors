@@ -17,6 +17,7 @@ from app.kit import (
     get_connector_settings,
     get_provider_client,
     ui_field,
+    vault,
 )
 
 router = APIRouter()
@@ -37,6 +38,18 @@ def ping(
         }
     )
     return {"status": "ok"}
+
+
+@router.get("/vault")
+def vault_round_trip() -> dict[str, str]:
+    vault.set("oauth_access_token", "handler-token")
+    return {"token": vault.get("oauth_access_token")}
+
+
+@router.get("/vault-async")
+async def vault_round_trip_async() -> dict[str, str]:
+    vault.set("oauth_access_token", "async-handler-token")
+    return {"token": vault.get("oauth_access_token")}
 
 
 class DemoForm(BaseModel):

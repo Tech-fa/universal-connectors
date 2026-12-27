@@ -19,6 +19,7 @@ dependencies = [
   "httpx",
   "argon2-cffi",
   "jsonschema",
+  "cryptography",
 ]
 
 [project.optional-dependencies]
