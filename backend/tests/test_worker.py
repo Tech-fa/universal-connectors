@@ -1,16 +1,20 @@
 from __future__ import annotations
 
+import os
 import subprocess
 import time
 import uuid
+from collections.abc import Iterator
 from datetime import datetime, timedelta, timezone
 
 import httpx
 import psycopg
 import pytest
 from psycopg.types.json import Json
+from sqlalchemy.exc import OperationalError
 
-from app.jobs import worker
+from app.db import configure_engine, dispose_engine, upgrade_to_head
+from app.jobs import enqueue, handlers, worker
 from conftest import (
     BACKEND_DIR,
     CONNECTORS_BIN,
@@ -138,6 +142,71 @@ def test_worker_not_running_after_loop_dies(monkeypatch: pytest.MonkeyPatch) -> 
         assert worker.worker_running() is False
     finally:
         worker.stop_worker()
+
+
+@pytest.fixture
+def worker_database(postgres_database: str) -> Iterator[str]:
+    reset_database(postgres_database)
+    for name, value in settings_environ().items():
+        os.environ.setdefault(name, value)
+    configure_engine(postgres_database)
+    upgrade_to_head()
+    try:
+        yield postgres_database
+    finally:
+        worker.stop_worker()
+        dispose_engine()
+
+
+def fail_once(monkeypatch: pytest.MonkeyPatch, name: str, *, after_call: bool = False) -> None:
+    original = getattr(worker, name)
+    failures = [OperationalError("statement", {}, Exception("connection lost"))]
+
+    def flaky(*args: object, **kwargs: object) -> object:
+        if failures and not after_call:
+            raise failures.pop()
+        result = original(*args, **kwargs)
+        if failures and result is not None:
+            raise failures.pop()
+        return result
+
+    monkeypatch.setattr(worker, name, flaky)
+
+
+def test_outcome_saved_after_database_outage(
+    worker_database: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fail_once(monkeypatch, "finish_job")
+    job_id = enqueue("test").id
+    worker.start_worker()
+    job = wait_for_status(worker_database, job_id, "succeeded")
+    assert job["attempts"] == 1
+
+
+def test_job_lost_while_claiming_is_requeued(
+    worker_database: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fail_once(monkeypatch, "claim_due_job", after_call=True)
+    job_id = enqueue("test").id
+    worker.start_worker()
+    job = wait_for_status(worker_database, job_id, "succeeded")
+    assert job["attempts"] == 2
+
+
+def test_unsavable_outcome_marks_job_failed(
+    worker_database: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def nul_error(_payload: dict) -> None:
+        raise ValueError("bad\x00byte")
+
+    monkeypatch.setitem(handlers._HANDLERS, "bad-result", lambda _payload: {"value": object()})
+    monkeypatch.setitem(handlers._HANDLERS, "bad-error", nul_error)
+    result_id = enqueue("bad-result").id
+    error_id = enqueue("bad-error").id
+    worker.start_worker()
+    job = wait_for_status(worker_database, result_id, "failed")
+    assert job["last_error"].startswith("could not save job result")
+    assert wait_for_status(worker_database, error_id, "failed")["last_error"] == "badbyte"
 
 
 def test_job_runs_in_process(postgres_database: str) -> None:

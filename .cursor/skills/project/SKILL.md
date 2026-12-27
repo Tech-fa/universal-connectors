@@ -14,6 +14,7 @@ Self-hosted FastAPI + Vue app served as one process.
 - `backend/app/static/` — production Vue build output. `npm run build` writes here.
 - `backend/app/cli.py` — `connectors serve` (default port 8000) and `connectors migrate`.
 - `backend/app/db.py` — SQLAlchemy 2 engine and session bound to `DATABASE_URL`.
+- `backend/app/jobs/` — `jobs` table, `enqueue`/`schedule` helpers, handler registry, and the worker thread started by `connectors serve`.
 - `backend/alembic/` — Alembic environment and revisions. Applied on serve start.
 - `backend/tests/` — routing, SPA fallback, Vite proxy, frontend build, Docker image, migrations, health.
 - `frontend/` — Vue 3, TypeScript, Vite, Vue Router history mode.
