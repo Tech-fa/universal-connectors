@@ -12,7 +12,7 @@ All five open without a session or an API key. The app serves the Swagger UI and
 
 ## Agent guide
 
-`/llms.txt` and `/docs/agents.md` explain authentication, the concepts (connector, integration, record, scope), how to find integration ids, the endpoint catalogue, workflows, errors, pagination, idempotency and limits. Both are generated from `/openapi.json` when they are read, so a new endpoint appears with no other change. They contain `PUBLIC_URL` and the enabled connectors, and nothing else from this install.
+`/llms.txt` and `/docs/agents.md` explain authentication, the concepts (connector, integration, record, scope), how to find integration ids, the endpoint catalogue, workflows, errors, pagination, idempotency and limits. Both are generated from `/openapi.json` when they are read, so a new endpoint appears with no other change. The full guide lists every error code in the OpenAPI error schema. They contain `PUBLIC_URL` and the enabled connectors, and nothing else from this install.
 
 A connector may declare `workflows`: each workflow is a name and steps, and each step names an OpenAPI operation id. [`backend/tests/test_agent_guide.py`](../../backend/tests/test_agent_guide.py) fails when a step names an operation that is not in the document, and names the workflow and the operation. See [`backend/app/agent_guide.py`](../../backend/app/agent_guide.py).
 

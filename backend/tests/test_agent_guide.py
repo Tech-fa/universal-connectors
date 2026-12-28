@@ -81,6 +81,11 @@ def test_sections(api: KeyApi) -> None:
         assert "Demo" in text
         assert "Authorization: Bearer" in text or "X-API-Key" in text
 
+    document = api.anonymous.get("/openapi.json").json()
+    enum = document["components"]["schemas"]["ErrorDetail"]["properties"]["code"]["enum"]
+    missing_codes = [code for code in enum if f"`{code}`" not in full]
+    assert missing_codes == [], f"full guide is missing error codes: {missing_codes}"
+
     assert "/docs/agents.md" in short
     assert "/openapi.json" in short
     assert len(full) > len(short)

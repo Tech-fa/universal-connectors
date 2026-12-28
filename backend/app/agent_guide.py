@@ -15,6 +15,7 @@ from starlette.responses import PlainTextResponse
 
 from app.connectors.base import Workflow
 from app.connectors.registry import LoadedConnector, enabled_connectors
+from app.errors import ERROR_CODES
 from app.settings import load_settings
 
 MARKDOWN = "text/markdown; charset=utf-8"
@@ -230,7 +231,8 @@ def _errors(document: dict[str, Any], full: bool) -> str:
     codes = _error_codes(document)
     if full:
         for code, info in codes:
-            lines.append(f"- `{code}` ({info['status']}): {info['message']} {info['hint']}".rstrip())
+            status = f" ({info['status']})" if info["status"] else ""
+            lines.append(f"- `{code}`{status}: {info['message']} {info['hint']}".rstrip())
         lines.append("")
     else:
         lines.append(f"The codes, with when each happens, are in [`{FULL_PATH}`]({FULL_PATH}) and in `/openapi.json`.\n")
@@ -338,4 +340,24 @@ def _error_codes(document: dict[str, Any]) -> list[tuple[str, dict[str, str]]]:
                     "message": str(error.get("message") or ""),
                     "hint": str(error.get("hint") or ""),
                 }
+    for code in _error_code_enum(document):
+        if code in found:
+            continue
+        known = ERROR_CODES.get(code)
+        found[code] = {
+            "status": str(known.status) if known is not None else "",
+            "message": known.message if known is not None else "",
+            "hint": known.hint if known is not None else "See `/openapi.json`.",
+        }
     return sorted(found.items())
+
+
+def _error_code_enum(document: dict[str, Any]) -> list[str]:
+    schemas = (document.get("components") or {}).get("schemas") or {}
+    detail = schemas.get("ErrorDetail") if isinstance(schemas, dict) else None
+    properties = detail.get("properties") if isinstance(detail, dict) else None
+    code = properties.get("code") if isinstance(properties, dict) else None
+    enum = code.get("enum") if isinstance(code, dict) else None
+    if not isinstance(enum, list):
+        return []
+    return [str(item) for item in enum if isinstance(item, str) and item]
