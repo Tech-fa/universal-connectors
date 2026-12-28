@@ -11,15 +11,19 @@ The server returns `index.html` for these addresses. Sign-in and first-run setup
 | `/sign-in` | Sign in. |
 | `/` | Dashboard: integration counts by status, recent errors with the reason and the fix hint, and a list of integrations. |
 | `/connectors` | Catalogue of enabled connectors, each with a Start button. |
-| `/connectors/{slug}/start` | Start an integration. The connector form is filled in on a later change. |
+| `/connectors/{slug}/start` | Start an integration. The form is drawn from the connector schema. |
 | `/integrations/{id}` | One integration: status, sync runs, stored data, and a placeholder for API examples. |
-| `/integrations/{id}/edit` | Edit an integration. The form is filled in on a later change. |
+| `/integrations/{id}/edit` | Edit an integration. The same schema form is used, with saved secrets shown as set. |
 | `/keys` | API keys. |
 | `/activity` | Activity log. |
 
 The signed-in menu has Dashboard, Connectors, API keys and Activity. Integrations are opened from the dashboard or the catalogue.
 
 Every page shows a loading message, an empty message, or the API error `message` and `hint`. Status text and colour come from [`frontend/src/status.ts`](../../frontend/src/status.ts). The layout works at 390px wide: the menu opens from a Menu button. Controls are buttons, links and fields, so they work with the keyboard.
+
+## Integration form
+
+[`frontend/src/components/SchemaForm.vue`](../../frontend/src/components/SchemaForm.vue) draws every field from the connector form schema: text, secret, textarea, number, boolean, select, multi-select, date and JSON file. Steps come from the schema. Help text may include links, lists, bold and code; other markup is removed, and links open in a new tab. Checks run while typing. A 422 `validation_failed` answer puts each `details` message on its field, and a field error on another step opens that step. Each message is tied to its control with `aria-describedby`. A saved secret shows as set, with the last four characters when the API returned them, and a Replace button. Saving without Replace leaves that secret out of the request. A JSON file is read in the browser; the form then shows only the file name. A file already saved on the integration shows as Saved file, without the JSON. The page offers Save draft, Save and test, and, for an OAuth connector, Connect or Reconnect, plus the redirect address with a Copy button. Leaving with unsaved changes asks first. See [`frontend/src/pages/IntegrationForm.vue`](../../frontend/src/pages/IntegrationForm.vue) and [Integrations](integrations.md).
 
 ## Integration actions
 

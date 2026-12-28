@@ -7,7 +7,7 @@ These pages describe the product as the code works now. They are written for a p
 - [What runs by itself](background.md) — work the process starts without a person clicking anything, including the job worker.
 - [Statuses](statuses.md) — job, API key, health, connection-test, and integration states.
 - [Settings and environment variables](settings.md) — every setting the process and the tests read. No secret values.
-- [Connectors](connectors.md) — how a connector is loaded, what it may import, how its routes are mounted, and that this install ships none.
+- [Connectors](connectors.md) — how a connector is loaded, what it may import, how its routes are mounted, and that this install ships Gmail.
 - [Stored records](records.md) — how provider items are stored, queried, searched, and caught up on.
 - [Integrations](integrations.md) — saving connector settings and running a connection test.
 - [Secrets](secrets.md) — how integration secrets are encrypted, and how master keys rotate.
@@ -23,4 +23,4 @@ The app sends no notification. Nothing posts to a chat, a webhook, or a phone.
 
 Two jobs repeat: the daily clean-up of the API call log, and the daily clean-up of stored Idempotency-Key answers. Connector jobs with a schedule are queued when their interval has passed. Every other job runs only when something puts it on the queue, and only at or after the time stored on that job. See [What runs by itself](background.md).
 
-This install ships no connector. The catalogue is empty until a connector package is added.
+This install ships the Gmail connector. The catalogue lists Gmail. Setup steps are in [`backend/app/connectors/gmail/README.md`](../../backend/app/connectors/gmail/README.md).

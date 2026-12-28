@@ -1,12 +1,12 @@
 # Connectors
 
-This install ships no connector. `CONNECTORS` in [`backend/app/connectors/registry.py`](../../backend/app/connectors/registry.py) is an empty list, so `GET /api/connectors` returns an empty catalogue.
+This install ships the Gmail connector. `CONNECTORS` in [`backend/app/connectors/registry.py`](../../backend/app/connectors/registry.py) lists `app.connectors.gmail`, so `GET /api/connectors` returns Gmail. The setup guide is [`backend/app/connectors/gmail/README.md`](../../backend/app/connectors/gmail/README.md).
 
 The folders under [`backend/tests/fakes/connectors/`](../../backend/tests/fakes/connectors/) are test doubles. They are not loaded in a normal start.
 
 ## What a connector would declare
 
-A connector package must declare a slug, name, description, icon, form, resource types, router, jobs, and a connection test. A slug is lowercase words joined by single hyphens. A resource type names its JSON Schema, the fields that may be filtered, and the text fields that may be searched. Each job has a type, a handler, a kind (`backfill`, `incremental`, or `subscription_renewal`), and a schedule, a trigger, or both. A connector that uses OAuth also declares `oauth` with authorize, token, and revoke addresses, scopes, extra parameters, and PKCE. A connector may declare `on_delete`, a function with no arguments. The delete job calls it so the connector can end a provider subscription. During that call, `kit.vault` and `kit.oauth` are bound to the integration being deleted. See [`backend/app/connectors/base.py`](../../backend/app/connectors/base.py) and [What runs by itself](background.md).
+A connector package must declare a slug, name, description, icon, form, resource types, router, jobs, and a connection test. A slug is lowercase words joined by single hyphens. A resource type names its JSON Schema, the fields that may be filtered, and the text fields that may be searched. Each job has a type, a handler, a kind (`backfill`, `incremental`, or `subscription_renewal`), and a schedule, a trigger, or both. A connector that uses OAuth also declares `oauth` with authorize, token, and revoke addresses, scopes, extra parameters, and PKCE. If the module defines `oauth_scopes(settings)`, connect uses those scopes for the saved form instead of the static list. A connector may declare `on_delete`, a function with no arguments. The delete job calls it so the connector can end a provider subscription. During that call, `kit.vault` and `kit.oauth` are bound to the integration being deleted. See [`backend/app/connectors/base.py`](../../backend/app/connectors/base.py), [`backend/app/oauth.py`](../../backend/app/oauth.py), and [What runs by itself](background.md).
 
 The form may use these field types: text, secret, textarea, number, boolean, select, multi-select, date, json-file. See [`backend/app/connectors/base.py`](../../backend/app/connectors/base.py).
 
@@ -30,7 +30,7 @@ A connector may import only [`backend/app/kit/`](../../backend/app/kit/__init__.
 
 ## What a connector would read and write
 
-Until a real connector is added, nothing in this install reads a third-party account or writes records from one.
+Gmail reads the connected profile after sign-in. It declares no jobs yet, so mail sync is not built.
 
 When a connector is added, the intended split is:
 
@@ -40,11 +40,13 @@ When a connector is added, the intended split is:
 - It may read a fresh OAuth access token through `kit.oauth`. The core stores those tokens in the vault and refreshes them.
 - It may store named secrets such as OAuth tokens through `kit.vault`.
 - It may store provider items through `kit.store`. Apps then read those items from `/{slug}-integration/{integration_id}/records/{resource}`. See [Stored records](records.md).
-- Its router is served at `/{slug}-integration/{integration_id}/`. Those paths need a valid API key. Before the handler runs, the core loads the integration, answers 404 `integration_not_found` when the id is unknown, is not an integration id, or belongs to another connector, 403 when the key scopes do not cover it, and 409 `integration_not_ready`, `integration_paused` or `integration_disconnected` when it cannot be used. For an OAuth connector the core also refreshes the access token when it expires within 5 minutes. The handler then receives the integration, its settings, and a provider client. A web session does not open these paths. An error the handler raises is sent in the common [error shape](api-responses.md#errors). See [`backend/app/connectors/mount.py`](../../backend/app/connectors/mount.py), [`backend/app/auth/middleware.py`](../../backend/app/auth/middleware.py), and [`backend/app/auth/scopes.py`](../../backend/app/auth/scopes.py). The same prefix also serves the stored-record list and read-one paths.
+- Its router is served at `/{slug}-integration/{integration_id}/`. Those paths need a valid API key. Before the handler runs, the core loads the integration, answers 404 `integration_not_found` when the id is unknown, is not an integration id, or belongs to another connector, 403 when the key scopes do not cover it, and 409 `integration_not_ready`, `integration_paused`, `integration_disconnected` or `integration_deleting` when it cannot be used. For an OAuth connector the core also refreshes the access token when it expires within 5 minutes. The handler then receives the integration, its settings, and a provider client. A web session does not open these paths. An error the handler raises is sent in the common [error shape](api-responses.md#errors). See [`backend/app/connectors/mount.py`](../../backend/app/connectors/mount.py), [`backend/app/auth/middleware.py`](../../backend/app/auth/middleware.py), and [`backend/app/auth/scopes.py`](../../backend/app/auth/scopes.py). The same prefix also serves the stored-record list and read-one paths.
 
-## Access a connector would ask for
+## Access a connector asks for
 
-No connector asks for access today. A future connector would ask only for the fields on its own form. The demo fake used in tests asks for an account name, an API token, and a region. Optional fields are notes, page size, enabled, labels, start date, and a mapping file. It does not call a third-party account. Its jobs copy fake provider messages into the record store and save a sync position. See [`backend/tests/fakes/connectors/demo/__init__.py`](../../backend/tests/fakes/connectors/demo/__init__.py).
+Gmail asks for a name, a Google OAuth client ID, a client secret, access (read only, or read and write), labels to sync, backfill, a polling interval, and optional Pub/Sub fields. Only the client ID and client secret are required to start. The form schema includes the OAuth redirect URL to paste into Google Cloud Console. Read only requests `gmail.readonly`. Read and write requests `gmail.modify` and `gmail.send`. Connect uses `access_type=offline` and `prompt=consent`. After Google sign-in, the connection test reads the Gmail profile, stores the connected address, refuses a different address on the same integration, and fails if a requested scope was not granted. A refused reconnect keeps the first address and the first account's tokens, and `last_error` names both addresses or the missing scope. `GET /gmail-integration/{id}/account` returns the stored address. Mail sync is not built yet. See [`backend/app/connectors/gmail/`](../../backend/app/connectors/gmail/).
+
+The demo fake used in tests asks for an account name, an API token, and a region. Optional fields are notes, page size, enabled, labels, start date, and a mapping file. It does not call a third-party account. Its jobs copy fake provider messages into the record store and save a sync position. See [`backend/tests/fakes/connectors/demo/__init__.py`](../../backend/tests/fakes/connectors/demo/__init__.py).
 
 ## Loading
 
