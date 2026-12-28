@@ -166,15 +166,26 @@ def test_other_account(api: KeyApi, google: Any) -> None:
     assert read.status_code == 200, read.text
     body = read.json()
     assert body["status"] == "error"
+    last_error = str(body.get("last_error") or "")
+    assert FIRST_EMAIL in last_error
+    assert SECOND_EMAIL in last_error
     named = " ".join(
         [
-            str(body.get("last_error") or ""),
+            last_error,
             str(body.get("last_test") or ""),
         ]
     )
     assert FIRST_EMAIL in named
     assert SECOND_EMAIL in named
     assert _saved_email_after_error(api, headers, created["id"]) == FIRST_EMAIL
+
+    google.email = FIRST_EMAIL
+    retest = api.anonymous.post(f"/api/integrations/{created['id']}/test", headers=headers)
+    assert retest.status_code == 200, retest.text
+    assert retest.json()["ok"] is True
+    restored = api.anonymous.get(f"/api/integrations/{created['id']}", headers=headers)
+    assert restored.json()["status"] == "active"
+    assert _saved_email(api, headers, created["id"]) == FIRST_EMAIL
 
 
 def _saved_email_after_error(api: KeyApi, headers: dict[str, str], integration_id: str) -> str:
@@ -203,5 +214,6 @@ def test_missing_scope_goes_to_error(api: KeyApi, google: Any) -> None:
     read = api.anonymous.get(f"/api/integrations/{created['id']}", headers=headers)
     body = read.json()
     assert body["status"] == "error"
+    assert "gmail.send" in str(body.get("last_error") or "")
     named = f"{body.get('last_error') or ''} {body.get('last_test') or ''}"
     assert "gmail.send" in named

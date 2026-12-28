@@ -28,7 +28,7 @@ While the Google OAuth consent screen is in **Testing**, Google ends refresh tok
 3. Start connect (`POST /api/integrations/{id}/connect`) and open the authorization URL.
 4. Sign in with the Gmail account and approve every requested permission. If a permission is left unticked, the integration goes to `error` and names the missing scope.
 5. Google asks for offline access and always shows the consent screen, so a refresh token is issued.
-6. After a successful callback the integration is `active`. Read the connected address with `GET /gmail-integration/{id}/account` (API key). The same address is kept if you reconnect the same account.
+6. After a successful callback the integration is `active`. Read the connected address with `GET /gmail-integration/{id}/account` (API key). The same address is kept if you reconnect the same account. Reconnecting a different address is refused: `last_error` names both addresses, and the first account stays connected.
 
 ## Optional Pub/Sub
 

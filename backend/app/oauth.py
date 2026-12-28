@@ -198,6 +198,8 @@ def finish_callback(
     if error or not code:
         return f"{result_path}?oauth=error"
 
+    previous_tokens: dict[str, str | None] | None = None
+    stored_new_tokens = False
     try:
         integration = get_integration(integration_id)
         if integration.status == "paused":
@@ -206,6 +208,7 @@ def finish_callback(
         if connector is None:
             raise ApiError("connector_not_found")
         oauth_config(connector)
+        previous_tokens = _snapshot_tokens(integration.id)
         tokens = exchange_code(
             connector.slug,
             code,
@@ -213,6 +216,7 @@ def finish_callback(
             integration_id=integration.id,
         )
         _store_tokens(integration.id, tokens)
+        stored_new_tokens = True
         tested = get_integration(integration.id)
         result = _test_and_store(tested)
         if result.get("ok") is True:
@@ -223,14 +227,19 @@ def finish_callback(
                 fix_hint="Use the integration.",
             )
             return f"{result_path}?oauth=connected"
+        if previous_tokens.get(ACCESS_TOKEN_NAME):
+            _restore_tokens(integration.id, previous_tokens)
+        reason, hint = _failed_test_reason(result)
         set_status(
             integration.id,
             "error",
-            reason="The connection test failed.",
-            fix_hint="Correct the saved settings and connect again.",
+            reason=reason,
+            fix_hint=hint,
         )
         return f"{result_path}?oauth=error"
     except ApiError:
+        if stored_new_tokens and previous_tokens and previous_tokens.get(ACCESS_TOKEN_NAME):
+            _restore_tokens(integration_id, previous_tokens)
         return f"{result_path}?oauth=error"
 
 
@@ -415,6 +424,43 @@ def _needs_refresh(integration_id: uuid.UUID) -> bool:
     if expires_at.tzinfo is None:
         expires_at = expires_at.replace(tzinfo=timezone.utc)
     return expires_at <= datetime.now(timezone.utc) + REFRESH_SKEW
+
+
+def _snapshot_tokens(integration_id: uuid.UUID) -> dict[str, str | None]:
+    """Copy the tokens already stored for this integration, if any."""
+
+    snapshot: dict[str, str | None] = {}
+    for name in (ACCESS_TOKEN_NAME, REFRESH_TOKEN_NAME, EXPIRES_AT_NAME):
+        try:
+            value = decrypt_secret(integration_id, name)
+        except VaultError:
+            snapshot[name] = None
+            continue
+        snapshot[name] = value if isinstance(value, str) and value else None
+    return snapshot
+
+
+def _restore_tokens(integration_id: uuid.UUID, snapshot: dict[str, str | None]) -> None:
+    """Put back the tokens that were stored before a failed reconnect."""
+
+    for name, value in snapshot.items():
+        if isinstance(value, str) and value:
+            encrypt_secret(integration_id, name, value)
+            remember_secret(value)
+
+
+def _failed_test_reason(result: dict[str, Any]) -> tuple[str, str]:
+    reason = "The connection test failed."
+    hint = "Correct the saved settings and connect again."
+    problems = result.get("problems") if isinstance(result, dict) else None
+    if isinstance(problems, list) and problems and isinstance(problems[0], dict):
+        message = problems[0].get("message")
+        problem_hint = problems[0].get("hint")
+        if isinstance(message, str) and message:
+            reason = message
+        if isinstance(problem_hint, str) and problem_hint:
+            hint = problem_hint
+    return reason, hint
 
 
 def _store_tokens(

@@ -26,6 +26,7 @@ class FakeGoogle:
         self.access_token = "gmail-access-token-uc58-plain"
         self.refresh_token = "gmail-refresh-token-uc58-plain"
         self.expires_in = 3600
+        self._token_seq = 0
         self._codes: dict[str, dict[str, str]] = {}
         self._tokens: dict[str, dict[str, str]] = {}
         self._lock = threading.Lock()
@@ -88,7 +89,7 @@ class FakeGoogle:
                     self._json(
                         200,
                         {
-                            "email": email,
+                            "email": stored.get("email") or email,
                             "scope": stored.get("scope", ""),
                             "expires_in": provider.expires_in,
                         },
@@ -103,7 +104,14 @@ class FakeGoogle:
                     if stored is None:
                         self._json(401, {"error": {"code": 401, "message": "Invalid Credentials"}})
                         return
-                    self._json(200, {"emailAddress": email, "messagesTotal": 1, "threadsTotal": 1})
+                    self._json(
+                        200,
+                        {
+                            "emailAddress": stored.get("email") or email,
+                            "messagesTotal": 1,
+                            "threadsTotal": 1,
+                        },
+                    )
                     return
                 self.send_error(404)
 
@@ -145,12 +153,14 @@ class FakeGoogle:
                     else:
                         self._json(400, {"error": "unsupported_grant_type"})
                         return
-                    provider._tokens[provider.access_token] = {
+                    provider._token_seq += 1
+                    issued = f"{provider.access_token}-{provider._token_seq}"
+                    provider._tokens[issued] = {
                         "scope": scope,
                         "email": provider.email,
                     }
                     payload = {
-                        "access_token": provider.access_token,
+                        "access_token": issued,
                         "refresh_token": provider.refresh_token,
                         "token_type": "Bearer",
                         "expires_in": provider.expires_in,
