@@ -194,9 +194,9 @@ def error_response(request: Request, exc: ApiError, *, status_code: int | None =
     request_id = current_request_id(request)
     error = {
         "code": exc.code,
-        "message": redact_value(exc.message),
-        "hint": redact_value(exc.hint),
-        "details": redact_value(exc.details),
+        "message": redact_value(exc.message, headers=False),
+        "hint": redact_value(exc.hint, headers=False),
+        "details": redact_value(exc.details, headers=False),
         "request_id": request_id,
     }
     # The middleware sets the header too, but the answer to an unhandled exception does not pass it.

@@ -144,6 +144,28 @@ def test_no_secret_anywhere(api: KeyApi) -> None:
     assert SECRET not in finished["last_error"]
     assert "[redacted]" in finished["last_error"]
 
+    refused = api.anonymous.get("/api/connectors")
+    assert refused.status_code == 401, refused.text
+    assert refused.json()["error"]["hint"] == (
+        "Send a valid API key as 'Authorization: Bearer <key>' or in the X-API-Key header."
+    )
+
+
+def test_unquoted_authorization_header_is_redacted() -> None:
+    from app.logging import bind_request, clear_context, redact_text, remember_header
+
+    line = "Authorization: Bearer super-secret-token"
+    assert "super-secret-token" not in redact_text(line)
+    assert redact_text(line) == "Authorization: [redacted]"
+
+    bind_request("req-unquoted")
+    try:
+        remember_header("authorization", "Bearer super-secret-token")
+        assert redact_text(line) == "Authorization: [redacted]"
+        assert redact_text(line, headers=False) == "Authorization: [redacted]"
+    finally:
+        clear_context()
+
 
 def test_keys_and_passwords(api: KeyApi) -> None:
     capture = JsonCapture()

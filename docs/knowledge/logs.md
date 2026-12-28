@@ -8,7 +8,7 @@ A request log line carries the same id as the `X-Request-Id` header. A connector
 
 ## Redaction
 
-A secret decrypted during a request or a job is remembered until that request or job ends. If the value then appears in a log line, an error body, or a job error, it is replaced with `[redacted]`. The same replacement is applied to `Authorization`, `X-API-Key` and `Cookie` header values, and to a full API key. See [`backend/app/vault.py`](../../backend/app/vault.py), [`backend/app/errors.py`](../../backend/app/errors.py) and [`backend/app/jobs/worker.py`](../../backend/app/jobs/worker.py).
+A secret decrypted during a request or a job is remembered until that request or job ends. If the value then appears in a log line, an error body, or a job error, it is replaced with `[redacted]`. The same replacement is applied to `Authorization`, `X-API-Key` and `Cookie` header values, including an unquoted `Bearer` token, and to a full API key. See [`backend/app/vault.py`](../../backend/app/vault.py), [`backend/app/errors.py`](../../backend/app/errors.py) and [`backend/app/jobs/worker.py`](../../backend/app/jobs/worker.py).
 
 The password typed at sign-in or setup is treated the same way for that request. It is stored only as an Argon2 hash. An API key is stored only as a hash and a prefix. The full key is shown once, in the create or rotate response. See [API keys](api-keys.md) and [Who may do what](access.md).
 

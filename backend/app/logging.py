@@ -20,7 +20,7 @@ _FULL_KEY = re.compile(
 )
 _HEADER_VALUE = re.compile(
     r"(?i)(['\"]?)(authorization|x-api-key|cookie)\1(\s*[:=]\s*)"
-    r"(?:(['\"])(.*?)(?:\4)|([^\s,}\]]+))"
+    r"(?:(['\"])(.*?)(?:\4)|(\[redacted\])|([^\r\n,}\]]+))"
 )
 
 _context: ContextVar[LogContext | None] = ContextVar("log_context", default=None)
@@ -94,27 +94,32 @@ def bind_job(job_id: str) -> LogContext:
     return context
 
 
-def redact_text(text: str) -> str:
-    """Replace known secret values and credential headers with ``[redacted]``."""
+def redact_text(text: str, *, headers: bool = True) -> str:
+    """Replace known secret values and credential headers with ``[redacted]``.
+
+    Error bodies pass ``headers=False`` so a hint that names Authorization is left
+    alone. The header values from this request are already in the secret set.
+    """
 
     context = _context.get()
     secrets = sorted(context.secrets, key=len, reverse=True) if context is not None else []
     for secret in secrets:
         if secret and secret in text:
             text = text.replace(secret, REDACTED)
-    text = _HEADER_VALUE.sub(_redact_header, text)
+    if headers:
+        text = _HEADER_VALUE.sub(_redact_header, text)
     return _FULL_KEY.sub(REDACTED, text)
 
 
-def redact_value(value: Any) -> Any:
+def redact_value(value: Any, *, headers: bool = True) -> Any:
     if isinstance(value, str):
-        return redact_text(value)
+        return redact_text(value, headers=headers)
     if isinstance(value, dict):
-        return {key: redact_value(item) for key, item in value.items()}
+        return {key: redact_value(item, headers=headers) for key, item in value.items()}
     if isinstance(value, list):
-        return [redact_value(item) for item in value]
+        return [redact_value(item, headers=headers) for item in value]
     if isinstance(value, tuple):
-        return tuple(redact_value(item) for item in value)
+        return tuple(redact_value(item, headers=headers) for item in value)
     return value
 
 
@@ -235,4 +240,7 @@ def _redact_header(match: re.Match[str]) -> str:
     name = match.group(2)
     separator = match.group(3)
     value_quote = match.group(4) or ""
+    already = match.group(6)
+    if already:
+        return match.group(0)
     return f"{quote}{name}{quote}{separator}{value_quote}{REDACTED}{value_quote}"
