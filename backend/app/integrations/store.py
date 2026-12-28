@@ -70,6 +70,12 @@ def save_integration(
                     "The connector of an integration cannot be changed.",
                     hint="Create a new integration for the other connector.",
                 )
+            if draft and existing.status != "draft":
+                raise ApiError(
+                    "conflict",
+                    "Only a draft integration can be saved as a draft.",
+                    hint="Submit the form, or keep saving while the integration is still a draft.",
+                )
             integration = existing
             if name is not None:
                 integration.name = _stored_name(name, integration.name)

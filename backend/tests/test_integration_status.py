@@ -117,6 +117,18 @@ def test_draft(api: KeyApi) -> None:
     assert body["settings"]["account_name"] == "acme"
     assert body["test"]["ok"] is True
 
+    redraft = api.anonymous.patch(
+        f"/api/integrations/{draft['id']}",
+        json={"draft": True, "settings": {"notes": "should-not-stick"}},
+        headers=headers,
+    )
+    assert redraft.status_code == 409, redraft.text
+    assert redraft.json()["error"]["code"] == "conflict"
+    kept = api.anonymous.get(f"/api/integrations/{draft['id']}", headers=headers)
+    assert kept.status_code == 200, kept.text
+    assert kept.json()["status"] == "active"
+    assert kept.json()["settings"].get("notes") in (None, "")
+
 
 def test_submit(api: KeyApi) -> None:
     from app.connectors.registry import get_enabled
@@ -265,6 +277,18 @@ def test_pause(api: KeyApi) -> None:
     paused = api.anonymous.post(f"/api/integrations/{integration_id}/pause", headers=headers)
     assert paused.status_code == 200, paused.text
     assert paused.json()["status"] == "paused"
+
+    refused = api.anonymous.patch(
+        f"/api/integrations/{integration_id}",
+        json={"draft": True, "settings": {"notes": "paused-draft-note"}},
+        headers=headers,
+    )
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["error"]["code"] == "conflict"
+    still = api.anonymous.get(f"/api/integrations/{integration_id}", headers=headers)
+    assert still.status_code == 200, still.text
+    assert still.json()["status"] == "paused"
+    assert still.json()["settings"].get("notes") in (None, "")
 
     blocked = api.anonymous.get(f"/demo-integration/{integration_id}/ping", headers=bearer(key))
     assert blocked.status_code == 409, blocked.text
