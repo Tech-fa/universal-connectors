@@ -24,6 +24,8 @@ from app.auth.scopes import (
     require_integration,
     require_permission,
 )
+from app.call_log import CallLogMiddleware, start_retention
+from app.call_log import router as call_log_router
 from app.connectors.mount import mount_connector_routers
 from app.connectors.registry import catalogue_entry, enabled_connectors, get_enabled, load_registry
 from app.db import configure_engine, database_reachable, dispose_engine, upgrade_to_head
@@ -48,6 +50,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     load_registry()
     sync_resource_schemas()
     mount_connector_routers(app)
+    start_retention()
     start_worker()
     try:
         yield
@@ -59,10 +62,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(title="Universal Connectors", lifespan=lifespan)
 app.middleware("http")(auth_middleware)
 app.middleware("http")(security_middleware)
+app.add_middleware(CallLogMiddleware)  # last, so it is the outermost
 app.add_exception_handler(ApiAuthError, api_auth_error_handler)  # type: ignore[arg-type]  # Starlette types exc as Exception
 api_router = APIRouter(prefix="/api")
 api_router.include_router(auth_router)
 api_router.include_router(api_keys_router)
+api_router.include_router(call_log_router)
 
 
 @api_router.get("/health")
@@ -102,6 +107,7 @@ def create_integration(body: IntegrationSaveRequest, request: Request) -> dict[s
         integration, result = save_integration(body.connector_slug, body.settings)
     except IntegrationSaveError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    request.state.integration_id = integration.id
     return {
         "id": str(integration.id),
         "connector_slug": integration.connector_slug,

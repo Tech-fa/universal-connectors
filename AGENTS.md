@@ -15,13 +15,14 @@ How the product behaves is in [docs/knowledge/](docs/knowledge/README.md).
 - `backend/app/settings.py` — settings from the process environment and `.env`. Process environment wins.
 - `backend/app/auth/` — first-admin setup, sign-in, sessions, CSRF, sign-in rate limit, API key authentication (`api_keys.py`), and scopes (`scopes.py`). `middleware.py` authenticates every `/api` and `/{slug}-integration` request by API key or, for `/api` only, by web session. Every new route must also declare its scope with a dependency from `scopes.py`: `require_permission`, `require_integration` or `require_connector`.
 - `backend/app/api_keys/` — create, list, revoke, and rotate API keys.
+- `backend/app/call_log/` — `api_call_log` table, the outermost middleware that records each API call and sets `request.state.request_id`, the daily retention job, and `GET /api/call-log`.
 - `backend/app/security_headers.py` — security headers, CORS, trusted proxies, and the OAuth-callback HTTPS check.
 - `backend/app/jobs/` — `jobs` table, `enqueue`/`schedule` helpers, handler registry, and the worker thread started by `connectors serve`.
 - `backend/app/connectors/` — `base.py` has the declaration types and the form schema export; `registry.py` loads connectors and disables broken ones. To add a connector, add its package `connectors/<slug>/` and one line in `CONNECTORS`. Test fakes are in `backend/tests/fakes/connectors/`.
 - `backend/app/kit/` — the only core module a connector may import, besides its own package: `store`, `vault`, `jobs`, `http` (retries 429 and 5xx), `errors`, `oauth`, and the declaration helpers. `backend/tests/test_connector_isolation.py` fails on any other `app` import or on importing another connector.
 - `backend/app/integrations/` — `integrations` table and `save_integration`, which runs the connector's connection test after every save. `connectors/connection.py` has the test runner and result shape. `POST /api/integrations/{id}/test` runs it on demand.
 - `backend/alembic/` — Alembic environment and revisions. Applied on serve start.
-- `backend/tests/` — routing, SPA fallback, Vite proxy, frontend build, Docker image, migrations, health, auth, API keys, API key auth, scopes, connectors, required stack. `conftest.py` blocks connections to outside hosts, so mock them.
+- `backend/tests/` — routing, SPA fallback, Vite proxy, frontend build, Docker image, migrations, health, auth, API keys, API key auth, scopes, call log, connectors, required stack. `conftest.py` blocks connections to outside hosts, so mock them.
 - `frontend/` — Vue 3, TypeScript, Vite, Vue Router history mode.
 - `frontend/tests/` — Vitest tests.
 - `Dockerfile` — builds the Vue app, installs the backend, runs `connectors serve`.

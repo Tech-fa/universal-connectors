@@ -10,11 +10,12 @@ These pages describe the product as the code works now. They are written for a p
 - [Integrations](integrations.md) — saving connector settings and running a connection test.
 - [Secrets](secrets.md) — how integration secrets are encrypted, and how master keys rotate.
 - [API keys](api-keys.md) — creating, listing, rotating, and revoking keys.
+- [API call log](call-log.md) — what is recorded for each API call, who can read it, and how long it is kept.
 
 The app sends no email. There is no mail server setting and no code that sends a message.
 
 The app sends no notification. Nothing posts to a chat, a webhook, or a phone.
 
-There is no recurring schedule. Jobs run only when something puts them on the queue, and only at or after the time stored on that job.
+One job repeats: the daily clean-up of the API call log. Every other job runs only when something puts it on the queue, and only at or after the time stored on that job.
 
 This install ships no connector. The catalogue is empty until a connector package is added.

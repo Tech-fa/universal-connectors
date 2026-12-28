@@ -14,7 +14,8 @@ main {
   padding: 0 1.5rem;
 }
 
-main.keys-page {
+main.keys-page,
+main.activity-page {
   max-width: 72rem;
 }
 
@@ -35,11 +36,13 @@ label {
 }
 
 input,
+select,
 button {
   font: inherit;
 }
 
-input {
+input,
+select {
   padding: 0.45rem 0.55rem;
   border: 1px solid #b7b1a6;
   background: #fff;

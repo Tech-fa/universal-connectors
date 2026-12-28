@@ -50,9 +50,13 @@ def authenticate_api_key(full_key: str) -> ApiKey:
         now = utcnow()
         status = key_status(api_key, now)
         if status == "revoked":
-            raise ApiAuthError(401, "revoked_api_key", "The API key was revoked.")
+            raise ApiAuthError(
+                401, "revoked_api_key", "The API key was revoked.", api_key_id=api_key.id
+            )
         if status == "expired":
-            raise ApiAuthError(401, "expired_api_key", "The API key has expired.")
+            raise ApiAuthError(
+                401, "expired_api_key", "The API key has expired.", api_key_id=api_key.id
+            )
 
         api_key.last_used_at = now
         db.commit()

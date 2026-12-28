@@ -1,0 +1,31 @@
+# API call log
+
+Every call to `/api` and to `/{slug}-integration/` leaves one row in the `api_call_log` table, whether it succeeds, is refused, or fails. `GET /api/health` is not logged. Pages of the web app and the API docs are not logged. See [`backend/app/call_log/middleware.py`](../../backend/app/call_log/middleware.py) and [`backend/app/call_log/models.py`](../../backend/app/call_log/models.py).
+
+## What a row holds
+
+| Field | Meaning |
+| --- | --- |
+| `time` | When the call arrived. |
+| `key_id` | The API key that was sent. Empty for a web session, a missing key, and an unknown key. An expired or revoked key is still named. |
+| `integration_id` | The integration id in the path, or the new id when the call created an integration. Otherwise empty. An id in the path is stored even when no such integration exists. |
+| `method`, `path` | The path has no query string. It is cut after 2048 characters. |
+| `status` | The HTTP status that was sent. |
+| `duration_ms` | Milliseconds until the response was complete. |
+| `request_id` | The `X-Request-Id` header the caller sent. If it is missing, longer than 128 characters, or has characters other than letters, digits, `.`, `_`, `:` and `-`, a new id is made. |
+
+A row never holds a request or response body, a query string, or a header other than `X-Request-Id`. If an API key was typed into the path, the path shows `ck_[redacted]` in its place. If one was sent as the request id, a new id is used.
+
+The row is written after the response is sent. If it cannot be written, the call still succeeds and the process logs an error.
+
+## Reading the log
+
+A signed-in admin opens the activity log at `/activity`. It shows the 100 newest calls and filters them by key, integration id, and status. See [`frontend/src/views/ActivityView.vue`](../../frontend/src/views/ActivityView.vue).
+
+`GET /api/call-log` returns the same rows, newest first. It takes `key_id`, `integration_id`, `status`, and `limit` (1 to 500, default 100). Filters given together must all match. There is no paging. See [`backend/app/call_log/routes.py`](../../backend/app/call_log/routes.py).
+
+The log covers every key and integration, so an API key needs `read` and `integrations: all` to read it.
+
+## How long rows are kept
+
+Rows are kept for 30 days. `CALL_LOG_RETENTION_DAYS` changes that. A job deletes older rows when the process starts and then once a day. See [What runs by itself](background.md) and [`backend/app/call_log/retention.py`](../../backend/app/call_log/retention.py).
