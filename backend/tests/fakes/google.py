@@ -29,6 +29,11 @@ class FakeGoogle:
         self.refresh_token = "gmail-refresh-token-uc58-plain"
         self.expires_in = 3600
         self.messages_total = 1
+        self.history_id = "1000"
+        self.mailbox: list[dict[str, Any]] | None = None
+        self.labels: list[dict[str, Any]] | None = None
+        self.fail_gets_after: int | None = None
+        self.get_count = 0
         self.gmail_error: dict[str, Any] | None = None
         self.message_error: dict[str, Any] | None = None
         self.refresh_invalid_grant = False
@@ -108,7 +113,7 @@ class FakeGoogle:
                     )
                     return
                 if parsed.path.startswith("/gmail/"):
-                    self._gmail(parsed.path)
+                    self._gmail(parsed.path, query)
                     return
                 if parsed.path.startswith("/v1/"):
                     self._pubsub_get(parsed.path)
@@ -183,17 +188,27 @@ class FakeGoogle:
                     }
                 self._json(200, payload)
 
-            def _gmail(self, path: str) -> None:
+            def _gmail(self, path: str, query: dict[str, str] | None = None) -> None:
                 header = self.headers.get("Authorization", "")
                 token = header.removeprefix("Bearer ").strip()
+                params = query or {}
                 with provider._lock:
                     stored = provider._tokens.get(token)
                     email = provider.email
                     error = provider.gmail_error
                     message_error = provider.message_error
                     messages_total = provider.messages_total
+                    history_id = provider.history_id
+                    mailbox = None if provider.mailbox is None else list(provider.mailbox)
+                    labels = None if provider.labels is None else list(provider.labels)
+                    fail_gets_after = provider.fail_gets_after
                     provider.gmail_calls.append(path)
                     retry_after = provider.retry_after
+                    if path.startswith("/gmail/v1/users/me/messages/") and path != "/gmail/v1/users/me/messages/send":
+                        provider.get_count += 1
+                        get_count = provider.get_count
+                    else:
+                        get_count = provider.get_count
                 if stored is None:
                     self._json(401, {"error": {"code": 401, "message": "Invalid Credentials"}})
                     return
@@ -205,28 +220,67 @@ class FakeGoogle:
                     self._json(status, {"error": error.get("error") or error}, headers=headers)
                     return
                 if path == "/gmail/v1/users/me/profile":
+                    total = len(mailbox) if mailbox is not None else messages_total
                     self._json(
                         200,
                         {
                             "emailAddress": stored.get("email") or email,
-                            "messagesTotal": messages_total,
+                            "messagesTotal": total,
                             "threadsTotal": 1,
+                            "historyId": history_id,
                         },
                     )
+                    return
+                if path == "/gmail/v1/users/me/labels":
+                    self._json(200, {"labels": labels if labels is not None else _default_labels(mailbox)})
+                    return
+                if path.startswith("/gmail/v1/users/me/labels/"):
+                    label_id = path.rsplit("/", 1)[-1]
+                    found = next(
+                        (item for item in (labels if labels is not None else _default_labels(mailbox)) if item.get("id") == label_id),
+                        None,
+                    )
+                    if found is None:
+                        self._json(404, {"error": {"code": 404, "message": "Label not found"}})
+                        return
+                    self._json(200, found)
                     return
                 if path.startswith("/gmail/v1/users/me/messages/") and path != "/gmail/v1/users/me/messages/send":
                     if message_error is not None:
                         status = int(message_error.get("status") or 404)
                         self._json(status, {"error": message_error.get("error") or message_error})
                         return
+                    if fail_gets_after is not None and get_count > fail_gets_after:
+                        self._json(500, {"error": {"code": 500, "message": "backendError"}})
+                        return
                     message_id = path.rsplit("/", 1)[-1]
-                    self._json(200, {"id": message_id, "threadId": "t1"})
+                    if mailbox is None:
+                        self._json(200, {"id": message_id, "threadId": "t1"})
+                        return
+                    found_message = next((item for item in mailbox if str(item.get("id")) == message_id), None)
+                    if found_message is None:
+                        self._json(404, {"error": {"code": 404, "message": "Requested entity was not found."}})
+                        return
+                    self._json(200, found_message)
                     return
                 if path == "/gmail/v1/users/me/messages":
-                    self._json(200, {"messages": [{"id": "m1"}], "resultSizeEstimate": 1})
+                    if mailbox is None:
+                        self._json(200, {"messages": [{"id": "m1"}], "resultSizeEstimate": 1})
+                        return
+                    chosen = _filter_mailbox(mailbox, params)
+                    offset = int(params.get("pageToken") or 0)
+                    size = int(params.get("maxResults") or 50)
+                    page = chosen[offset : offset + size]
+                    payload: dict[str, Any] = {
+                        "messages": [{"id": item["id"], "threadId": item.get("threadId")} for item in page],
+                        "resultSizeEstimate": len(chosen),
+                    }
+                    if offset + size < len(chosen):
+                        payload["nextPageToken"] = str(offset + size)
+                    self._json(200, payload)
                     return
                 if path == "/gmail/v1/users/me/history":
-                    self._json(200, {"historyId": "1", "history": []})
+                    self._json(200, {"historyId": history_id, "history": []})
                     return
                 if path == "/gmail/v1/users/me/messages/send":
                     self._json(200, {"id": "sent-1"})
@@ -284,3 +338,99 @@ class FakeGoogle:
             self._thread.join(timeout=5)
         self._server = None
         self._thread = None
+
+
+def _default_labels(mailbox: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
+    messages = mailbox or []
+    labels: list[dict[str, Any]] = [
+        {"id": "INBOX", "name": "INBOX", "type": "system", "messagesTotal": 0, "messagesUnread": 0},
+        {"id": "UNREAD", "name": "UNREAD", "type": "system", "messagesTotal": 0, "messagesUnread": 0},
+        {"id": "SPAM", "name": "SPAM", "type": "system", "messagesTotal": 0, "messagesUnread": 0},
+        {"id": "TRASH", "name": "TRASH", "type": "system", "messagesTotal": 0, "messagesUnread": 0},
+        {"id": "SENT", "name": "SENT", "type": "system", "messagesTotal": 0, "messagesUnread": 0},
+    ]
+    by_id: dict[str, dict[str, Any]] = {str(item["id"]): item for item in labels}
+    for message in messages:
+        unread = "UNREAD" in (message.get("labelIds") or [])
+        for raw_label in message.get("labelIds") or []:
+            label_id = str(raw_label)
+            row = by_id.get(label_id)
+            if row is None:
+                row = {
+                    "id": label_id,
+                    "name": label_id,
+                    "type": "user",
+                    "messagesTotal": 0,
+                    "messagesUnread": 0,
+                }
+                by_id[label_id] = row
+                labels.append(row)
+            row["messagesTotal"] = int(row.get("messagesTotal") or 0) + 1
+            if unread:
+                row["messagesUnread"] = int(row.get("messagesUnread") or 0) + 1
+    if not messages:
+        by_id["INBOX"]["messagesTotal"] = 1
+    return labels
+
+
+def _filter_mailbox(mailbox: list[dict[str, Any]], params: dict[str, str]) -> list[dict[str, Any]]:
+    include_spam = str(params.get("includeSpamTrash") or "").lower() in {"true", "1", "yes"}
+    label_id = params.get("labelIds")
+    query = params.get("q") or ""
+    after = _after_from_query(query)
+    wanted_labels = _labels_from_query(query)
+    chosen: list[dict[str, Any]] = []
+    for message in mailbox:
+        labels = {str(item) for item in (message.get("labelIds") or [])}
+        if not include_spam and labels & {"SPAM", "TRASH"}:
+            continue
+        if label_id and label_id not in labels:
+            continue
+        if wanted_labels and labels.isdisjoint(wanted_labels):
+            continue
+        if after is not None:
+            stamp = _message_day(message)
+            if stamp is not None and stamp <= after:
+                continue
+        chosen.append(message)
+    chosen.sort(key=lambda item: int(item.get("internalDate") or 0), reverse=True)
+    return chosen
+
+
+def _after_from_query(query: str) -> Any:
+    from datetime import date
+
+    for piece in query.replace("(", " ").replace(")", " ").split():
+        if piece.startswith("after:"):
+            raw = piece.split(":", 1)[1]
+            parts = raw.split("/")
+            if len(parts) == 3:
+                try:
+                    return date(int(parts[0]), int(parts[1]), int(parts[2]))
+                except ValueError:
+                    return None
+    return None
+
+
+def _labels_from_query(query: str) -> set[str]:
+    found: set[str] = set()
+    for piece in query.replace("(", " ").replace(")", " ").split():
+        if piece.upper() == "OR":
+            continue
+        if piece.startswith("label:"):
+            found.add(piece.split(":", 1)[1])
+    return found
+
+
+def _message_day(message: dict[str, Any]) -> Any:
+    from datetime import datetime, timezone
+
+    millis = message.get("internalDate")
+    if millis is None:
+        return None
+    try:
+        value = int(millis)
+    except (TypeError, ValueError):
+        return None
+    return datetime.fromtimestamp(value / 1000, tz=timezone.utc).date()
+

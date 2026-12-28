@@ -36,6 +36,18 @@ const notice = ref('')
 
 const integration = computed(() => integrations.current)
 const deleting = computed(() => integration.value?.status === 'deleting')
+const backfillProgress = computed(() => {
+  const run = integrations.runs.find(
+    (item) => item.progress_done != null && item.progress_total != null,
+  )
+  if (!run) return ''
+  return `${run.progress_done} / ${run.progress_total}`
+})
+
+function formatProgress(run: { progress_done?: number | null; progress_total?: number | null }): string {
+  if (run.progress_done == null || run.progress_total == null) return '—'
+  return `${run.progress_done} / ${run.progress_total}`
+}
 const canPause = computed(() => integration.value?.status === 'active' || integration.value?.status === 'error')
 const canResume = computed(() => integration.value?.status === 'paused')
 const canSync = computed(() => integration.value?.status === 'active' || integration.value?.status === 'error')
@@ -241,6 +253,10 @@ function selectTab(id: TabId) {
             <dt>Last sync</dt>
             <dd>{{ formatWhen(integration.last_sync_at) }}</dd>
           </div>
+          <div v-if="backfillProgress">
+            <dt>Backfill</dt>
+            <dd>{{ backfillProgress }}</dd>
+          </div>
           <div>
             <dt>Updated</dt>
             <dd>{{ formatWhen(integration.updated_at) }}</dd>
@@ -287,6 +303,7 @@ function selectTab(id: TabId) {
                 <th>Added</th>
                 <th>Updated</th>
                 <th>Deleted</th>
+                <th>Progress</th>
                 <th>Error</th>
               </tr>
             </thead>
@@ -300,6 +317,7 @@ function selectTab(id: TabId) {
                 <td>{{ run.records_added }}</td>
                 <td>{{ run.records_updated }}</td>
                 <td>{{ run.records_deleted }}</td>
+                <td>{{ formatProgress(run) }}</td>
                 <td>{{ run.error ?? '—' }}</td>
               </tr>
             </tbody>

@@ -96,6 +96,8 @@ export type SyncRun = {
   records_deleted: number
   error: string | null
   created_at: string
+  progress_done?: number | null
+  progress_total?: number | null
 }
 
 export type SessionState = {

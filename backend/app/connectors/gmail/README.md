@@ -41,6 +41,8 @@ Pub/Sub is not required to connect. If you fill it in later:
 
 The connection test reads the Gmail profile through the Gmail client. A passing test returns the connected address and the mailbox message count.
 
+After the account is connected, a backfill job loads mail into the store as `gmail.message`, `gmail.thread` and `gmail.label`. It follows the form: since a date, the last N messages, or the last days (30 by default), and only the chosen labels. SPAM and TRASH are left out unless those labels were chosen. Messages are fetched in batches of at most 50. Attachment names and sizes are stored; the files are not. The integration page shows how many messages are done out of the total.
+
 If any Pub/Sub field is filled in, the test also checks that the topic exists, that the pull subscription exists, and that `gmail-api-push@system.gserviceaccount.com` may publish to the topic. Each failure has its own fix hint. A failed Pub/Sub check does not block the integration: the test still passes, the integration stays usable, and the result carries a warning. Until Pub/Sub works, the connector polls on the polling interval.
 
 ## Quota and errors
@@ -54,6 +56,7 @@ All Gmail calls go through one client. Google's quota page, checked on 28 Decemb
 | `history.list` | 2 |
 | `messages.get` | 20, or 60 when `format` is `full`, `raw`, or `html` |
 | `messages.send` | 100 |
+| `labels.list` / `labels.get` | 1 |
 
 The specification named 250 units per user per second and 5 units for `messages.get`. Google's current numbers above are the ones this client uses. The limiter lives in memory. Syncs may use at most 80% of the per-user limit. Interactive API calls go ahead of syncs.
 

@@ -1,0 +1,31 @@
+{
+  "id": "msg-html",
+  "threadId": "thr-html",
+  "historyId": "102",
+  "labelIds": [
+    "INBOX"
+  ],
+  "from": "Grace Hopper <grace@example.com>",
+  "to": "Ada Lovelace <ada@example.com>",
+  "cc": "ops@example.com",
+  "bcc": "",
+  "replyTo": "grace@example.com",
+  "subject": "HTML note",
+  "date": "2026-01-02T04:04:05Z",
+  "snippet": "HTML hello",
+  "textBody": "HTML hello",
+  "htmlBody": "<p>HTML hello</p>",
+  "headers": {
+    "From": "Grace Hopper <grace@example.com>",
+    "To": "Ada Lovelace <ada@example.com>",
+    "Cc": "ops@example.com",
+    "Subject": "HTML note",
+    "Date": "Fri, 02 Jan 2026 04:04:05 +0000",
+    "Reply-To": "grace@example.com",
+    "Content-Type": "multipart/alternative"
+  },
+  "size": 800,
+  "isUnread": false,
+  "hasAttachments": false,
+  "attachments": []
+}

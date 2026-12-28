@@ -1,0 +1,39 @@
+{
+  "id": "msg-attach",
+  "threadId": "thr-attach",
+  "historyId": "105",
+  "labelIds": [
+    "INBOX",
+    "UNREAD"
+  ],
+  "from": "ops@example.com",
+  "to": "ada@example.com",
+  "cc": "",
+  "bcc": "archive@example.com",
+  "replyTo": "",
+  "subject": "Invoice file",
+  "date": "2026-01-02T07:04:05Z",
+  "snippet": "See the file",
+  "textBody": "See the file",
+  "htmlBody": "",
+  "headers": {
+    "From": "ops@example.com",
+    "To": "ada@example.com",
+    "Bcc": "archive@example.com",
+    "Subject": "Invoice file",
+    "Date": "Fri, 02 Jan 2026 07:04:05 +0000",
+    "Content-Type": "multipart/mixed"
+  },
+  "size": 4096,
+  "isUnread": true,
+  "hasAttachments": true,
+  "attachments": [
+    {
+      "id": "att-chart",
+      "partId": "1",
+      "filename": "chart.png",
+      "mimeType": "image/png",
+      "size": 2048
+    }
+  ]
+}

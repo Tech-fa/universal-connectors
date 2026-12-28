@@ -1,0 +1,37 @@
+{
+  "id": "msg-nested",
+  "threadId": "thr-nested",
+  "historyId": "103",
+  "labelIds": [
+    "INBOX"
+  ],
+  "from": "Alan Turing <alan@example.com>",
+  "to": "Ada Lovelace <ada@example.com>",
+  "cc": "",
+  "bcc": "",
+  "replyTo": "",
+  "subject": "Nested note",
+  "date": "2026-01-02T05:04:05Z",
+  "snippet": "Nested body",
+  "textBody": "Nested body",
+  "htmlBody": "<p>Nested body</p>",
+  "headers": {
+    "From": "Alan Turing <alan@example.com>",
+    "To": "Ada Lovelace <ada@example.com>",
+    "Subject": "Nested note",
+    "Date": "Fri, 02 Jan 2026 05:04:05 +0000",
+    "Content-Type": "multipart/mixed"
+  },
+  "size": 2400,
+  "isUnread": false,
+  "hasAttachments": true,
+  "attachments": [
+    {
+      "id": "att-nested",
+      "partId": "1",
+      "filename": "nested.pdf",
+      "mimeType": "application/pdf",
+      "size": 1200
+    }
+  ]
+}

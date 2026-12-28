@@ -120,6 +120,41 @@ def enqueue_due_jobs() -> None:
             continue
 
 
+def enqueue_connect_jobs() -> None:
+    """Queue each connect-triggered job once, after the integration is active."""
+
+    now = utcnow()
+    due: list[tuple[uuid.UUID, ConnectorJob, str]] = []
+    session = get_session_factory()()
+    try:
+        session.connection(execution_options={"isolation_level": "AUTOCOMMIT"})
+        integrations = session.scalars(
+            select(Integration).where(Integration.status.in_(tuple(RUNNABLE_STATUSES)))
+        ).all()
+        for integration in integrations:
+            if _paused_until(integration, now) is not None:
+                continue
+            connector = get_enabled(integration.connector_slug)
+            if connector is None:
+                continue
+            for job in connector.jobs:
+                if job.trigger != "connect":
+                    continue
+                if _active_run(session, integration.id, job.type) is not None:
+                    continue
+                if _last_finished_run(session, integration.id, job.type) is not None:
+                    continue
+                mode = "full" if job.kind == "backfill" else "incremental"
+                due.append((integration.id, job, mode))
+    finally:
+        session.close()
+    for integration_id, job, mode in due:
+        try:
+            start_run(integration_id, job, mode=mode, resource=job.resource)
+        except ApiError:
+            continue
+
+
 def start_sync(integration_id: uuid.UUID, resource: str, mode: str) -> SyncRun:
     """Queue a sync now or a full resync. Answers with the queued run."""
 

@@ -22,8 +22,6 @@ PUBLIC_PATH = re.compile(r"^/api/|^/[^/]+-integration/")
 # until they are complete: test_complete then fails until the entry is removed.
 NOT_DOCUMENTED_YET = {
     "GET /gmail-integration/{integration_id}/account",
-    "GET /gmail-integration/{integration_id}/records/{resource}",
-    "GET /gmail-integration/{integration_id}/records/{resource}/{external_id}",
 }
 
 

@@ -1,0 +1,47 @@
+{
+  "id": "msg-plain",
+  "threadId": "thr-plain",
+  "historyId": "101",
+  "labelIds": [
+    "INBOX",
+    "UNREAD"
+  ],
+  "snippet": "Hello from a plain note.",
+  "internalDate": "1767323045000",
+  "sizeEstimate": 512,
+  "payload": {
+    "partId": "",
+    "mimeType": "text/plain",
+    "filename": "",
+    "headers": [
+      {
+        "name": "From",
+        "value": "Ada Lovelace <ada@example.com>"
+      },
+      {
+        "name": "To",
+        "value": "Alan Turing <alan@example.com>"
+      },
+      {
+        "name": "Subject",
+        "value": "Plain note"
+      },
+      {
+        "name": "Date",
+        "value": "Fri, 02 Jan 2026 03:04:05 +0000"
+      },
+      {
+        "name": "Content-Type",
+        "value": "text/plain; charset=UTF-8"
+      },
+      {
+        "name": "Message-ID",
+        "value": "<plain@example.com>"
+      }
+    ],
+    "body": {
+      "size": 24,
+      "data": "SGVsbG8gZnJvbSBhIHBsYWluIG5vdGUu"
+    }
+  }
+}

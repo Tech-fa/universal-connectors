@@ -66,6 +66,7 @@ def api(postgres_database: str, google: Any) -> Iterator[KeyApi]:
 
     from app.connectors import gmail, registry
     from app.connectors.gmail.client import configure_limiter, reset_limiter
+    from app.jobs.worker import stop_worker
     from app.main import app
     from app.settings import reset_settings_cache
 
@@ -77,6 +78,7 @@ def api(postgres_database: str, google: Any) -> Iterator[KeyApi]:
     registry.CONNECTORS[:] = ["app.connectors.gmail"]
     try:
         with TestClient(app) as admin:
+            stop_worker()
             yield KeyApi(admin, TestClient(app), postgres_database)
     finally:
         reset_limiter()

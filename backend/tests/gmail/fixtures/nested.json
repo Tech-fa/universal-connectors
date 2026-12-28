@@ -1,0 +1,108 @@
+{
+  "id": "msg-nested",
+  "threadId": "thr-nested",
+  "historyId": "103",
+  "labelIds": [
+    "INBOX"
+  ],
+  "snippet": "Nested body",
+  "internalDate": "1767330245000",
+  "sizeEstimate": 2400,
+  "payload": {
+    "partId": "",
+    "mimeType": "multipart/mixed",
+    "filename": "",
+    "headers": [
+      {
+        "name": "From",
+        "value": "Alan Turing <alan@example.com>"
+      },
+      {
+        "name": "To",
+        "value": "Ada Lovelace <ada@example.com>"
+      },
+      {
+        "name": "Subject",
+        "value": "Nested note"
+      },
+      {
+        "name": "Date",
+        "value": "Fri, 02 Jan 2026 05:04:05 +0000"
+      },
+      {
+        "name": "Content-Type",
+        "value": "multipart/mixed"
+      }
+    ],
+    "body": {
+      "size": 0
+    },
+    "parts": [
+      {
+        "partId": "0",
+        "mimeType": "multipart/alternative",
+        "filename": "",
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "multipart/alternative"
+          }
+        ],
+        "body": {
+          "size": 0
+        },
+        "parts": [
+          {
+            "partId": "0.0",
+            "mimeType": "text/plain",
+            "filename": "",
+            "headers": [
+              {
+                "name": "Content-Type",
+                "value": "text/plain; charset=UTF-8"
+              }
+            ],
+            "body": {
+              "size": 11,
+              "data": "TmVzdGVkIGJvZHk"
+            }
+          },
+          {
+            "partId": "0.1",
+            "mimeType": "text/html",
+            "filename": "",
+            "headers": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=UTF-8"
+              }
+            ],
+            "body": {
+              "size": 18,
+              "data": "PHA-TmVzdGVkIGJvZHk8L3A-"
+            }
+          }
+        ]
+      },
+      {
+        "partId": "1",
+        "mimeType": "application/pdf",
+        "filename": "nested.pdf",
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "application/pdf"
+          },
+          {
+            "name": "Content-Disposition",
+            "value": "attachment; filename=nested.pdf"
+          }
+        ],
+        "body": {
+          "attachmentId": "att-nested",
+          "size": 1200
+        }
+      }
+    ]
+  }
+}

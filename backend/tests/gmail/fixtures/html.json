@@ -1,0 +1,81 @@
+{
+  "id": "msg-html",
+  "threadId": "thr-html",
+  "historyId": "102",
+  "labelIds": [
+    "INBOX"
+  ],
+  "snippet": "HTML hello",
+  "internalDate": "1767326645000",
+  "sizeEstimate": 800,
+  "payload": {
+    "partId": "",
+    "mimeType": "multipart/alternative",
+    "filename": "",
+    "headers": [
+      {
+        "name": "From",
+        "value": "Grace Hopper <grace@example.com>"
+      },
+      {
+        "name": "To",
+        "value": "Ada Lovelace <ada@example.com>"
+      },
+      {
+        "name": "Cc",
+        "value": "ops@example.com"
+      },
+      {
+        "name": "Subject",
+        "value": "HTML note"
+      },
+      {
+        "name": "Date",
+        "value": "Fri, 02 Jan 2026 04:04:05 +0000"
+      },
+      {
+        "name": "Reply-To",
+        "value": "grace@example.com"
+      },
+      {
+        "name": "Content-Type",
+        "value": "multipart/alternative"
+      }
+    ],
+    "body": {
+      "size": 0
+    },
+    "parts": [
+      {
+        "partId": "0",
+        "mimeType": "text/plain",
+        "filename": "",
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "text/plain; charset=UTF-8"
+          }
+        ],
+        "body": {
+          "size": 10,
+          "data": "SFRNTCBoZWxsbw"
+        }
+      },
+      {
+        "partId": "1",
+        "mimeType": "text/html",
+        "filename": "",
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "text/html; charset=UTF-8"
+          }
+        ],
+        "body": {
+          "size": 22,
+          "data": "PHA-SFRNTCBoZWxsbzwvcD4"
+        }
+      }
+    ]
+  }
+}

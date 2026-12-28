@@ -6,11 +6,13 @@ from typing import Any
 
 from fastapi import APIRouter
 
-from app.kit import ConnectorJob, OAuthConfig, ResourceType, vault
+from app.kit import ConnectorJob, OAuthConfig, vault
 from app.kit.vault import VaultError
 
+from .backfill import run_backfill
 from .connection_test import requested_scopes, test_connection
 from .form import GmailForm
+from .resources import MESSAGE, RESOURCE_TYPES
 
 AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
@@ -64,22 +66,15 @@ name = "Gmail"
 description = "Connect a Gmail account with Google sign-in."
 icon = "gmail"
 form = GmailForm
-resource_types = [
-    ResourceType(
-        name="message",
-        schema={
-            "type": "object",
-            "required": ["id"],
-            "properties": {
-                "id": {"type": "string"},
-                "threadId": {"type": "string"},
-                "labelIds": {"type": "array", "items": {"type": "string"}},
-                "snippet": {"type": "string"},
-            },
-        },
-        searchable_fields=("snippet",),
+resource_types = RESOURCE_TYPES
+jobs = [
+    ConnectorJob(
+        type="gmail.backfill",
+        handler=run_backfill,
+        kind="backfill",
+        resource=MESSAGE,
+        trigger="connect",
     ),
 ]
-jobs: list[ConnectorJob] = []
 connection_test = test_connection
 oauth = _oauth_config()

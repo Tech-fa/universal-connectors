@@ -1,0 +1,42 @@
+{
+  "id": "msg-intl",
+  "threadId": "thr-intl",
+  "historyId": "104",
+  "labelIds": [
+    "INBOX"
+  ],
+  "snippet": "こんにちは",
+  "internalDate": "1767333845000",
+  "sizeEstimate": 640,
+  "payload": {
+    "partId": "",
+    "mimeType": "text/plain",
+    "filename": "",
+    "headers": [
+      {
+        "name": "From",
+        "value": "=?UTF-8?B?5bGx55Sw?= <yamada@example.com>"
+      },
+      {
+        "name": "To",
+        "value": "ada@example.com"
+      },
+      {
+        "name": "Subject",
+        "value": "=?UTF-8?B?5pel5pys6Kqe44Gu5L6/44KK?="
+      },
+      {
+        "name": "Date",
+        "value": "Fri, 02 Jan 2026 06:04:05 +0000"
+      },
+      {
+        "name": "Content-Type",
+        "value": "text/plain; charset=ISO-2022-JP"
+      }
+    ],
+    "body": {
+      "size": 16,
+      "data": "GyRCJDMkcyRLJEEkTxsoQg"
+    }
+  }
+}

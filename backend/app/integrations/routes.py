@@ -228,6 +228,16 @@ class SyncRunOut(BaseModel):
         description="Why it failed. Null when it did not fail.", examples=["The provider did not answer."]
     )
     created_at: datetime = Field(description="When it was queued.", examples=["2026-01-02T03:58:59+00:00"])
+    progress_done: int | None = Field(
+        None,
+        description="How many items this run has stored so far. Null when the job does not report progress.",
+        examples=[12],
+    )
+    progress_total: int | None = Field(
+        None,
+        description="How many items this run expects to store. Null when the job does not report progress.",
+        examples=[50],
+    )
 
 
 class DeletingOut(BaseModel):
@@ -330,6 +340,7 @@ def create_integration(body: IntegrationSaveRequest, request: Request) -> dict[s
 
 
 def serialize_sync_run(run: SyncRun) -> dict[str, Any]:
+    progress = _run_progress(run)
     return {
         "id": str(run.id),
         "job_type": run.job_type,
@@ -344,7 +355,30 @@ def serialize_sync_run(run: SyncRun) -> dict[str, Any]:
         "records_deleted": run.records_deleted,
         "error": run.error,
         "created_at": run.created_at.isoformat(),
+        "progress_done": progress[0],
+        "progress_total": progress[1],
     }
+
+
+def _run_progress(run: SyncRun) -> tuple[int | None, int | None]:
+    if not run.resource:
+        return None, None
+    from app.jobs.connector_jobs import get_position
+
+    position = get_position(run.integration_id, run.resource)
+    if not isinstance(position, dict):
+        return None, None
+    done = position.get("done")
+    total = position.get("total")
+    try:
+        done_value = int(done) if done is not None else None
+    except (TypeError, ValueError):
+        done_value = None
+    try:
+        total_value = int(total) if total is not None else None
+    except (TypeError, ValueError):
+        total_value = None
+    return done_value, total_value
 
 
 @router.get(
@@ -380,6 +414,8 @@ SYNC_RUN_EXAMPLE = {
     "records_deleted": 0,
     "error": None,
     "created_at": "2026-01-02T03:58:59+00:00",
+    "progress_done": 12,
+    "progress_total": 50,
 }
 
 
