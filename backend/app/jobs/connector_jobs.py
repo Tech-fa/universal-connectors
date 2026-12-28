@@ -176,6 +176,8 @@ def start_run(
         integration = session.get(Integration, integration_id)
         if integration is None:
             raise ApiError("integration_not_found")
+        if integration.status == "deleting":
+            raise ApiError("integration_deleting")
         existing = _active_run(session, integration_id, job.type)
         if existing is not None:
             raise ApiError(
@@ -328,13 +330,13 @@ def run_connector_job(job_type: str, payload: dict[str, Any]) -> dict[str, Any] 
     now = utcnow()
     integration = _load_integration(integration_id)
     set_integration_id(str(integration_id))
+    if integration.status == "deleting":
+        _finish_run(run_id, status=RUN_FAILED, error="The integration is being deleted.")
+        return {"ok": False, "stopped": True}
     paused_until = _paused_until(integration, now)
     if paused_until is not None:
         _requeue_run(run_id, job_type, payload, paused_until)
         return {"deferred": True, "reason": "rate_limited"}
-    if integration.status == "deleting":
-        _finish_run(run_id, status=RUN_FAILED, error="The integration is being deleted.")
-        return {"ok": False, "stopped": True}
     if integration.status not in RUNNABLE_STATUSES:
         _requeue_run(run_id, job_type, payload, now + timedelta(minutes=1))
         return {"deferred": True, "reason": integration.status}
@@ -395,13 +397,14 @@ def run_connector_job(job_type: str, payload: dict[str, Any]) -> dict[str, Any] 
             deleted=tracker.deleted,
             error=error,
         )
-        start_run(
-            integration.id,
-            job,
-            mode=context.mode,
-            resource=context.resource,
-            attempt=int(payload.get("attempt") or 1),
-        )
+        if _still_runnable(integration.id):
+            start_run(
+                integration.id,
+                job,
+                mode=context.mode,
+                resource=context.resource,
+                attempt=int(payload.get("attempt") or 1),
+            )
         return {"deferred": True, "reason": "rate_limited"}
     except Exception as exc:  # noqa: BLE001 - record the failure and retry
         error = redact_text(str(exc) or type(exc).__name__)
