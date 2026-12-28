@@ -22,7 +22,7 @@ from app.connectors.base import (
 logger = logging.getLogger(__name__)
 
 # Add a connector by appending its package import path. Core code stays unchanged.
-CONNECTORS: list[str] = []
+CONNECTORS: list[str] = ["app.connectors.gmail"]
 
 
 @dataclass
