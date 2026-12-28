@@ -136,6 +136,37 @@ def test_filters(api: KeyApi) -> None:
     assert shown.status_code == 200, shown.text
     assert "m-4" in _ids(shown.json())
 
+    store.upsert(
+        integration_id,
+        "message",
+        "m-null",
+        {
+            "id": "m-null",
+            "subject": "NoSize",
+            "body": "missing size",
+            "unread": False,
+            "sent_at": "2026-05-01T00:00:00Z",
+            "labels": ["inbox"],
+        },
+    )
+    for sort in ("size", "-size"):
+        seen: list[str] = []
+        cursor = None
+        for _ in range(10):
+            page_params: dict[str, Any] = {"sort": sort, "limit": 1}
+            if cursor:
+                page_params["cursor"] = cursor
+            page = _list(api, integration_id, key, **page_params)
+            assert page.status_code == 200, page.text
+            body = page.json()
+            seen.extend(_ids(body))
+            cursor = body["next_cursor"]
+            if cursor is None:
+                break
+        assert "m-null" in seen, (sort, seen)
+        assert len(seen) == len(set(seen)), (sort, seen)
+        assert set(seen) == {"m-1", "m-2", "m-3", "m-null"}, (sort, seen)
+
 
 def test_changed_since(api: KeyApi) -> None:
     from app.kit import store

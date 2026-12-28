@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from sqlalchemy import Select, literal, literal_column, select, text, tuple_
+from sqlalchemy import Select, and_, literal_column, or_, select, text
 from sqlalchemy.orm import Session
 from starlette.datastructures import QueryParams
 
@@ -291,13 +291,11 @@ def _page(
 ) -> ListPage:
     if page.cursor is not None:
         value, last_id = _decode_record_cursor(page.cursor, sort_type)
-        position = tuple_(sort_sql, Record.id)
-        last = tuple_(literal(value), literal(last_id, Record.id.type))
-        statement = statement.where(position < last if descending else position > last)
+        statement = statement.where(_after_cursor(sort_sql, value, last_id, descending))
     order = (
-        (sort_sql.desc(), Record.id.desc())
+        (sort_sql.desc().nulls_first(), Record.id.desc())
         if descending
-        else (sort_sql.asc(), Record.id.asc())
+        else (sort_sql.asc().nulls_last(), Record.id.asc())
     )
     rows = list(session.scalars(statement.order_by(*order).limit(page.limit + 1)))
     shown = rows[: page.limit]
@@ -338,18 +336,37 @@ def _cursor_value(record: Record, sort_sql: Any, resource: ResourceType, query: 
     return str(value)
 
 
+def _after_cursor(sort_sql: Any, last_value: Any, last_id: uuid.UUID, descending: bool) -> Any:
+    """Keyset predicate that keeps rows whose sort field is missing.
+
+    Ascending order puts those rows last; descending order puts them first.
+    """
+
+    id_after = Record.id < last_id if descending else Record.id > last_id
+    if last_value is None:
+        same_null = and_(sort_sql.is_(None), id_after)
+        if descending:
+            return or_(same_null, sort_sql.is_not(None))
+        return same_null
+    value_after = sort_sql < last_value if descending else sort_sql > last_value
+    same_value = and_(sort_sql == last_value, id_after)
+    if descending:
+        return or_(value_after, same_value)
+    return or_(value_after, same_value, sort_sql.is_(None))
+
+
 def _decode_record_cursor(cursor: str, sort_type: type) -> tuple[Any, uuid.UUID]:
     import base64
 
-    if sort_type is datetime or sort_type is uuid.UUID:
-        value, item_id = decode_cursor(cursor, sort_type, uuid.UUID)
-        return value, item_id
     try:
         padded = cursor + "=" * (-len(cursor) % 4)
         value, item_id = json.loads(base64.b64decode(padded, altchars=b"-_", validate=True))
         restored_id = uuid.UUID(str(item_id))
         if value is None:
             return None, restored_id
+        if sort_type is datetime or sort_type is uuid.UUID:
+            restored, _ = decode_cursor(cursor, sort_type, uuid.UUID)
+            return restored, restored_id
         if sort_type is Decimal:
             return Decimal(str(value)), restored_id
         if sort_type is bool:

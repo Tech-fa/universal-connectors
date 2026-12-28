@@ -8,7 +8,7 @@ from uuid import UUID
 
 from app.pagination import ListPage, Page
 from app.store import query, records
-from app.store.query import RecordQuery
+from app.store.query import Filter, RecordQuery, parse_record_query
 
 
 def get(
@@ -84,10 +84,12 @@ def get_record(
 
 
 __all__ = [
+    "Filter",
     "RecordQuery",
     "get",
     "get_record",
     "list_records",
+    "parse_record_query",
     "soft_delete",
     "soft_delete_many",
     "upsert",

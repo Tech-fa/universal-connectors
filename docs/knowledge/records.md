@@ -29,7 +29,7 @@ A filter on a field the connector did not declare is 400 `invalid_request`. `det
 
 ### Sort, fields, deleted rows, and catch-up
 
-- `sort=field` orders by a declared field, ascending. `sort=-field` is descending.
+- `sort=field` orders by a declared field, ascending. `sort=-field` is descending. A record that lacks the sort field comes last when the order is ascending and first when it is descending. Cursor paging still returns those records.
 - `fields=subject,size` keeps only those keys inside `data`.
 - `include_deleted=true` also returns deleted records.
 - `changed_since` is an ISO-8601 time. The list then returns every record added, updated, or deleted at or after that time, oldest first, so a caller can page through and catch up. A deleted record in that list has `deleted_at` set and `data` left out (`null`).
@@ -42,4 +42,4 @@ A filter on a field the connector did not declare is 400 `invalid_request`. `det
 
 ## Query builder
 
-Connectors that add their own read endpoints use `kit.store.list_records` and `kit.store.get_record`. Those helpers run the same filters, search, and paging as the HTTP list. See [`backend/app/kit/store.py`](../../backend/app/kit/store.py).
+Connectors that add their own read endpoints use `kit.store.parse_record_query`, `kit.store.list_records`, and `kit.store.get_record`. A `RecordQuery` names `Filter` values for declared fields. Those helpers run the same filters, search, and paging as the HTTP list. See [`backend/app/kit/store.py`](../../backend/app/kit/store.py).
