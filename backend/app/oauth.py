@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import importlib
 import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -58,6 +59,22 @@ def redirect_url() -> str:
     """Address the provider sends the browser back to."""
 
     return get_settings().PUBLIC_URL.rstrip("/") + "/api/oauth/callback"
+
+
+def _requested_scopes(
+    connector: LoadedConnector,
+    config: OAuthConfig,
+    settings: dict[str, Any],
+) -> tuple[str, ...]:
+    """Use a connector chooser when the form decides the scopes."""
+
+    module = importlib.import_module(connector.module)
+    chooser = getattr(module, "oauth_scopes", None)
+    if callable(chooser):
+        chosen = chooser(settings)
+        if isinstance(chosen, (list, tuple)):
+            return tuple(str(item) for item in chosen if str(item))
+    return config.scopes
 
 
 def oauth_config(connector: LoadedConnector) -> OAuthConfig:
@@ -132,8 +149,9 @@ def start_connect(integration_id: uuid.UUID, user_id: uuid.UUID) -> dict[str, st
         "redirect_uri": redirect_url(),
         "state": _sign_state(nonce),
     }
-    if config.scopes:
-        params["scope"] = " ".join(config.scopes)
+    scopes = _requested_scopes(connector, config, settings)
+    if scopes:
+        params["scope"] = " ".join(scopes)
     params.update(config.extra_params)
     if verifier is not None:
         params["code_challenge"] = _pkce_challenge(verifier)
