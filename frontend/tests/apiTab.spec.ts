@@ -40,7 +40,7 @@ function stubBrowser(answer: () => Response = () => json(description)) {
   const answers: Record<string, () => Response> = {
     '/api/auth/session': () => json(signedInSession),
     [`/api/integrations/${INTEGRATION_ID}`]: () => json(integration),
-    [`/api/integrations/${INTEGRATION_ID}/sync-runs`]: () => json({ items: [], next_cursor: null }),
+    [`/api/integrations/${INTEGRATION_ID}/activity`]: () => json({ items: [], next_cursor: null }),
     '/api/connectors/demo': () => json(connector),
     [`/demo-integration/${INTEGRATION_ID}/openapi.json`]: answer,
   }

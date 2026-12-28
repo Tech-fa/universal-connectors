@@ -20,6 +20,7 @@ from app.connectors.connection import ConnectionTestResult
 from app.db import get_session_factory
 from app.endpoint_docs import endpoint_docs
 from app.idempotency import require_idempotency
+from app.integrations.activity import router as activity_router
 from app.integrations.delete import refuse_if_deleting, request_delete
 from app.integrations.models import Integration
 from app.integrations.status import STATUSES, pause_integration, resume_integration
@@ -37,6 +38,7 @@ from app.logging import set_integration_id
 from app.pagination import ListPage, PageOf, PageParams, paginate
 
 router = APIRouter(prefix="/integrations", tags=["Integrations"])
+router.include_router(activity_router)
 
 
 def integrations_query(

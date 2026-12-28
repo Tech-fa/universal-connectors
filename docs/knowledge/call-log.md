@@ -24,6 +24,8 @@ A signed-in admin opens the activity log at `/activity`. It shows the 100 newest
 
 `GET /api/call-log` returns the same rows, newest first. It takes the filters `key_id`, `integration_id`, and `status`. Filters given together must all match. It pages with `limit` and `cursor` like every [list](api-responses.md#lists). See [`backend/app/call_log/routes.py`](../../backend/app/call_log/routes.py).
 
+`GET /api/integrations/{id}/activity?kind=calls` returns the same rows for one integration. It needs `read` and reach to that integration, so a key limited to that integration can read its calls without `integrations: all`. See [Integrations](integrations.md).
+
 The log covers every key and integration, so an API key needs `read` and `integrations: all` to read it.
 
 ## How long rows are kept
