@@ -139,28 +139,21 @@ def test_key_management_by_key(api: KeyApi) -> None:
     client = api.anonymous
     manage = api.create_key("all", ("read", "manage"))
     reader = bearer(api.create_key("all", ("read",)))
-    limited = bearer(api.create_key("demo", ("read", "manage")))
     writer = api.create_key("all", ("write",))
+    headers = bearer(manage)
 
     def body(*permissions: str) -> dict[str, Any]:
         return {"name": "child", "scopes": {"integrations": "all", "permissions": permissions}}
 
-    assert client.get("/api/keys", headers=reader).status_code == 200
-    _assert_missing(client.post("/api/keys", json=body("read"), headers=reader), "manage")
-    _assert_missing(client.get("/api/keys", headers=limited), "integrations:all")
-    _assert_missing(client.post("/api/keys", json=body("read"), headers=limited), "integrations:all")
-
-    headers = bearer(manage)
-    assert client.post("/api/keys", json=body("read"), headers=headers).status_code == 201
-    # A key cannot get a permission it lacks, by creating a key or by rotating another one.
-    _assert_missing(client.post("/api/keys", json=body("read", "write"), headers=headers), "write")
-    rotate = f"/api/keys/{writer['id']}/rotate"
-    _assert_missing(client.post(rotate, json={"grace_days": 0}, headers=headers), "write")
-    assert client.get(f"/api/keys/{writer['id']}", headers=headers).json()["status"] == "active"
-
-    own = f"/api/keys/{manage['id']}/rotate"
-    assert client.post(own, json={"grace_days": 1}, headers=headers).status_code == 200
-    assert client.post(f"/api/keys/{writer['id']}/revoke", headers=headers).status_code == 200
+    for response in (
+        client.get("/api/keys", headers=reader),
+        client.post("/api/keys", json=body("read"), headers=headers),
+        client.get(f"/api/keys/{writer['id']}", headers=headers),
+        client.post(f"/api/keys/{writer['id']}/rotate", json={"grace_days": 0}, headers=headers),
+        client.post(f"/api/keys/{writer['id']}/revoke", headers=headers),
+    ):
+        assert response.status_code == 403, response.text
+        assert response.json()["error"]["code"] == "forbidden"
 
 
 def test_unauthenticated_scope_check_fails_closed() -> None:

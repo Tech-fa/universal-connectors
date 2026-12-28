@@ -4,7 +4,7 @@ A signed-in admin can create keys meant for agents and scripts. The keys screen 
 
 Each admin sees only their own keys. `GET /api/keys` pages like every [list](api-responses.md#lists); the keys screen reads all pages. See [`backend/app/api_keys/service.py`](../../backend/app/api_keys/service.py).
 
-An API key with `read` and `integrations: all` can list and open that admin's keys. A key with `manage` and `integrations: all` can also create, rotate, and revoke them, but it cannot grant a permission it does not have. See [`backend/app/api_keys/routes.py`](../../backend/app/api_keys/routes.py) and [`backend/app/auth/scopes.py`](../../backend/app/auth/scopes.py).
+API keys are created, listed, opened, rotated, and revoked only by a signed-in admin. An API key that calls those routes is refused with 403. See [`backend/app/api_keys/routes.py`](../../backend/app/api_keys/routes.py) and `needs_session` in [`backend/app/auth/middleware.py`](../../backend/app/auth/middleware.py).
 
 ## Creating a key
 
