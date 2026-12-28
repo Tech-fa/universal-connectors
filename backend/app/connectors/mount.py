@@ -34,6 +34,9 @@ def mount_connector_routers(app: FastAPI) -> None:
     """Serve each enabled connector at ``/{slug}-integration/{integration_id}/``."""
 
     unmount_connector_routers(app)
+    # Connector routers add no lifespan of their own. Keep the app lifespan
+    # so a later remount does not nest another wrap around startup.
+    lifespan_context = app.router.lifespan_context
     insert_at = _fallback_index(app)
     mounted: list[BaseRoute] = []
     for connector in enabled_connectors():
@@ -59,6 +62,7 @@ def mount_connector_routers(app: FastAPI) -> None:
         mounted.extend(added)
     for offset, route in enumerate(mounted):
         app.router.routes.insert(insert_at + offset, route)
+    app.router.lifespan_context = lifespan_context
 
 
 def unmount_connector_routers(app: FastAPI) -> None:
