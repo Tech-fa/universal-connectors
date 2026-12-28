@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import Select, select
@@ -11,10 +11,10 @@ from sqlalchemy import Select, select
 from app.auth.scopes import check_new_integration, current_api_key, require_integration, require_permission
 from app.db import get_session_factory
 from app.idempotency import require_idempotency
+from app.integrations.delete import refuse_if_deleting, request_delete
 from app.integrations.models import Integration
 from app.integrations.status import pause_integration, resume_integration
 from app.integrations.store import (
-    delete_integration,
     get_integration,
     save_integration,
     serialize_integration,
@@ -131,17 +131,6 @@ def read_integration(integration_id: UUID) -> dict[str, Any]:
     return serialize_integration(get_integration(integration_id))
 
 
-@router.delete(
-    "/{integration_id}",
-    status_code=204,
-    dependencies=[Depends(require_integration("manage")), Depends(require_idempotency)],
-)
-def remove_integration(integration_id: UUID) -> Response:
-    set_integration_id(str(integration_id))
-    delete_integration(integration_id)
-    return Response(status_code=204)
-
-
 @router.get("/{integration_id}/sync-runs", dependencies=[Depends(require_integration("read"))])
 def list_sync_runs(integration_id: UUID, page: PageParams) -> ListPage:
     """Return this integration's sync runs, newest first."""
@@ -165,6 +154,7 @@ def list_sync_runs(integration_id: UUID, page: PageParams) -> ListPage:
 )
 def change_integration(integration_id: UUID, body: IntegrationPatchRequest) -> dict[str, Any]:
     set_integration_id(str(integration_id))
+    refuse_if_deleting(get_integration(integration_id))
     integration, result = update_integration(
         integration_id,
         name=body.name,
@@ -183,6 +173,7 @@ def change_integration(integration_id: UUID, body: IntegrationPatchRequest) -> d
 )
 def test_integration(integration_id: UUID) -> dict[str, Any]:
     set_integration_id(str(integration_id))
+    refuse_if_deleting(get_integration(integration_id))
     return test_saved_integration(integration_id)
 
 
@@ -192,6 +183,7 @@ def test_integration(integration_id: UUID) -> dict[str, Any]:
 )
 def sync_integration(integration_id: UUID, body: IntegrationSyncRequest) -> JSONResponse:
     set_integration_id(str(integration_id))
+    refuse_if_deleting(get_integration(integration_id))
     run = start_sync(integration_id, body.resource, body.mode)
     return JSONResponse({"run_id": str(run.id)}, status_code=202)
 
@@ -202,6 +194,7 @@ def sync_integration(integration_id: UUID, body: IntegrationSyncRequest) -> JSON
 )
 def pause(integration_id: UUID) -> dict[str, Any]:
     set_integration_id(str(integration_id))
+    refuse_if_deleting(get_integration(integration_id))
     return serialize_integration(pause_integration(integration_id))
 
 
@@ -211,7 +204,17 @@ def pause(integration_id: UUID) -> dict[str, Any]:
 )
 def resume(integration_id: UUID) -> dict[str, Any]:
     set_integration_id(str(integration_id))
+    refuse_if_deleting(get_integration(integration_id))
     return serialize_integration(resume_integration(integration_id))
+
+
+@router.delete(
+    "/{integration_id}",
+    dependencies=[Depends(require_integration("manage")), Depends(require_idempotency)],
+)
+def delete_integration(integration_id: UUID) -> JSONResponse:
+    set_integration_id(str(integration_id))
+    return JSONResponse(request_delete(integration_id), status_code=202)
 
 
 @router.post(
@@ -223,4 +226,5 @@ def connect_integration(integration_id: UUID, request: Request) -> dict[str, str
     from app.oauth import start_connect
 
     set_integration_id(str(integration_id))
+    refuse_if_deleting(get_integration(integration_id))
     return start_connect(integration_id, current_user_id(request))

@@ -13,6 +13,7 @@
   --status-paused: #8a5a12;
   --status-error: #8a1f1f;
   --status-disconnected: #6b2d5b;
+  --status-deleting: #5c574e;
   --space: 1rem;
   --radius: 0.25rem;
   font-family: var(--font);

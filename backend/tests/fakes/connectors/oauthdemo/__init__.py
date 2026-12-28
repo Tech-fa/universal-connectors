@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import threading
 from typing import Any
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from app.kit import ConnectorJob, OAuthConfig, ResourceType, get_connector_settings, ui_field, vault
+from app.kit import http as kit_http
 from app.kit import oauth as kit_oauth
 
 router = APIRouter()
@@ -15,6 +17,17 @@ router = APIRouter()
 AUTHORIZE_URL = "http://127.0.0.1:9/authorize"
 TOKEN_URL = "http://127.0.0.1:9/token"
 REVOKE_URL = "http://127.0.0.1:9/revoke"
+STOP_URL = "http://127.0.0.1:9/stop"
+delete_calls = 0
+job_hold: threading.Event | None = None
+job_entered: threading.Event | None = None
+
+
+def reset_delete_fakes() -> None:
+    global delete_calls, job_hold, job_entered
+    delete_calls = 0
+    job_hold = None
+    job_entered = None
 
 
 @router.get("/ping")
@@ -45,7 +58,19 @@ class OAuthDemoForm(BaseModel):
 
 
 def sync_oauthdemo(payload: dict[str, Any]) -> dict[str, Any]:
+    if job_entered is not None:
+        job_entered.set()
+    if job_hold is not None:
+        job_hold.wait(timeout=10)
     return payload
+
+
+def on_delete() -> None:
+    """End the provider subscription. Tests count this call."""
+
+    global delete_calls
+    delete_calls += 1
+    kit_http.post(STOP_URL)
 
 
 def test_connection(config: dict[str, Any]) -> dict[str, Any]:
@@ -113,13 +138,17 @@ oauth = OAuthConfig(
 )
 
 
-def point_at(authorize_url: str, token_url: str, revoke_url: str) -> None:
+def point_at(authorize_url: str, token_url: str, revoke_url: str, stop_url: str | None = None) -> None:
     """Aim this connector at a running fake provider and rebuild the declaration."""
 
-    global AUTHORIZE_URL, TOKEN_URL, REVOKE_URL, oauth
+    global AUTHORIZE_URL, TOKEN_URL, REVOKE_URL, STOP_URL, oauth
     AUTHORIZE_URL = authorize_url
     TOKEN_URL = token_url
     REVOKE_URL = revoke_url
+    if stop_url is not None:
+        STOP_URL = stop_url
+    elif revoke_url.endswith("/revoke"):
+        STOP_URL = revoke_url[: -len("/revoke")] + "/stop"
     oauth = OAuthConfig(
         authorize_url=authorize_url,
         token_url=token_url,

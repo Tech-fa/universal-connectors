@@ -10,6 +10,7 @@ const LOOKS: Record<string, StatusLook> = {
   paused: { label: 'Paused', color: 'var(--status-paused)' },
   error: { label: 'Error', color: 'var(--status-error)' },
   disconnected: { label: 'Disconnected', color: 'var(--status-disconnected)' },
+  deleting: { label: 'Deleting', color: 'var(--status-deleting)' },
   queued: { label: 'Queued', color: 'var(--status-connecting)' },
   running: { label: 'Running', color: 'var(--status-connecting)' },
   succeeded: { label: 'Succeeded', color: 'var(--status-active)' },
@@ -23,6 +24,7 @@ export const INTEGRATION_STATUSES = [
   'paused',
   'error',
   'disconnected',
+  'deleting',
 ] as const
 
 export function statusLook(status: string): StatusLook {

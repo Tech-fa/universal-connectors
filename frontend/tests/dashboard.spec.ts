@@ -89,6 +89,7 @@ it('shows integration counts by status and each error with its hint', async () =
   expect(wrapper.get('[data-status="draft"]').text()).toBe('1')
   expect(wrapper.get('[data-status="connecting"]').text()).toBe('0')
   expect(wrapper.get('[data-status="disconnected"]').text()).toBe('0')
+  expect(wrapper.get('[data-status="deleting"]').text()).toBe('0')
   expect(wrapper.text()).toContain('The connection test failed.')
   expect(wrapper.text()).toContain('Correct the saved settings and run the test again.')
 })

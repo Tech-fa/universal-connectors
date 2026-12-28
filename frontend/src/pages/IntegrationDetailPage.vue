@@ -30,17 +30,22 @@ const runsLoading = ref(false)
 const notice = ref('')
 
 const integration = computed(() => integrations.current)
+const deleting = computed(() => integration.value?.status === 'deleting')
 const canPause = computed(() => integration.value?.status === 'active' || integration.value?.status === 'error')
 const canResume = computed(() => integration.value?.status === 'paused')
 const canSync = computed(() => integration.value?.status === 'active' || integration.value?.status === 'error')
 const canTest = computed(
-  () => integration.value !== null && !['draft', 'connecting'].includes(integration.value.status),
+  () =>
+    integration.value !== null &&
+    !['draft', 'connecting', 'deleting'].includes(integration.value.status),
 )
 const canReconnect = computed(
   () =>
     Boolean(connectors.current?.oauth) &&
     (integration.value?.status === 'disconnected' || integration.value?.status === 'error'),
 )
+const canEdit = computed(() => integration.value !== null && !deleting.value)
+const canDelete = computed(() => integration.value !== null && !deleting.value)
 
 async function load() {
   actionError.value = null
@@ -147,6 +152,7 @@ function formatWhen(value: string | null): string {
         <span class="muted">{{ integration.connector_slug }}</span>
       </p>
       <p v-if="notice" role="status">{{ notice }}</p>
+      <p v-if="deleting" role="status">This integration is being deleted.</p>
       <ApiError :error="actionError" />
 
       <div class="actions-row">
@@ -157,10 +163,20 @@ function formatWhen(value: string | null): string {
         <button v-if="canReconnect" type="button" :disabled="pending" @click="reconnect">
           Reconnect
         </button>
-        <RouterLink class="button-link secondary" :to="`/integrations/${integration.id}/edit`">
+        <RouterLink
+          v-if="canEdit"
+          class="button-link secondary"
+          :to="`/integrations/${integration.id}/edit`"
+        >
           Edit
         </RouterLink>
-        <button type="button" class="danger" :disabled="pending" @click="confirmDelete = true">
+        <button
+          v-if="canDelete"
+          type="button"
+          class="danger"
+          :disabled="pending"
+          @click="confirmDelete = true"
+        >
           Delete
         </button>
       </div>

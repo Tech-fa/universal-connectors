@@ -57,6 +57,7 @@ If an error `message`, `hint` or `details` contains a secret that this request d
 | `integration_paused` | 409 | The integration is paused. |
 | `integration_not_ready` | 409 | The integration is a draft or is waiting for OAuth consent. |
 | `integration_disconnected` | 409 | The integration is disconnected. |
+| `integration_deleting` | 409 | The integration is being deleted. |
 | `setup_already_complete` | 409 | The first admin already exists. |
 | `validation_failed` | 422 | Fields are missing or have the wrong type. |
 | `rate_limited` | 429 | Too many calls, such as failed sign-ins. |

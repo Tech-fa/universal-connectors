@@ -171,16 +171,6 @@ def get_integration(integration_id: uuid.UUID) -> Integration:
         return integration
 
 
-def delete_integration(integration_id: uuid.UUID) -> None:
-    """Remove an integration. Related secrets, records, runs and history cascade."""
-
-    with get_session_factory().begin() as session:
-        integration = session.get(Integration, integration_id)
-        if integration is None:
-            raise ApiError("integration_not_found")
-        session.delete(integration)
-
-
 def _latest_fix_hint(integration_id: uuid.UUID) -> str | None:
     with get_session_factory()() as session:
         row = session.scalars(

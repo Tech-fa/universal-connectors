@@ -6,7 +6,7 @@ The folders under [`backend/tests/fakes/connectors/`](../../backend/tests/fakes/
 
 ## What a connector would declare
 
-A connector package must declare a slug, name, description, icon, form, resource types, router, jobs, and a connection test. A slug is lowercase words joined by single hyphens. A resource type names its JSON Schema, the fields that may be filtered, and the text fields that may be searched. Each job has a type, a handler, a kind (`backfill`, `incremental`, or `subscription_renewal`), and a schedule, a trigger, or both. A connector that uses OAuth also declares `oauth` with authorize, token, and revoke addresses, scopes, extra parameters, and PKCE. See [`backend/app/connectors/base.py`](../../backend/app/connectors/base.py) and [What runs by itself](background.md).
+A connector package must declare a slug, name, description, icon, form, resource types, router, jobs, and a connection test. A slug is lowercase words joined by single hyphens. A resource type names its JSON Schema, the fields that may be filtered, and the text fields that may be searched. Each job has a type, a handler, a kind (`backfill`, `incremental`, or `subscription_renewal`), and a schedule, a trigger, or both. A connector that uses OAuth also declares `oauth` with authorize, token, and revoke addresses, scopes, extra parameters, and PKCE. A connector may declare `on_delete`, a function with no arguments. The delete job calls it so the connector can end a provider subscription. During that call, `kit.vault` and `kit.oauth` are bound to the integration being deleted. See [`backend/app/connectors/base.py`](../../backend/app/connectors/base.py) and [What runs by itself](background.md).
 
 The form may use these field types: text, secret, textarea, number, boolean, select, multi-select, date, json-file. See [`backend/app/connectors/base.py`](../../backend/app/connectors/base.py).
 
@@ -24,7 +24,7 @@ A connector may import only [`backend/app/kit/`](../../backend/app/kit/__init__.
 | `jobs.commit_progress` | Write records and the sync position in one transaction. |
 | `vault` | Reads, writes, and deletes named secrets for the current integration. Values are encrypted at rest. See [`backend/app/kit/vault.py`](../../backend/app/kit/vault.py) and [`backend/app/vault.py`](../../backend/app/vault.py). |
 | `store` | Upserts, reads, soft-deletes, lists, and searches stored records. See [`backend/app/kit/store.py`](../../backend/app/kit/store.py) and [Stored records](records.md). |
-| `oauth` | Builds a consent URL, exchanges a code, refreshes tokens, and returns a fresh access token for the current integration. See [`backend/app/kit/oauth.py`](../../backend/app/kit/oauth.py) and [Integrations](integrations.md). |
+| `oauth` | Builds a consent URL, exchanges a code, refreshes tokens, and returns a fresh access token for the current integration. Delete revokes the stored token at the provider's revoke address. See [`backend/app/kit/oauth.py`](../../backend/app/kit/oauth.py) and [Integrations](integrations.md). |
 | `errors` | Shared error types a connector can raise, including `RateLimitError` with a retry time. See [`backend/app/kit/errors.py`](../../backend/app/kit/errors.py). |
 | `require_idempotency` | Route dependency that honours `Idempotency-Key` on a write. See [`backend/app/idempotency.py`](../../backend/app/idempotency.py) and [Idempotency-Key](idempotency.md). |
 

@@ -127,6 +127,11 @@ ERROR_CODES: dict[str, ErrorCode] = {
         "The integration is disconnected.",
         "Ask an admin to connect the integration again, then try again.",
     ),
+    "integration_deleting": ErrorCode(
+        409,
+        "The integration is being deleted.",
+        "Wait until the delete finishes. The integration cannot be used again.",
+    ),
     "setup_already_complete": ErrorCode(
         409, "Setup is already complete.", "Sign in with the existing admin account."
     ),

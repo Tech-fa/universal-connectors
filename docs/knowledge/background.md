@@ -21,7 +21,9 @@ If no job is due, it waits a quarter of a second and looks again.
 
 On start, and after a worker error, any job still marked running is put back to queued so it can run again. See `requeue_interrupted_jobs` in [`backend/app/jobs/worker.py`](../../backend/app/jobs/worker.py). Each worker loop also recovers connector runs: a queued or running run whose worker job is gone is given a new job, a failed run with no later try is retried, a rate-limit failure is queued again with the same try number, and after the fifth failure the integration is moved to `error`. A finished run is not executed again. See `recover_connector_runs` in [`backend/app/jobs/connector_jobs.py`](../../backend/app/jobs/connector_jobs.py).
 
-There are three built-in job types, `test`, `call_log.retention` and `idempotency.retention`. `test` copies the payload, optionally sleeps, and sets `ran` to true. See [`backend/app/jobs/handlers.py`](../../backend/app/jobs/handlers.py). An unknown type is marked failed.
+There are four built-in job types, `test`, `call_log.retention`, `idempotency.retention` and `integration.delete`. `test` copies the payload, optionally sleeps, and sets `ran` to true. See [`backend/app/jobs/handlers.py`](../../backend/app/jobs/handlers.py). An unknown type is marked failed.
+
+`integration.delete` finishes a delete that `DELETE /api/integrations/{id}` accepted. It stops any remaining jobs for that integration, calls the connector `on_delete` hook, revokes the OAuth token, and deletes the stored rows. A provider step is tried 3 times. If it still fails, local data is deleted anyway and the log names the failed step. See [`backend/app/integrations/delete.py`](../../backend/app/integrations/delete.py) and [Integrations](integrations.md).
 
 Each enabled connector job is also registered with the worker. See [`backend/app/jobs/connector_jobs.py`](../../backend/app/jobs/connector_jobs.py) and [`backend/app/connectors/registry.py`](../../backend/app/connectors/registry.py).
 
@@ -35,7 +37,7 @@ If the handler raises, the job is marked failed and the error text is stored, wi
 
 A connector declares each job with a kind (`backfill`, `incremental`, or `subscription_renewal`), an optional resource, and a schedule, a trigger, or both. A schedule is a duration such as `15m` or `1h`, or a number of seconds. See [`backend/app/connectors/base.py`](../../backend/app/connectors/base.py).
 
-The worker queues a scheduled job when its interval has passed since the last finished run, or since the integration was last updated if it has never run. Jobs run for `active` integrations, and for integrations in `error` so they can recover. A paused, draft, connecting, or disconnected integration does not start jobs. Only one run of each job type is queued or running for an integration at a time. See [`backend/app/jobs/connector_jobs.py`](../../backend/app/jobs/connector_jobs.py).
+The worker queues a scheduled job when its interval has passed since the last finished run, or since the integration was last updated if it has never run. Jobs run for `active` integrations, and for integrations in `error` so they can recover. A paused, draft, connecting, disconnected, or deleting integration does not start jobs. A job that is already running when delete starts is allowed to finish, and it is not retried. Only one run of each job type is queued or running for an integration at a time. See [`backend/app/jobs/connector_jobs.py`](../../backend/app/jobs/connector_jobs.py).
 
 Each try is a row in `sync_runs`: start, end, status, records added, updated and deleted, and the error. Only one queued or running row of each job type is allowed per integration. A failed try retries with waits of 1, 2, 4 and 8 minutes, at most 5 tries. After the fifth failure the integration moves to `error` with the reason. A provider rate limit (`RateLimitError` with a retry time) pauses that integration's jobs until that time. See [Statuses](statuses.md).
 

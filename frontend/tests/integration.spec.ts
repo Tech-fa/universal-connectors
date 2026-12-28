@@ -65,7 +65,7 @@ it('pauses, resumes, syncs and deletes after confirmation', async () => {
         return json({ run_id: 'run-1' }, 202)
       }
       if (url.pathname === `/api/integrations/${INTEGRATION_ID}` && method === 'DELETE') {
-        return new Response(null, { status: 204 })
+        return json({ status: 'deleting' }, 202)
       }
       if (url.pathname === '/api/integrations') {
         return json({ items: [], next_cursor: null })
