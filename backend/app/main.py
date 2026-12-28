@@ -131,6 +131,15 @@ class ConnectorOut(BaseModel):
             }
         ],
     )
+    resources: list[str] = Field(
+        description="The kinds of record it stores: a `resource` of a sync and of the record endpoints.",
+        examples=[["message"]],
+    )
+    oauth: bool = Field(
+        description="True when a person must allow access with"
+        " `POST /api/integrations/{integration_id}/connect`.",
+        examples=[False],
+    )
 
 
 @api_router.get(

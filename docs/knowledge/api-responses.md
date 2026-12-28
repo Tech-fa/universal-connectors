@@ -90,4 +90,5 @@ A cursor marks the last item that was sent. Items added or removed between two c
 | `GET /api/call-log` | Newest first. |
 | `GET /api/connectors` | By name. |
 | `GET /api/integrations` | Newest first. |
+| `GET /api/integrations/{id}/sync-runs` | Newest first. |
 | `GET /{slug}-integration/{id}/records/{resource}` | `updated_at` then `id`, newest first. `changed_since` is oldest first. `sort` may name a declared field. |

@@ -210,6 +210,7 @@ def test_real_answers_fit_the_document(api: KeyApi, document: dict[str, Any]) ->
             "/api/integrations/{integration_id}/sync",
             {"json": {"resource": "message", "mode": "incremental"}},
         ),
+        ("GET", "/api/integrations/{integration_id}/sync-runs", {}),
         ("DELETE", "/api/integrations/{integration_id}", {}),
         ("GET", "/api/call-log", {}),
     ]

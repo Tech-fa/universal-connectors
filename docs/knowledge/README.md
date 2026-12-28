@@ -3,6 +3,7 @@
 These pages describe the product as the code works now. They are written for a person who does not need to read the code. Each page links to the files that do the work.
 
 - [Who may do what](access.md) — setup, sign-in, sessions, and which screens and API calls need an account.
+- [Web app](web.md) — pages, menu, dashboard, catalogue, and integration actions.
 - [What runs by itself](background.md) — work the process starts without a person clicking anything, including the job worker.
 - [Statuses](statuses.md) — job, API key, health, connection-test, and integration states.
 - [Settings and environment variables](settings.md) — every setting the process and the tests read. No secret values.

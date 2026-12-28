@@ -56,6 +56,8 @@ def test_catalogue(catalogue_client: TestClient) -> None:
     demo_item = next(item for item in connectors if item["slug"] == "demo")
     assert demo_item["form_schema"]
     assert demo_item["form_schema"]["properties"]
+    assert demo_item["resources"] == ["message"]
+    assert demo_item["oauth"] is False
 
     detail = catalogue_client.get("/api/connectors/demo")
     assert detail.status_code == 200

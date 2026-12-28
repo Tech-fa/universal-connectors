@@ -1,6 +1,6 @@
 # API keys
 
-A signed-in admin can create keys meant for agents and scripts. The keys screen is at `/keys`. See [`frontend/src/views/ApiKeysView.vue`](../../frontend/src/views/ApiKeysView.vue) and [`backend/app/api_keys/routes.py`](../../backend/app/api_keys/routes.py).
+A signed-in admin can create keys meant for agents and scripts. The keys screen is at `/keys`. See [`frontend/src/pages/ApiKeysPage.vue`](../../frontend/src/pages/ApiKeysPage.vue) and [`backend/app/api_keys/routes.py`](../../backend/app/api_keys/routes.py).
 
 Each admin sees only their own keys. `GET /api/keys` pages like every [list](api-responses.md#lists); the keys screen reads all pages. See [`backend/app/api_keys/service.py`](../../backend/app/api_keys/service.py).
 

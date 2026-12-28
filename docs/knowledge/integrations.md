@@ -4,11 +4,13 @@ An integration is one configured instance of a connector. One connector can have
 
 A signed-in admin, or an API key with `manage` and reach to that connector, creates an integration with `POST /api/integrations`. The body names the connector, the settings object, and optionally a name. When the name is left out, the connector's name is stored. Send `draft: true` to save a form that is still missing required fields. A later `draft: true` change is accepted only while the integration is still a draft. A key limited to integration ids cannot create a new integration. See [`backend/app/integrations/routes.py`](../../backend/app/integrations/routes.py), [`backend/app/auth/scopes.py`](../../backend/app/auth/scopes.py), [`backend/app/integrations/store.py`](../../backend/app/integrations/store.py), and [Idempotency-Key](idempotency.md).
 
-`GET /api/integrations` lists integrations, newest first, and pages like every [list](api-responses.md#lists). It takes the filters `connector` and `status`. `GET /api/integrations/{id}` reads one. Both need `read` and reach to the integrations they return. A key limited to some ids or to one connector slug sees only those integrations. See [`backend/app/integrations/routes.py`](../../backend/app/integrations/routes.py).
+`GET /api/integrations` lists integrations, newest first, and pages like every [list](api-responses.md#lists). It takes the filters `connector` and `status`. `GET /api/integrations/{id}` reads one. Both need `read` and reach to the integrations they return. A key limited to some ids or to one connector slug sees only those integrations. When `last_error` is set, the answer also includes `last_error_hint`, the fix hint from the latest status-history row. See [`backend/app/integrations/routes.py`](../../backend/app/integrations/routes.py) and [`backend/app/integrations/store.py`](../../backend/app/integrations/store.py).
 
 `PATCH /api/integrations/{id}` changes the name, the settings, or both. It needs `manage` and reach to that integration. A signed-in admin, or an API key with the matching scope, can list connectors and forms, and create, change, test, connect, pause, resume, sync, and delete integrations. The create, change, test, pause, resume, sync, connect, and delete calls accept `Idempotency-Key`.
 
 `DELETE /api/integrations/{id}` needs `manage` and reach to that integration. It answers 202 with `{ "status": "deleting" }`. The status becomes `deleting` at once, so connector calls and other writes are refused. Queued jobs for that integration stop. A job then calls the connector's `on_delete` hook when one is declared, revokes the OAuth token at the provider when a revoke address is declared, and deletes the integration's records, sync state, sync history, status history, secrets, data key, and remaining jobs. A provider step that cannot be reached is tried 3 times. Local data is then deleted anyway, and the log names the failed step. Call-log rows stay until their retention ends. An unknown id is 404 `integration_not_found`. See [`backend/app/integrations/delete.py`](../../backend/app/integrations/delete.py) and [What runs by itself](background.md).
+
+`GET /api/integrations/{id}/sync-runs` lists that integration's sync runs, newest first, and pages like every [list](api-responses.md#lists). It needs `read` and reach to that integration.
 
 The server checks settings against the connector form. A submit needs every required field. A draft may leave required fields empty. A value that is filled in is still checked for type, length, pattern, range, and listed options. Each problem is one entry in the 422 `validation_failed` details. See [`backend/app/integrations/store.py`](../../backend/app/integrations/store.py).
 
@@ -44,6 +46,6 @@ If the connector's test raises, the API does not return the exception text, beca
 
 A test result is written only if the integration's settings have not been saved again in the meantime. See `_test_and_store` in [`backend/app/integrations/store.py`](../../backend/app/integrations/store.py).
 
-The Vue app has no integrations screen. See [`frontend/src/router/index.ts`](../../frontend/src/router/index.ts).
+A signed-in person opens an integration at `/integrations/{id}` and starts one from `/connectors/{slug}/start`. See [Web app](web.md).
 
 Because this install ships no connector, a save against a real slug is refused until a connector is enabled.

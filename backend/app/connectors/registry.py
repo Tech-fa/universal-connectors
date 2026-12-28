@@ -123,6 +123,8 @@ def catalogue_entry(connector: LoadedConnector) -> dict[str, Any]:
         "description": connector.description,
         "icon": connector.icon,
         "form_schema": schema,
+        "resources": [item.name for item in connector.resource_types],
+        "oauth": bool(connector.oauth),
     }
 
 

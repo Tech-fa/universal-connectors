@@ -32,6 +32,7 @@ from app.integrations.store import (
     update_integration,
 )
 from app.jobs.connector_jobs import start_sync
+from app.jobs.models import RUN_FAILED, RUN_QUEUED, RUN_RUNNING, RUN_SUCCEEDED, SyncRun
 from app.logging import set_integration_id
 from app.pagination import ListPage, PageOf, PageParams, paginate
 
@@ -72,6 +73,7 @@ INTEGRATION_EXAMPLE: dict[str, Any] = {
     "updated_at": "2026-01-02T03:04:05+00:00",
     "last_sync_at": "2026-01-02T04:00:00+00:00",
     "last_error": None,
+    "last_error_hint": None,
     "last_test": {"ok": True},
 }
 
@@ -167,6 +169,10 @@ class IntegrationOut(BaseModel):
         description="Why the status is `error`. Null when there is no error.",
         examples=["The provider rejected the token."],
     )
+    last_error_hint: str | None = Field(
+        description="What to do about `last_error`. Null when there is no error, or no advice for it.",
+        examples=["Create a new token and save it."],
+    )
     last_test: ConnectionTestResult | None = Field(
         description="The result of the last connection test. Null when it was never tested."
     )
@@ -184,6 +190,44 @@ class SyncStartedOut(BaseModel):
     run_id: UUID = Field(
         description="The id of the queued sync run.", examples=["4a5b6c7d-8e9f-4a0b-9c1d-2e3f4a5b6c7d"]
     )
+
+
+class SyncRunOut(BaseModel):
+    id: UUID = Field(
+        description="The id of the run: the `run_id` that starting a sync returned.",
+        examples=["4a5b6c7d-8e9f-4a0b-9c1d-2e3f4a5b6c7d"],
+    )
+    job_type: str = Field(description="The job of the connector that ran.", examples=["mailbox.sync_messages"])
+    resource: str | None = Field(
+        description="The kind of record that was synced. Null for a job that is not about one kind.",
+        examples=["message"],
+    )
+    mode: str = Field(
+        description="`incremental` gets what changed since the last sync. `full` reads everything again.",
+        examples=["incremental"],
+        json_schema_extra={"enum": ["incremental", "full"]},
+    )
+    status: str = Field(
+        description="`queued`: waiting to start. `running`: at work. `succeeded` or `failed`: finished.",
+        examples=["succeeded"],
+        json_schema_extra={"enum": [RUN_QUEUED, RUN_RUNNING, RUN_SUCCEEDED, RUN_FAILED]},
+    )
+    attempt: int = Field(
+        description="1 for the first try. A failed run is tried again as a new run with a higher number.", examples=[1]
+    )
+    started_at: datetime | None = Field(
+        description="When it started. Null while it waits.", examples=["2026-01-02T03:59:00+00:00"]
+    )
+    ended_at: datetime | None = Field(
+        description="When it finished. Null before that.", examples=["2026-01-02T04:00:00+00:00"]
+    )
+    records_added: int = Field(description="How many records it added.", examples=[12])
+    records_updated: int = Field(description="How many records it changed.", examples=[3])
+    records_deleted: int = Field(description="How many records it marked as deleted.", examples=[0])
+    error: str | None = Field(
+        description="Why it failed. Null when it did not fail.", examples=["The provider did not answer."]
+    )
+    created_at: datetime = Field(description="When it was queued.", examples=["2026-01-02T03:58:59+00:00"])
 
 
 class DeletingOut(BaseModel):
@@ -285,6 +329,24 @@ def create_integration(body: IntegrationSaveRequest, request: Request) -> dict[s
     return serialize_integration(integration, test=result)
 
 
+def serialize_sync_run(run: SyncRun) -> dict[str, Any]:
+    return {
+        "id": str(run.id),
+        "job_type": run.job_type,
+        "resource": run.resource,
+        "mode": run.mode,
+        "status": run.status,
+        "attempt": run.attempt,
+        "started_at": run.started_at.isoformat() if run.started_at else None,
+        "ended_at": run.ended_at.isoformat() if run.ended_at else None,
+        "records_added": run.records_added,
+        "records_updated": run.records_updated,
+        "records_deleted": run.records_deleted,
+        "error": run.error,
+        "created_at": run.created_at.isoformat(),
+    }
+
+
 @router.get(
     "/{integration_id}",
     dependencies=[Depends(require_integration("read"))],
@@ -302,6 +364,52 @@ def create_integration(body: IntegrationSaveRequest, request: Request) -> dict[s
 def read_integration(integration_id: IntegrationId) -> dict[str, Any]:
     set_integration_id(str(integration_id))
     return serialize_integration(get_integration(integration_id))
+
+
+SYNC_RUN_EXAMPLE = {
+    "id": "4a5b6c7d-8e9f-4a0b-9c1d-2e3f4a5b6c7d",
+    "job_type": "mailbox.sync_messages",
+    "resource": "message",
+    "mode": "incremental",
+    "status": "succeeded",
+    "attempt": 1,
+    "started_at": "2026-01-02T03:59:00+00:00",
+    "ended_at": "2026-01-02T04:00:00+00:00",
+    "records_added": 12,
+    "records_updated": 3,
+    "records_deleted": 0,
+    "error": None,
+    "created_at": "2026-01-02T03:58:59+00:00",
+}
+
+
+@router.get(
+    "/{integration_id}/sync-runs",
+    dependencies=[Depends(require_integration("read"))],
+    **endpoint_docs(
+        summary="List sync runs",
+        what="Returns the sync runs of one integration, newest first, with their result and how many records changed.",
+        when="Use it to follow a sync you started, or to find out why stored records are old.",
+        side_effects="None. It only reads.",
+        errors={"integration_not_found": NOT_FOUND},
+        response=PageOf[SyncRunOut],
+        response_example={"items": [SYNC_RUN_EXAMPLE], "next_cursor": None},
+    ),
+)
+def list_sync_runs(integration_id: IntegrationId, page: PageParams) -> ListPage:
+    """Return this integration's sync runs, newest first."""
+
+    set_integration_id(str(integration_id))
+    get_integration(integration_id)
+    with get_session_factory()() as session:
+        return paginate(
+            session,
+            select(SyncRun).where(SyncRun.integration_id == integration_id),
+            page,
+            sort=SyncRun.created_at,
+            row_id=SyncRun.id,
+            serialize=serialize_sync_run,
+        )
 
 
 @router.patch(
@@ -387,8 +495,8 @@ def test_integration(integration_id: IntegrationId) -> dict[str, Any]:
     **endpoint_docs(
         summary="Start a sync",
         what="Queues a sync of one resource and answers at once. The sync runs in the background.",
-        when="Use it when you cannot wait for the next scheduled sync. `last_sync_at` of the integration changes"
-        " when it has succeeded.",
+        when="Use it when you cannot wait for the next scheduled sync. Then follow the run with"
+        " `GET /api/integrations/{integration_id}/sync-runs`.",
         side_effects="Calls the provider in the background and changes the stored records. A `full` sync also marks"
         " records that no longer exist at the provider as deleted.",
         errors={
