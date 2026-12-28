@@ -11,6 +11,7 @@ These pages describe the product as the code works now. They are written for a p
 - [Secrets](secrets.md) — how integration secrets are encrypted, and how master keys rotate.
 - [API keys](api-keys.md) — creating, listing, rotating, and revoking keys.
 - [Errors, request ids and paging](api-responses.md) — the one error shape, the list of error codes, `X-Request-Id`, and how lists page.
+- [Idempotency-Key](idempotency.md) — how a retried write with the same key returns the first answer.
 - [API call log](call-log.md) — what is recorded for each API call, who can read it, and how long it is kept.
 - [Logs](logs.md) — JSON log lines, request, integration and job ids, and secret redaction.
 
@@ -18,6 +19,6 @@ The app sends no email. There is no mail server setting and no code that sends a
 
 The app sends no notification. Nothing posts to a chat, a webhook, or a phone.
 
-One job repeats: the daily clean-up of the API call log. Every other job runs only when something puts it on the queue, and only at or after the time stored on that job.
+Two jobs repeat: the daily clean-up of the API call log, and the daily clean-up of stored Idempotency-Key answers. Every other job runs only when something puts it on the queue, and only at or after the time stored on that job.
 
 This install ships no connector. The catalogue is empty until a connector package is added.

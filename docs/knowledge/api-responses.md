@@ -52,6 +52,8 @@ If an error `message`, `hint` or `details` contains a secret that this request d
 | `integration_not_found` | 404 | No integration has this id, or it belongs to another connector. |
 | `method_not_allowed` | 405 | The path exists, but not with this HTTP method. |
 | `conflict` | 409 | A connector refused the call because of the current state. |
+| `idempotency_key_reused` | 409 | The same Idempotency-Key was sent with a different body. |
+| `idempotency_in_progress` | 409 | A request with this Idempotency-Key is still running. |
 | `integration_paused` | 409 | The integration is paused. |
 | `integration_disconnected` | 409 | The integration is disconnected. |
 | `setup_already_complete` | 409 | The first admin already exists. |

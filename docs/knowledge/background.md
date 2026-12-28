@@ -8,7 +8,8 @@ When `connectors serve` starts, the process does this without a person clicking 
 4. It loads the connector list. A broken connector is disabled; the process stays up. See [`backend/app/connectors/registry.py`](../../backend/app/connectors/registry.py).
 5. It mounts each enabled connector router at `/{slug}-integration/{integration_id}/`. See [`backend/app/connectors/mount.py`](../../backend/app/connectors/mount.py).
 6. It queues the API call log clean-up, unless a run is already waiting. See [`backend/app/call_log/retention.py`](../../backend/app/call_log/retention.py).
-7. It starts one background thread named `job-worker`. See [`backend/app/jobs/worker.py`](../../backend/app/jobs/worker.py).
+7. It queues the Idempotency-Key clean-up, unless a run is already waiting. See [`backend/app/idempotency.py`](../../backend/app/idempotency.py).
+8. It starts one background thread named `job-worker`. See [`backend/app/jobs/worker.py`](../../backend/app/jobs/worker.py).
 
 When the process stops, it asks that worker to stop and waits up to five seconds.
 
@@ -20,13 +21,13 @@ If no job is due, it waits a quarter of a second and looks again.
 
 On start, and after a worker error, any job still marked running is put back to queued so it can run again. See `requeue_interrupted_jobs` in [`backend/app/jobs/worker.py`](../../backend/app/jobs/worker.py).
 
-There are two built-in job types, `test` and `call_log.retention`. `test` copies the payload, optionally sleeps, and sets `ran` to true. See [`backend/app/jobs/handlers.py`](../../backend/app/jobs/handlers.py). An unknown type is marked failed.
+There are three built-in job types, `test`, `call_log.retention` and `idempotency.retention`. `test` copies the payload, optionally sleeps, and sets `ran` to true. See [`backend/app/jobs/handlers.py`](../../backend/app/jobs/handlers.py). An unknown type is marked failed.
 
 If the handler raises, the job is marked failed and the error text is stored, with secrets replaced by `[redacted]`. If the result cannot be saved, the job is marked failed with the error type. If the database is down while saving, the worker retries until the database answers or the process is stopping. See [`backend/app/jobs/worker.py`](../../backend/app/jobs/worker.py) and [Logs](logs.md).
 
 `enqueue` writes a queued job. `schedule` in [`backend/app/jobs/queue.py`](../../backend/app/jobs/queue.py) is the same write with a chosen `run_at`. Connector code is meant to call `kit.jobs.enqueue`. `kit.jobs.schedule` is not filled in yet and raises an error. See [`backend/app/kit/jobs.py`](../../backend/app/kit/jobs.py).
 
-`call_log.retention` is the only repeating job. Each run first queues the next one for a day later, then deletes [API call log](call-log.md) rows older than `CALL_LOG_RETENTION_DAYS`. If the next run could not be queued because the database was down, the runs continue after the next start. See [`backend/app/call_log/retention.py`](../../backend/app/call_log/retention.py). There is no cron.
+`call_log.retention` and `idempotency.retention` are the repeating jobs. Each run first queues the next one for a day later, then deletes old rows. `call_log.retention` deletes [API call log](call-log.md) rows older than `CALL_LOG_RETENTION_DAYS`. `idempotency.retention` deletes [Idempotency-Key](idempotency.md) rows older than 24 hours. If the next run could not be queued because the database was down, the runs continue after the next start. See [`backend/app/call_log/retention.py`](../../backend/app/call_log/retention.py) and [`backend/app/idempotency.py`](../../backend/app/idempotency.py). There is no cron.
 
 Connector job handlers are loaded into the registry, but they are not registered with the worker. See [`backend/app/connectors/registry.py`](../../backend/app/connectors/registry.py) and [`backend/app/jobs/handlers.py`](../../backend/app/jobs/handlers.py).
 
@@ -36,7 +37,7 @@ Every API call is recorded in the [API call log](call-log.md).
 
 Every response gets security headers. When `PUBLIC_URL` is https, the response also gets Strict-Transport-Security. See [`backend/app/security_headers.py`](../../backend/app/security_headers.py).
 
-A browser origin listed in `CORS_ORIGINS` may call the app with credentials. Allowed request headers include `Authorization`, `X-API-Key`, and `X-CSRF-Token`. An empty list means same-origin only. A `*` origin is refused at startup. See [`backend/app/settings.py`](../../backend/app/settings.py) and [`backend/app/security_headers.py`](../../backend/app/security_headers.py).
+A browser origin listed in `CORS_ORIGINS` may call the app with credentials. Allowed request headers include `Authorization`, `X-API-Key`, `X-CSRF-Token`, and `Idempotency-Key`. An empty list means same-origin only. A `*` origin is refused at startup. See [`backend/app/settings.py`](../../backend/app/settings.py) and [`backend/app/security_headers.py`](../../backend/app/security_headers.py).
 
 If the request comes from an address in `TRUSTED_PROXIES`, the process trusts `X-Forwarded-For` and `X-Forwarded-Proto`. See [`backend/app/security_headers.py`](../../backend/app/security_headers.py). Uvicorn is also told to accept forwarded headers only from those addresses. See [`backend/app/cli.py`](../../backend/app/cli.py).
 

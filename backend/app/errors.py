@@ -104,6 +104,16 @@ ERROR_CODES: dict[str, ErrorCode] = {
         "The call does not fit the current state.",
         "Read the current state, then decide whether the call is still needed.",
     ),
+    "idempotency_key_reused": ErrorCode(
+        409,
+        "This Idempotency-Key was already used with a different body.",
+        "Send a new Idempotency-Key, or repeat the original body.",
+    ),
+    "idempotency_in_progress": ErrorCode(
+        409,
+        "A request with this Idempotency-Key is still running.",
+        "Wait, then send the same key and body again.",
+    ),
     "integration_paused": ErrorCode(
         409, "The integration is paused.", "Ask an admin to resume the integration, then try again."
     ),

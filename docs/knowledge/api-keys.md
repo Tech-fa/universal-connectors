@@ -18,6 +18,8 @@ The full key looks like `ck_` plus a prefix and a secret. It is shown once, on c
 
 Rotate makes a new key with the same name, scopes, and expiry. The old key can stay usable for 0 to 7 grace days. Zero revokes the old key at once. Rotating again can shorten a grace period; it cannot lengthen it. An expired or revoked key cannot be rotated. See `rotate_api_key` in [`backend/app/api_keys/service.py`](../../backend/app/api_keys/service.py).
 
+Create and rotate return the full key once, so they refuse `Idempotency-Key` with 400 `invalid_request`. Revoke accepts the header. See [Idempotency-Key](idempotency.md).
+
 Revoke marks the key revoked immediately.
 
 ## What a key can do today

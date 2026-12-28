@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import logging
+import threading
+import time
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -17,6 +19,7 @@ from app.kit import (
     get_connector_integration,
     get_connector_settings,
     get_provider_client,
+    require_idempotency,
     ui_field,
     vault,
 )
@@ -26,6 +29,11 @@ logger = logging.getLogger("demo")
 
 router = APIRouter()
 ping_calls: list[dict[str, Any]] = []
+send_calls: list[dict[str, Any]] = []
+send_sleep = 0.0
+send_fail = False
+send_hold: threading.Event | None = None
+send_entered: threading.Event | None = None
 
 
 @router.get("/ping")
@@ -42,6 +50,25 @@ def ping(
         }
     )
     return {"status": "ok"}
+
+
+class SendBody(BaseModel):
+    to: str
+    text: str = ""
+
+
+@router.post("/send", dependencies=[Depends(require_idempotency)])
+def send(body: SendBody) -> dict[str, Any]:
+    if send_entered is not None:
+        send_entered.set()
+    if send_hold is not None:
+        send_hold.wait(timeout=5)
+    if send_sleep:
+        time.sleep(send_sleep)
+    if send_fail:
+        raise RuntimeError("demo send failed")
+    send_calls.append(body.model_dump())
+    return {"sent": True, "count": len(send_calls), "to": body.to}
 
 
 @router.get("/vault")

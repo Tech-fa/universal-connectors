@@ -2,7 +2,7 @@
 
 An integration is one saved set of settings for one connector. A new integration is stored with status `active`. See [`backend/app/integrations/models.py`](../../backend/app/integrations/models.py).
 
-A signed-in admin, or an API key with `manage` and reach to that connector, saves settings with `POST /api/integrations`. The body names the connector and the settings object. A key limited to integration ids cannot create a new integration. See [`backend/app/main.py`](../../backend/app/main.py), [`backend/app/auth/scopes.py`](../../backend/app/auth/scopes.py), and [`backend/app/integrations/store.py`](../../backend/app/integrations/store.py).
+A signed-in admin, or an API key with `manage` and reach to that connector, saves settings with `POST /api/integrations`. The body names the connector and the settings object. A key limited to integration ids cannot create a new integration. The save and `POST /api/integrations/{id}/test` accept `Idempotency-Key`. See [`backend/app/main.py`](../../backend/app/main.py), [`backend/app/auth/scopes.py`](../../backend/app/auth/scopes.py), [`backend/app/integrations/store.py`](../../backend/app/integrations/store.py), and [Idempotency-Key](idempotency.md).
 
 If the connector is not enabled, the save is refused with 404 `connector_not_found`. Settings that the database cannot store are refused with 422 `validation_failed`.
 
