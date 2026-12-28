@@ -37,7 +37,7 @@ HSTS_VALUE = "max-age=31536000; includeSubDomains"
 REFERRER_POLICY = "strict-origin-when-cross-origin"
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 OAUTH_CALLBACK_PATH = re.compile(
-    r"^/(?:oauth/callback|[^/]+-integration/oauth/callback)/?$"
+    r"^/(?:api/oauth/callback|oauth/callback|[^/]+-integration/oauth/callback)/?$"
 )
 CORS_ALLOW_METHODS = "GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS"
 CORS_ALLOW_HEADERS = "Authorization, Content-Type, Idempotency-Key, X-API-Key, X-CSRF-Token"

@@ -8,7 +8,7 @@ The process reads these names from the environment. A `.env` file in the current
 | --- | --- |
 | `DATABASE_URL` | Postgres URL. Schemes `postgres`, `postgresql`, and `postgresql+…` are accepted. See [`backend/app/settings.py`](../../backend/app/settings.py) and [`backend/app/db.py`](../../backend/app/db.py). |
 | `MASTER_KEYS` | One or more comma-separated standard-base64 keys. Each key must decode to 32 bytes. The first key encrypts. Every listed key can decrypt. The process refuses to start without a valid value. `connectors rotate-keys` re-wraps every integration data key with the first key so an old key can be removed. See [`backend/app/settings.py`](../../backend/app/settings.py), [`backend/app/vault.py`](../../backend/app/vault.py), and [`backend/app/cli.py`](../../backend/app/cli.py). |
-| `PUBLIC_URL` | Absolute `http` or `https` URL of this install. Used for the Secure cookie flag, HSTS, and the OAuth HTTPS check. See [`backend/app/settings.py`](../../backend/app/settings.py), [`backend/app/auth/service.py`](../../backend/app/auth/service.py), and [`backend/app/security_headers.py`](../../backend/app/security_headers.py). |
+| `PUBLIC_URL` | Absolute `http` or `https` URL of this install. Used for the Secure cookie flag, HSTS, the OAuth HTTPS check, and the OAuth redirect address `PUBLIC_URL` + `/api/oauth/callback`. See [`backend/app/settings.py`](../../backend/app/settings.py), [`backend/app/auth/service.py`](../../backend/app/auth/service.py), [`backend/app/security_headers.py`](../../backend/app/security_headers.py), and [`backend/app/oauth.py`](../../backend/app/oauth.py). |
 
 ## Optional
 

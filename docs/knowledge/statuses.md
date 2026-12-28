@@ -49,9 +49,9 @@ An integration row uses one status. Only `set_status` changes it. Each change wr
 | `active` | The integration can be used. A submit whose connection test passes ends here. |
 | `paused` | A user paused it. Connector calls return 409 `integration_paused`. |
 | `error` | The last connection test failed. `last_error` holds the reason. Connector calls still run, so the integration can recover. |
-| `disconnected` | The provider revoked access. Connector calls return 409 `integration_disconnected`. |
+| `disconnected` | The provider rejected the refresh token. Connector calls return 409 `integration_disconnected`. Reconnect with `POST /api/integrations/{id}/connect`; the id stays the same. |
 
-After a submit: `connecting` when the connector uses OAuth and has no token, `active` when the test passes, and `error` when it fails. `POST /api/integrations/{id}/pause` moves `active` or `error` to `paused`. `POST /api/integrations/{id}/resume` moves `paused` to `active`.
+After a submit: `connecting` when the connector uses OAuth and has no token, `active` when the test passes, and `error` when it fails. After a successful OAuth callback the connection test runs and the status becomes `active` or `error`. `POST /api/integrations/{id}/pause` moves `active` or `error` to `paused`. `POST /api/integrations/{id}/resume` moves `paused` to `active`.
 
 ## Connectors
 

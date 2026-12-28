@@ -298,7 +298,13 @@ def _test_and_store(integration: Integration) -> dict[str, Any]:
         integration.settings,
         integration.connector_slug,
     )
-    result = run_connection_test(integration.connector_slug, plain_settings)
+    from app.kit.context import set_vault_integration
+
+    set_vault_integration(integration.id)
+    try:
+        result = run_connection_test(integration.connector_slug, plain_settings)
+    finally:
+        set_vault_integration(None)
     with get_session_factory().begin() as session:
         session.execute(
             update(Integration)

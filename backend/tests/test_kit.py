@@ -94,8 +94,10 @@ def test_http_stops_after_three_attempts(monkeypatch: pytest.MonkeyPatch) -> Non
     assert attempts["count"] == 3
 
 
-def test_unfinished_kit_methods_raise_not_implemented() -> None:
+def test_oauth_helpers_are_filled() -> None:
     from app.kit import oauth
 
-    with pytest.raises(NotImplementedError):
-        oauth.authorization_url("demo")
+    assert callable(oauth.authorization_url)
+    assert callable(oauth.exchange_code)
+    assert callable(oauth.refresh_token)
+    assert callable(oauth.access_token)

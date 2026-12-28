@@ -1,6 +1,6 @@
 # Secrets
 
-Secret form fields and named vault values, such as OAuth tokens stored later, are encrypted in Postgres. A stolen copy of the database is not enough to read them. See [`backend/app/vault.py`](../../backend/app/vault.py).
+Secret form fields and named vault values, including OAuth access tokens, refresh tokens, and expiry times, are encrypted in Postgres. A stolen copy of the database is not enough to read them. See [`backend/app/vault.py`](../../backend/app/vault.py) and [Integrations](integrations.md).
 
 ## Envelope encryption
 

@@ -100,6 +100,15 @@ def _guard_for(slug: str) -> Callable[[Request, str], None]:
         blocked = BLOCKED_STATUSES.get(integration.status)
         if blocked is not None:
             raise ApiError(blocked)
+        from app.oauth import ensure_fresh_token
+
+        ensure_fresh_token(integration.id)
+        integration = _load_integration(parsed_id)
+        if integration is None or integration.connector_slug != slug:
+            raise ApiError("integration_not_found")
+        blocked = BLOCKED_STATUSES.get(integration.status)
+        if blocked is not None:
+            raise ApiError(blocked)
         request.state.connector_integration = ConnectorIntegration(
             id=integration.id,
             connector_slug=integration.connector_slug,
