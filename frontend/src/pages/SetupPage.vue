@@ -1,16 +1,18 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
+import ApiError from '../components/ApiError.vue'
+import { ApiRequestError, readApiError } from '../api/client'
 import { postJson } from '../auth'
 
 const router = useRouter()
 const email = ref('')
 const password = ref('')
-const error = ref('')
+const error = ref<ApiRequestError | null>(null)
 const pending = ref(false)
 
 async function onSubmit() {
-  error.value = ''
+  error.value = null
   pending.value = true
   try {
     const response = await postJson('/api/auth/setup', {
@@ -18,17 +20,22 @@ async function onSubmit() {
       password: password.value,
     })
     if (response.status === 409 || response.status === 403) {
-      error.value = 'Setup is already complete. Sign in instead.'
+      error.value = await readApiError(response)
       await router.replace({ name: 'sign-in' })
       return
     }
     if (!response.ok) {
-      error.value = 'Could not create the first admin.'
+      error.value = await readApiError(response)
       return
     }
     await router.replace({ name: 'dashboard' })
   } catch {
-    error.value = 'Could not create the first admin.'
+    error.value = new ApiRequestError(
+      0,
+      'internal_error',
+      'Could not create the first admin.',
+      'Try again.',
+    )
   } finally {
     pending.value = false
   }
@@ -54,7 +61,7 @@ async function onSubmit() {
           required
         />
       </label>
-      <p v-if="error" class="error" role="alert">{{ error }}</p>
+      <ApiError :error="error" />
       <button type="submit" :disabled="pending">Create admin</button>
     </form>
   </main>

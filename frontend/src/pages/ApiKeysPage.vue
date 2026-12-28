@@ -267,7 +267,7 @@ async function rotateKey(id: string) {
     </form>
 
     <h2>Existing keys</h2>
-    <p v-if="!loading && keys.length === 0">No API keys yet.</p>
+    <p v-if="!loading && !error && keys.length === 0">No API keys yet.</p>
     <div v-else-if="!loading" class="table-wrap">
     <table>
       <thead>

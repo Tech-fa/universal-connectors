@@ -1,39 +1,31 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
+import ApiError from '../components/ApiError.vue'
+import { ApiRequestError, readApiError } from '../api/client'
 import { postJson } from '../auth'
 
 const router = useRouter()
 const email = ref('')
 const password = ref('')
-const error = ref('')
+const error = ref<ApiRequestError | null>(null)
 const pending = ref(false)
 
 async function onSubmit() {
-  error.value = ''
+  error.value = null
   pending.value = true
   try {
     const response = await postJson('/api/auth/sign-in', {
       email: email.value,
       password: password.value,
     })
-    if (response.status === 429) {
-      error.value = 'Too many sign-in attempts. Try again later.'
-      return
-    }
     if (!response.ok) {
-      try {
-        const body = (await response.json()) as { error?: { message?: string; hint?: string } }
-        error.value = body.error?.message ?? 'Email or password is incorrect.'
-        if (body.error?.hint) error.value = `${error.value} ${body.error.hint}`
-      } catch {
-        error.value = 'Email or password is incorrect.'
-      }
+      error.value = await readApiError(response)
       return
     }
     await router.replace({ name: 'dashboard' })
   } catch {
-    error.value = 'Could not sign in. Try again.'
+    error.value = new ApiRequestError(0, 'internal_error', 'Could not sign in.', 'Try again.')
   } finally {
     pending.value = false
   }
@@ -59,7 +51,7 @@ async function onSubmit() {
           required
         />
       </label>
-      <p v-if="error" class="error" role="alert">{{ error }}</p>
+      <ApiError :error="error" />
       <button type="submit" :disabled="pending">{{ pending ? 'Signing in…' : 'Sign in' }}</button>
     </form>
   </main>

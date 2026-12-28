@@ -60,27 +60,29 @@ export const useIntegrationsStore = defineStore('integrations', () => {
     }
   }
 
-  function csrf(): string {
-    return useSessionStore().csrfToken
+  async function csrf(): Promise<string> {
+    const session = useSessionStore()
+    await session.ensure()
+    return session.csrfToken
   }
 
   async function pause(id: string): Promise<void> {
-    current.value = await apiSend<Integration>(`/api/integrations/${id}/pause`, 'POST', csrf(), {})
+    current.value = await apiSend<Integration>(`/api/integrations/${id}/pause`, 'POST', await csrf(), {})
     replaceCurrent()
   }
 
   async function resume(id: string): Promise<void> {
-    current.value = await apiSend<Integration>(`/api/integrations/${id}/resume`, 'POST', csrf(), {})
+    current.value = await apiSend<Integration>(`/api/integrations/${id}/resume`, 'POST', await csrf(), {})
     replaceCurrent()
   }
 
   async function test(id: string): Promise<void> {
-    await apiSend(`/api/integrations/${id}/test`, 'POST', csrf(), {})
+    await apiSend(`/api/integrations/${id}/test`, 'POST', await csrf(), {})
     await loadOne(id)
   }
 
   async function syncNow(id: string, resource: string): Promise<void> {
-    await apiSend(`/api/integrations/${id}/sync`, 'POST', csrf(), {
+    await apiSend(`/api/integrations/${id}/sync`, 'POST', await csrf(), {
       resource,
       mode: 'incremental',
     })
@@ -92,14 +94,14 @@ export const useIntegrationsStore = defineStore('integrations', () => {
     const started = await apiSend<{ authorization_url: string }>(
       `/api/integrations/${id}/connect`,
       'POST',
-      csrf(),
+      await csrf(),
       {},
     )
     return started.authorization_url
   }
 
   async function remove(id: string): Promise<void> {
-    await apiSend(`/api/integrations/${id}`, 'DELETE', csrf())
+    await apiSend(`/api/integrations/${id}`, 'DELETE', await csrf())
     items.value = items.value.filter((item) => item.id !== id)
     if (current.value?.id === id) current.value = null
   }

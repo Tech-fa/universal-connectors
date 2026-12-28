@@ -18,10 +18,17 @@ export const useSessionStore = defineStore('session', () => {
     return state.value
   }
 
-  async function signOut(): Promise<void> {
-    await apiSend('/api/auth/sign-out', 'POST', csrfToken.value, {})
-    state.value = { signed_in: false, setup_required: false }
+  async function ensure(): Promise<SessionState> {
+    if (!loaded.value) return load()
+    return state.value
   }
 
-  return { state, loaded, signedIn, email, csrfToken, load, signOut }
+  async function signOut(): Promise<void> {
+    await ensure()
+    await apiSend('/api/auth/sign-out', 'POST', csrfToken.value, {})
+    state.value = { signed_in: false, setup_required: false }
+    loaded.value = true
+  }
+
+  return { state, loaded, signedIn, email, csrfToken, load, ensure, signOut }
 })

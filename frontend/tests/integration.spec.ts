@@ -109,3 +109,42 @@ it('pauses, resumes, syncs and deletes after confirmation', async () => {
   )
   expect(router.currentRoute.value.path).toBe('/')
 })
+
+it('loads the session CSRF token before pause when the session answer is slow', async () => {
+  let status = 'active'
+  const csrfHeaders: string[] = []
+
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), 'http://localhost')
+      const method = (init?.method ?? 'GET').toUpperCase()
+      if (url.pathname === '/api/auth/session') {
+        await new Promise((resolve) => setTimeout(resolve, 40))
+        return json(signedInSession)
+      }
+      if (url.pathname === `/api/integrations/${INTEGRATION_ID}` && method === 'GET') {
+        return json(integration(status))
+      }
+      if (url.pathname === `/api/integrations/${INTEGRATION_ID}/sync-runs`) {
+        return json({ items: [], next_cursor: null })
+      }
+      if (url.pathname === '/api/connectors/demo') return json(connector)
+      if (url.pathname === `/api/integrations/${INTEGRATION_ID}/pause` && method === 'POST') {
+        csrfHeaders.push(new Headers(init?.headers).get('X-CSRF-Token') ?? '')
+        status = 'paused'
+        return json(integration(status))
+      }
+      return json({ error: { code: 'not_found', message: 'No such path.', hint: 'Check the path.' } }, 404)
+    }),
+  )
+
+  const { wrapper } = await mountApp(`/integrations/${INTEGRATION_ID}`)
+  const pause = wrapper.findAll('button').find((button) => button.text() === 'Pause')
+  await pause!.trigger('click')
+  await flushPromises()
+  await new Promise((resolve) => setTimeout(resolve, 80))
+  await flushPromises()
+  expect(csrfHeaders).toEqual(['csrf-token'])
+  expect(wrapper.text()).toContain('Paused')
+})

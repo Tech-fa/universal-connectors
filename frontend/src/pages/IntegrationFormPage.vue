@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import ApiError from '../components/ApiError.vue'
 import { useConnectorsStore } from '../stores/connectors'
@@ -13,7 +13,7 @@ const loading = ref(true)
 const editing = computed(() => Boolean(route.params.id))
 const title = computed(() => (editing.value ? 'Edit integration' : 'Start integration'))
 
-onMounted(async () => {
+async function load() {
   loading.value = true
   if (editing.value) {
     await integrations.loadOne(String(route.params.id))
@@ -24,7 +24,18 @@ onMounted(async () => {
     await connectors.loadOne(String(route.params.slug))
   }
   loading.value = false
+}
+
+onMounted(() => {
+  void load()
 })
+
+watch(
+  () => [route.params.id, route.params.slug],
+  () => {
+    void load()
+  },
+)
 </script>
 
 <template>
