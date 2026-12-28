@@ -1,12 +1,14 @@
 # Integrations
 
-An integration is one configured instance of a connector. One connector can have many, for example one per account. Each integration has a UUID id used in its URLs, the connector slug, a name, a status, its non-secret settings, its encrypted secrets, created and updated times, the last sync time and the last error. A new integration is stored with status `active`. The connector of a saved integration cannot be changed. See [`backend/app/integrations/models.py`](../../backend/app/integrations/models.py).
+An integration is one configured instance of a connector. One connector can have many, for example one per account. Each integration has a UUID id used in its URLs, the connector slug, a name, a status, its non-secret settings, its encrypted secrets, created and updated times, the last sync time and the last error. The connector of a saved integration cannot be changed. See [`backend/app/integrations/models.py`](../../backend/app/integrations/models.py) and [Statuses](statuses.md).
 
-A signed-in admin, or an API key with `manage` and reach to that connector, creates an integration with `POST /api/integrations`. The body names the connector, the settings object, and optionally a name. When the name is left out, the connector's name is stored. A key limited to integration ids cannot create a new integration. See [`backend/app/integrations/routes.py`](../../backend/app/integrations/routes.py), [`backend/app/auth/scopes.py`](../../backend/app/auth/scopes.py), [`backend/app/integrations/store.py`](../../backend/app/integrations/store.py), and [Idempotency-Key](idempotency.md).
+A signed-in admin, or an API key with `manage` and reach to that connector, creates an integration with `POST /api/integrations`. The body names the connector, the settings object, and optionally a name. When the name is left out, the connector's name is stored. Send `draft: true` to save a form that is still missing required fields. A later `draft: true` change is accepted only while the integration is still a draft. A key limited to integration ids cannot create a new integration. See [`backend/app/integrations/routes.py`](../../backend/app/integrations/routes.py), [`backend/app/auth/scopes.py`](../../backend/app/auth/scopes.py), [`backend/app/integrations/store.py`](../../backend/app/integrations/store.py), and [Idempotency-Key](idempotency.md).
 
 `GET /api/integrations` lists integrations, newest first, and pages like every [list](api-responses.md#lists). It takes the filters `connector` and `status`. `GET /api/integrations/{id}` reads one. Both need `read` and reach to the integrations they return. A key limited to some ids or to one connector slug sees only those integrations. See [`backend/app/integrations/routes.py`](../../backend/app/integrations/routes.py).
 
-`PATCH /api/integrations/{id}` changes the name, the settings, or both. It needs `manage` and reach to that integration. The create, change, and `POST /api/integrations/{id}/test` calls accept `Idempotency-Key`.
+`PATCH /api/integrations/{id}` changes the name, the settings, or both. It needs `manage` and reach to that integration. The create, change, test, pause, and resume calls accept `Idempotency-Key`.
+
+The server checks settings against the connector form. A submit needs every required field. A draft may leave required fields empty. A value that is filled in is still checked for type, length, pattern, range, and listed options. Each problem is one entry in the 422 `validation_failed` details. See [`backend/app/integrations/store.py`](../../backend/app/integrations/store.py).
 
 If the connector is not enabled, the save is refused with 404 `connector_not_found`. Settings that the database cannot store are refused with 422 `validation_failed`. An unknown id is 404 `integration_not_found`. A PATCH that names a different connector is 400 `invalid_request`.
 
@@ -14,15 +16,17 @@ Fields marked secret on the connector form are encrypted before they are stored.
 
 No API answer contains a secret value. A secret field is returned as `{ "set": true }` or `{ "set": false }`. When the secret is a string of 12 characters or more, the answer also includes `last4`, the last four characters. A file secret shows only whether it is set. See [Secrets](secrets.md).
 
-On change, a secret field that is left out or sent empty keeps its current value. Sending back the `{set, last4}` object from a read also keeps the current value. A new value replaces it. Sending `null` clears an optional secret. Changing settings re-runs the connection test and returns its result.
+On change, a secret field that is left out or sent empty keeps its current value. Sending back the `{set, last4}` object from a read also keeps the current value. A new value replaces it. Sending `null` clears an optional secret. Changing settings on a submit re-runs the connection test and returns its result. A draft change does not.
 
 A migration encrypts secret fields that were already saved as plain JSON. See [`backend/alembic/versions/0008_integration_secrets.py`](../../backend/alembic/versions/0008_integration_secrets.py). A later migration adds the name, last sync time and last error. See [`backend/alembic/versions/0011_integration_fields.py`](../../backend/alembic/versions/0011_integration_fields.py).
 
-A paused or disconnected integration cannot be used on `/{slug}-integration/{integration_id}/`. Those calls return 409. See [Statuses](statuses.md).
+A draft, connecting, paused, or disconnected integration cannot be used on `/{slug}-integration/{integration_id}/`. Those calls return 409. An integration in `error` stays callable. See [Statuses](statuses.md).
 
-After the save, the connector's connection test runs with a copy of those settings. The result is stored on the integration and returned in the save response, together with the public settings. See [`backend/app/integrations/store.py`](../../backend/app/integrations/store.py) and [`backend/app/connectors/connection.py`](../../backend/app/connectors/connection.py).
+`POST /api/integrations/{id}/pause` pauses an active or error integration. `POST /api/integrations/{id}/resume` puts a paused integration back to `active`. Both need `manage` and reach to that integration.
 
-`POST /api/integrations/{id}/test` runs the same test again for a saved integration. The caller needs `manage` and reach to that integration. See [`backend/app/integrations/routes.py`](../../backend/app/integrations/routes.py) and [`backend/app/auth/scopes.py`](../../backend/app/auth/scopes.py).
+After a submit, the connector's connection test runs with a copy of those settings, unless the connector uses OAuth and the integration has no access token yet. A draft save does not run the test. The result is stored on the integration and returned in the save response, together with the public settings. See [`backend/app/integrations/store.py`](../../backend/app/integrations/store.py) and [`backend/app/connectors/connection.py`](../../backend/app/connectors/connection.py).
+
+`POST /api/integrations/{id}/test` runs the same test again for a saved integration that is not a draft or connecting. The caller needs `manage` and reach to that integration. A passed test moves `error` back to `active`. A failed test moves `active` to `error`. See [`backend/app/integrations/routes.py`](../../backend/app/integrations/routes.py) and [`backend/app/auth/scopes.py`](../../backend/app/auth/scopes.py).
 
 If the connector's test raises, the API does not return the exception text, because that text can contain a token. It returns the error type instead. See [`backend/app/connectors/connection.py`](../../backend/app/connectors/connection.py).
 

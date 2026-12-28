@@ -36,6 +36,7 @@ class LoadedConnector:
     jobs: list[ConnectorJob]
     connection_test: Any
     module: str
+    oauth: bool = False
 
 
 @dataclass
@@ -154,6 +155,7 @@ def _load_one(module_path: str) -> tuple[LoadedConnector | None, DisabledConnect
             jobs=list(module.jobs),
             connection_test=module.connection_test,
             module=module_path,
+            oauth=bool(getattr(module, "oauth", False)),
         ),
         None,
     )

@@ -11,6 +11,7 @@ from app.auth.scopes import check_new_integration, current_api_key, require_inte
 from app.db import get_session_factory
 from app.idempotency import require_idempotency
 from app.integrations.models import Integration
+from app.integrations.status import pause_integration, resume_integration
 from app.integrations.store import (
     get_integration,
     save_integration,
@@ -50,12 +51,14 @@ class IntegrationSaveRequest(BaseModel):
     connector_slug: str
     settings: dict[str, Any] = Field(default_factory=dict)
     name: str | None = None
+    draft: bool = False
 
 
 class IntegrationPatchRequest(BaseModel):
     name: str | None = None
     settings: dict[str, Any] | None = None
     connector_slug: str | None = None
+    draft: bool = False
 
 
 @router.get("", dependencies=[Depends(require_permission("read"))])
@@ -84,7 +87,12 @@ def list_integrations(
 )
 def create_integration(body: IntegrationSaveRequest, request: Request) -> dict[str, Any]:
     check_new_integration(request, body.connector_slug)
-    integration, result = save_integration(body.connector_slug, body.settings, name=body.name)
+    integration, result = save_integration(
+        body.connector_slug,
+        body.settings,
+        name=body.name,
+        draft=body.draft,
+    )
     request.state.integration_id = integration.id
     set_integration_id(str(integration.id))
     return serialize_integration(integration, test=result)
@@ -107,6 +115,7 @@ def change_integration(integration_id: UUID, body: IntegrationPatchRequest) -> d
         name=body.name,
         settings=body.settings,
         connector_slug=body.connector_slug,
+        draft=body.draft,
     )
     if body.settings is not None:
         return serialize_integration(integration, test=result)
@@ -120,3 +129,21 @@ def change_integration(integration_id: UUID, body: IntegrationPatchRequest) -> d
 def test_integration(integration_id: UUID) -> dict[str, Any]:
     set_integration_id(str(integration_id))
     return test_saved_integration(integration_id)
+
+
+@router.post(
+    "/{integration_id}/pause",
+    dependencies=[Depends(require_integration("manage")), Depends(require_idempotency)],
+)
+def pause(integration_id: UUID) -> dict[str, Any]:
+    set_integration_id(str(integration_id))
+    return serialize_integration(pause_integration(integration_id))
+
+
+@router.post(
+    "/{integration_id}/resume",
+    dependencies=[Depends(require_integration("manage")), Depends(require_idempotency)],
+)
+def resume(integration_id: UUID) -> dict[str, Any]:
+    set_integration_id(str(integration_id))
+    return serialize_integration(resume_integration(integration_id))

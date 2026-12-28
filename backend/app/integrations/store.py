@@ -6,16 +6,23 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
+from jsonschema import Draft202012Validator
 from sqlalchemy import update
 from sqlalchemy.exc import DataError
 
 from app.connectors.connection import run_connection_test
-from app.connectors.registry import get_enabled
+from app.connectors.registry import LoadedConnector, get_enabled
 from app.db import get_session_factory
 from app.errors import ApiError
 from app.integrations.models import Integration
+from app.integrations.status import apply_submit_status, set_status
 from app.logging import set_integration_id
-from app.vault import decrypt_integration_settings, secret_field_names, store_form_secrets
+from app.vault import (
+    IntegrationSecret,
+    decrypt_integration_settings,
+    secret_field_names,
+    store_form_secrets,
+)
 
 MAX_NAME_LENGTH = 255
 LAST4_MIN_LENGTH = 12
@@ -27,8 +34,9 @@ def save_integration(
     *,
     integration_id: uuid.UUID | None = None,
     name: str | None = None,
-) -> tuple[Integration, dict[str, Any]]:
-    """Save settings, then run the connector connection test."""
+    draft: bool = False,
+) -> tuple[Integration, dict[str, Any] | None]:
+    """Save settings. A submit then runs the connector connection test."""
 
     connector = get_enabled(connector_slug)
     if connector is None:
@@ -38,19 +46,20 @@ def save_integration(
     session = get_session_factory()()
     try:
         if integration_id is None:
+            to_store = dict(settings)
+            validate_form_settings(connector, to_store, draft=draft)
             integration = Integration(
                 id=uuid.uuid4(),
                 connector_slug=connector_slug,
                 name=_stored_name(name, connector.name),
                 settings={},
                 last_test=None,
-                status="active",
+                status="",
                 created_at=now,
                 updated_at=now,
             )
             session.add(integration)
             session.flush()
-            to_store = dict(settings)
         else:
             existing = session.get(Integration, integration_id)
             if existing is None:
@@ -61,11 +70,18 @@ def save_integration(
                     "The connector of an integration cannot be changed.",
                     hint="Create a new integration for the other connector.",
                 )
+            if draft and existing.status != "draft":
+                raise ApiError(
+                    "conflict",
+                    "Only a draft integration can be saved as a draft.",
+                    hint="Submit the form, or keep saving while the integration is still a draft.",
+                )
             integration = existing
             if name is not None:
                 integration.name = _stored_name(name, integration.name)
             integration.updated_at = now
             to_store = merge_settings(integration, settings)
+            validate_form_settings(connector, to_store, draft=draft)
 
         integration.settings = store_form_secrets(
             session,
@@ -88,9 +104,7 @@ def save_integration(
         session.close()
 
     set_integration_id(str(integration.id))
-    result = _test_and_store(integration)
-    integration.last_test = result
-    return integration, result
+    return _finish_save(integration, connector, draft=draft)
 
 
 def update_integration(
@@ -99,6 +113,7 @@ def update_integration(
     name: str | None = None,
     settings: dict[str, Any] | None = None,
     connector_slug: str | None = None,
+    draft: bool = False,
 ) -> tuple[Integration, dict[str, Any] | None]:
     """Change name and/or settings. Settings changes re-run the connection test."""
 
@@ -120,7 +135,13 @@ def update_integration(
         )
 
     if settings is not None:
-        saved, result = save_integration(slug, settings, integration_id=integration_id, name=name)
+        saved, result = save_integration(
+            slug,
+            settings,
+            integration_id=integration_id,
+            name=name,
+            draft=draft,
+        )
         return saved, result
 
     if name is None:
@@ -253,10 +274,16 @@ def test_saved_integration(integration_id: uuid.UUID) -> dict[str, Any]:
 
     with get_session_factory()() as session:
         integration = session.get(Integration, integration_id)
-    if integration is None:
-        raise ApiError("integration_not_found")
+        if integration is None:
+            raise ApiError("integration_not_found")
+        session.expunge(integration)
     set_integration_id(str(integration.id))
-    return _test_and_store(integration)
+    if integration.status in {"draft", "connecting"}:
+        raise ApiError("integration_not_ready")
+    result = _test_and_store(integration)
+    if integration.status not in {"paused", "disconnected"}:
+        apply_submit_status(integration.id, test_result=result, connecting=False)
+    return result
 
 
 def _test_and_store(integration: Integration) -> dict[str, Any]:
@@ -279,6 +306,101 @@ def _test_and_store(integration: Integration) -> dict[str, Any]:
             .values(last_test=result)
         )
     return result
+
+
+def _finish_save(
+    integration: Integration,
+    connector: LoadedConnector,
+    *,
+    draft: bool,
+) -> tuple[Integration, dict[str, Any] | None]:
+    if draft:
+        saved = set_status(
+            integration.id,
+            "draft",
+            reason="Saved as a draft.",
+            fix_hint="Fill in the required fields and submit the form.",
+        )
+        saved.last_test = integration.last_test
+        return saved, None
+
+    connecting = connector.oauth and not _has_oauth_token(integration.id)
+    if connecting:
+        saved = apply_submit_status(integration.id, test_result=None, connecting=True)
+        saved.last_test = integration.last_test
+        return saved, None
+
+    result = _test_and_store(integration)
+    if integration.status in {"paused", "disconnected"}:
+        integration.last_test = result
+        return integration, result
+    saved = apply_submit_status(integration.id, test_result=result, connecting=False)
+    saved.last_test = result
+    return saved, result
+
+
+def validate_form_settings(
+    connector: LoadedConnector,
+    settings: dict[str, Any],
+    *,
+    draft: bool,
+) -> None:
+    """Check settings against the connector form. Drafts may omit required fields."""
+
+    schema = dict(connector.form_schema)
+    properties = schema.get("properties") or {}
+    required = list(schema.get("required") or [])
+    problems: list[dict[str, str]] = []
+    present: dict[str, Any] = {}
+
+    for name in required:
+        if _is_empty(settings.get(name)):
+            if not draft:
+                problems.append({"field": name, "message": "This field is required."})
+
+    for name, value in settings.items():
+        if name not in properties or _is_empty(value):
+            continue
+        present[name] = value
+
+    check_schema = dict(schema)
+    check_schema["required"] = []
+    validator = Draft202012Validator(check_schema)
+    for error in validator.iter_errors(present):
+        field = str(error.path[0]) if error.path else "settings"
+        problems.append({"field": field, "message": error.message})
+
+    for name, value in present.items():
+        field_schema = properties.get(name) or {}
+        hints = field_schema.get("x-ui") or {}
+        options = hints.get("options")
+        field_type = hints.get("type")
+        if field_type == "select" and isinstance(options, list) and value not in options:
+            problems.append({"field": name, "message": "Choose one of the listed options."})
+        if field_type == "multi-select" and isinstance(options, list) and isinstance(value, list):
+            if any(item not in options for item in value):
+                problems.append({"field": name, "message": "Choose only the listed options."})
+
+    unique: list[dict[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for problem in problems:
+        key = (problem["field"], problem["message"])
+        if key in seen:
+            continue
+        seen.add(key)
+        unique.append(problem)
+    if unique:
+        raise ApiError("validation_failed", details=unique)
+
+
+def _is_empty(value: Any) -> bool:
+    return value is None or value == "" or value == []
+
+
+def _has_oauth_token(integration_id: uuid.UUID) -> bool:
+    with get_session_factory()() as session:
+        row = session.get(IntegrationSecret, (integration_id, "oauth_access_token"))
+        return row is not None
 
 
 def _stored_name(name: str | None, fallback: str) -> str:

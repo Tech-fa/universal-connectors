@@ -117,6 +117,11 @@ ERROR_CODES: dict[str, ErrorCode] = {
     "integration_paused": ErrorCode(
         409, "The integration is paused.", "Ask an admin to resume the integration, then try again."
     ),
+    "integration_not_ready": ErrorCode(
+        409,
+        "The integration is not ready.",
+        "Finish the form or complete the provider connection, then try again.",
+    ),
     "integration_disconnected": ErrorCode(
         409,
         "The integration is disconnected.",
