@@ -14,6 +14,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import Match
 
+from app.agent_guide import install_agent_guide
 from app.api_keys import router as api_keys_router
 from app.auth import auth_middleware, bootstrap_admin
 from app.auth import router as auth_router
@@ -78,6 +79,7 @@ app = FastAPI(
 )
 install_api_docs(app)
 install_integration_docs(app)
+install_agent_guide(app)
 app.add_middleware(IdempotencyMiddleware)
 app.middleware("http")(auth_middleware)
 app.middleware("http")(security_middleware)
@@ -302,6 +304,8 @@ async def unknown_api_path(path: str, request: Request) -> None:
 
 def is_reserved_path(path: str) -> bool:
     if path == "/openapi.json" or path.startswith("/openapi.json/"):
+        return True
+    if path == "/llms.txt" or path.startswith("/llms.txt/"):
         return True
     for prefix in RESERVED_PREFIXES:
         if path == prefix or path.startswith(prefix + "/"):

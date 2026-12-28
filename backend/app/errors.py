@@ -80,6 +80,11 @@ ERROR_CODES: dict[str, ErrorCode] = {
         "The API key is missing a scope.",
         "Use an API key that has the scope in details.missing_scope, or ask an admin to create one.",
     ),
+    "provider_scope_missing": ErrorCode(
+        403,
+        "The provider did not grant a required scope.",
+        "Connect the account again and grant the scope named in details.missing_scope.",
+    ),
     "not_found": ErrorCode(
         404, "There is nothing at this path.", "Check the path against the API description at /openapi.json."
     ),

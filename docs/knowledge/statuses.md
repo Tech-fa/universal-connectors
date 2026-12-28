@@ -45,7 +45,7 @@ A key's status is computed when it is read. See `key_status` in [`backend/app/ap
 
 ## Connection tests
 
-A connection test result is either `{ "ok": true }` or `{ "ok": false, "problems": [...] }`. Each problem has a field name, a message, and a hint. See [`backend/app/connectors/connection.py`](../../backend/app/connectors/connection.py).
+A connection test result is either `{ "ok": true }` or `{ "ok": false, "problems": [...] }`. Each problem has a field name, a message, and a hint. A passing result may also carry extra fields the connector returns, such as the Gmail address, the message count, and Pub/Sub `warnings`. Each warning has a field name, a message, and a hint. See [`backend/app/connectors/connection.py`](../../backend/app/connectors/connection.py).
 
 The last result is stored on the integration as `last_test`. See [`backend/app/integrations/models.py`](../../backend/app/integrations/models.py).
 

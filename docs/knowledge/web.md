@@ -31,7 +31,7 @@ On `/keys` a person can create a key, copy it while the one-time window is open,
 
 ## Integration actions
 
-On `/integrations/{id}` a person can pause, resume, sync now, test the connection, reconnect an OAuth account, edit, or delete. Delete asks for confirmation first. After delete is accepted, the app returns to the dashboard. If the integration address is opened while the job is still removing it, the page shows deleting, and pause, resume, sync, test, reconnect, edit and delete are not offered. Sync now starts an incremental run of the connector's first declared resource. After OAuth, the provider returns the browser to `/api/oauth/callback`, which shows Connected or Could not connect. See [Integrations](integrations.md).
+On `/integrations/{id}` a person can pause, resume, sync now, test the connection, reconnect an OAuth account, edit, or delete. Delete asks for confirmation first. After delete is accepted, the app returns to the dashboard. If the integration address is opened while the job is still removing it, the page shows deleting, and pause, resume, sync, test, reconnect, edit and delete are not offered. Sync now starts an incremental run of the connector's first declared resource. After a passing Gmail test, the page shows the connected address and message count. A Pub/Sub warning from that test is shown with its fix hint, and the integration stays usable. After OAuth, the provider returns the browser to `/api/oauth/callback`, which shows Connected or Could not connect. See [Integrations](integrations.md).
 
 ## Data tab
 
