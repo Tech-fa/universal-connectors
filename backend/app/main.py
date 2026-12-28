@@ -34,6 +34,7 @@ from app.jobs import start_worker, stop_worker, worker_running
 from app.logging import configure_logging
 from app.oauth import CONNECTED_PAGE
 from app.openapi import install_api_docs
+from app.openapi_integration import install_integration_docs
 from app.pagination import ListPage, PageOf, PageParams, paginate_items
 from app.request_id import RequestIdMiddleware
 from app.security_headers import security_middleware
@@ -76,6 +77,7 @@ app = FastAPI(
     responses={"default": {"model": ErrorBody, "description": "Any error"}},
 )
 install_api_docs(app)
+install_integration_docs(app)
 app.add_middleware(IdempotencyMiddleware)
 app.middleware("http")(auth_middleware)
 app.middleware("http")(security_middleware)

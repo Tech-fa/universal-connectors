@@ -13,7 +13,7 @@ These pages describe the product as the code works now. They are written for a p
 - [Secrets](secrets.md) — how integration secrets are encrypted, and how master keys rotate.
 - [API keys](api-keys.md) — creating, listing, rotating, and revoking keys.
 - [Errors, request ids and paging](api-responses.md) — the one error shape, the list of error codes, `X-Request-Id`, and how lists page.
-- [API documentation](api-docs.md) — what `/openapi.json`, `/docs` and `/redoc` cover, and what each operation must say.
+- [API documentation](api-docs.md) — what `/openapi.json`, `/docs` and `/redoc` cover, the docs of one integration, and what each operation must say.
 - [Idempotency-Key](idempotency.md) — how a retried write with the same key returns the first answer.
 - [API call log](call-log.md) — what is recorded for each API call, who can read it, and how long it is kept.
 - [Logs](logs.md) — JSON log lines, request, integration and job ids, and secret redaction.

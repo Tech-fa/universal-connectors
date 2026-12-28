@@ -1,6 +1,6 @@
 # API call log
 
-Every call to `/api` and to `/{slug}-integration/` leaves one row in the `api_call_log` table, whether it succeeds, is refused, or fails. `GET /api/health` is not logged. Pages of the web app and the API docs are not logged. See [`backend/app/call_log/middleware.py`](../../backend/app/call_log/middleware.py) and [`backend/app/call_log/models.py`](../../backend/app/call_log/models.py).
+Every call to `/api` and to `/{slug}-integration/` leaves one row in the `api_call_log` table, whether it succeeds, is refused, or fails. `GET /api/health` is not logged. Pages of the web app, `/docs`, `/redoc` and `/openapi.json` are not logged. Opening the docs of one integration is logged, because they are under `/{slug}-integration/`. See [`backend/app/call_log/middleware.py`](../../backend/app/call_log/middleware.py) and [`backend/app/call_log/models.py`](../../backend/app/call_log/models.py).
 
 ## What a row holds
 

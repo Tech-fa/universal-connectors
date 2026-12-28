@@ -72,6 +72,14 @@ export type StoredRecord = {
   data: Record<string, unknown> | null
 }
 
+/** The part of an integration's OpenAPI document that the API tab shows. */
+export type IntegrationDocument = {
+  paths: Record<
+    string,
+    Record<string, { summary: string; 'x-codeSamples'?: { label: string; source: string }[] }>
+  >
+}
+
 export type SyncRun = {
   id: string
   job_type: string

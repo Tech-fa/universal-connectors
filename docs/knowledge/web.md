@@ -12,7 +12,7 @@ The server returns `index.html` for these addresses. Sign-in and first-run setup
 | `/` | Dashboard: integration counts by status, recent errors with the reason and the fix hint, and a list of integrations. |
 | `/connectors` | Catalogue of enabled connectors, each with a Start button. |
 | `/connectors/{slug}/start` | Start an integration. The form is drawn from the connector schema. |
-| `/integrations/{id}` | One integration: status, sync runs, stored data, and a placeholder for API examples. |
+| `/integrations/{id}` | One integration: status, sync runs, stored data, and API examples. |
 | `/integrations/{id}/edit` | Edit an integration. The same schema form is used, with saved secrets shown as set. |
 | `/keys` | API keys: create, list, revoke and rotate. A new key is shown once. |
 | `/activity` | Activity log. |
@@ -40,3 +40,7 @@ The Data tab on `/integrations/{id}` lists that integration's stored records. Ea
 The table columns are the first five declared fields of that resource. Filters are built from the declared filterable fields and their types: a string or string list uses `contains`, and a number, boolean, or datetime uses equality. Search is offered only when the resource declares searchable fields. Load more asks for the next cursor page.
 
 Opening a record shows its full JSON as formatted text, never as HTML. Copy puts that JSON on the clipboard. Records cannot be changed from this tab. The page reads `GET /api/integrations/{id}/resources`, `GET /api/integrations/{id}/records/{resource}`, and `GET /api/integrations/{id}/records/{resource}/{external_id}`. See [Stored records](records.md).
+
+## API tab
+
+The API tab on `/integrations/{id}` shows one curl command for each endpoint of the integration, and one for each resource on the record endpoints. Copy puts the command on the clipboard. The person then replaces `YOUR_API_KEY` with an API key that reaches the integration. The tab links to the API keys page, and to the docs of the integration, which open in a new tab. The commands come from the integration's OpenAPI document. See [`frontend/src/pages/IntegrationApi.vue`](../../frontend/src/pages/IntegrationApi.vue) and [API documentation](api-docs.md#the-docs-of-one-integration).

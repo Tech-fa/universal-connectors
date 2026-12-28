@@ -6,7 +6,7 @@ The API describes itself, so that a program such as an AI agent can use it with 
 - `/docs` — the same description in Swagger UI.
 - `/redoc` — the same description in ReDoc.
 
-All three open without a session or an API key. The app serves the Swagger UI and ReDoc files itself, from [`backend/app/api_docs/`](../../backend/app/api_docs/README.md), so the pages need no other host and their security policy names none.
+These three open without a session or an API key. The app serves the Swagger UI and ReDoc files itself, from [`backend/app/api_docs/`](../../backend/app/api_docs/README.md), so the pages need no other host and their security policy names none.
 
 ## What it covers
 
@@ -31,6 +31,23 @@ Each [error code](api-responses.md#codes) is listed under its HTTP status, with 
 The record endpoints of a connector use the JSON Schema that the connector declares for each resource. They list one query parameter for each filterable field, `q` when a resource can be searched, and the allowed values of `sort`. The record paths under `/api/integrations/{integration_id}/` serve every connector, so they describe filters in general and point to `GET /api/integrations/{integration_id}/resources` for the field names.
 
 See [`backend/app/openapi.py`](../../backend/app/openapi.py).
+
+## The docs of one integration
+
+Each integration has its own description, cut out of the full one:
+
+- `/{slug}-integration/{id}/openapi.json` — only the endpoints of this integration.
+- `/{slug}-integration/{id}/docs` — the same in Swagger UI.
+
+They need a signed-in web session, or an API key with `read` that reaches the integration. They also open while the integration is a draft, paused, disconnected or being deleted, because they call nothing. An unknown id, or an id of another connector, is 404 `integration_not_found`.
+
+The id of the integration is filled into every path and example. Schemas that these endpoints do not use are left out. The server address is `PUBLIC_URL`. `x-resources` lists each resource that the connector declares, with its JSON Schema, its filterable fields with their type and operators, and its searchable fields. The introduction lists the same fields as text.
+
+Each operation has `x-codeSamples` with a curl command that can be copied. The command has `PUBLIC_URL`, the id, and the text `YOUR_API_KEY`; a real key is never filled in. It sends what is required and nothing else. A record endpoint has one command for each resource. The command that reads one record uses the id of the record that changed last, leaving out ids with a `/`, which that endpoint cannot read. Without such a record it uses a made-up id, and the answer is 404. An operation whose body is not JSON has no command. The [API tab](web.md#api-tab) of the web app shows these commands.
+
+A connector cannot serve its own `/docs` or `/openapi.json`, because the core answers those two paths.
+
+See [`backend/app/openapi_integration.py`](../../backend/app/openapi_integration.py).
 
 ## Documenting a new endpoint
 

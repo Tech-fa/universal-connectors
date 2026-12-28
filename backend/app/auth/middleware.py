@@ -14,6 +14,8 @@ from app.auth.service import CSRF_HEADER, load_session
 from app.errors import ApiError, error_response
 
 INTEGRATION_PATH = re.compile(r"^/[^/]+-integration(?:/|$)")
+# The docs of one integration. A browser opens them, so they also accept the web session.
+INTEGRATION_DOCS_PATH = re.compile(r"/[^/]+-integration/[^/]+/(?:openapi\.json|docs)")
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 PUBLIC_API = {
     ("GET", "/api/health"),
@@ -36,6 +38,10 @@ def needs_session(method: str, path: str) -> bool:
     if path == "/api/keys" or path.startswith("/api/keys/"):
         return True
     return (method, path) in SESSION_ONLY
+
+
+def is_integration_docs_path(path: str) -> bool:
+    return INTEGRATION_DOCS_PATH.fullmatch(path) is not None
 
 
 def _normalized_path(path: str) -> str:
@@ -77,8 +83,10 @@ async def auth_middleware(request: Request, call_next: RequestResponseEndpoint) 
         request.state.api_key_id = request.state.api_key.id
         return await call_next(request)
 
-    # The web session is for the management API only. Connector endpoints need a key.
-    auth_session = None if is_connector_path else load_session(request)
+    # The web session is for the management API and the docs of an integration. Connector endpoints need a key.
+    # The scope has the path that the router matches.
+    is_docs = request.method == "GET" and is_integration_docs_path(request.scope["path"])
+    auth_session = load_session(request) if is_docs or not is_connector_path else None
     if auth_session is None:
         return error_response(request, invalid_api_key())
 

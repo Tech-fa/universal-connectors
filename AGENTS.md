@@ -14,6 +14,7 @@ How the product behaves is in [docs/knowledge/](docs/knowledge/README.md).
 - `backend/app/db.py` — SQLAlchemy 2 engine and session bound to `DATABASE_URL`.
 - `backend/app/errors.py` — `ApiError`, the documented error-code list `ERROR_CODES`, and the handlers that give every error one JSON shape.
 - `backend/app/openapi.py` — builds `/openapi.json` and serves `/docs` and `/redoc` with the files in `backend/app/api_docs/`. Access, idempotency and common error codes come from each route's dependencies.
+- `backend/app/openapi_integration.py` — `/{slug}-integration/{id}/openapi.json` and `/docs` for one integration, cut out of the full document, with curl commands in `x-codeSamples`.
 - `backend/app/endpoint_docs.py` — `endpoint_docs(...)`, the rest of a route's documentation. The kit exposes it.
 - `backend/app/idempotency.py` — `Idempotency-Key` store, the `require_idempotency` dependency, and the daily clean-up of rows older than 24 hours. The kit exposes the dependency as `require_idempotency`.
 - `backend/app/request_id.py` — the outermost middleware. It sets `request.state.request_id` and the `X-Request-Id` response header.
@@ -81,7 +82,7 @@ The project suite starts `postgres:16` with Docker. To run the database tests wi
 - A connector may import only `app.kit` and its own package. It must not import other `app` modules or another connector.
 - Add a connector by adding `backend/app/connectors/<slug>/` and one line in `CONNECTORS` in `backend/app/connectors/registry.py`. Core code stays unchanged.
 - Cookie-authenticated writes to `/api` need the `X-CSRF-Token` header.
-- API keys are sent as `Authorization: Bearer` or `X-API-Key`. Connector paths accept a key only, not a web session.
+- API keys are sent as `Authorization: Bearer` or `X-API-Key`. Connector paths accept a key only, not a web session. The exceptions are `GET /{slug}-integration/{id}/openapi.json` and `/docs`, which accept both.
 - Every new `/api` or `/{slug}-integration` route must declare its scope with `require_permission`, `require_integration`, `require_all_integrations`, or `require_connector`.
 - Every `/api` or `/{slug}-integration` route passes `endpoint_docs(...)` to its decorator, and every parameter, body field and response field has a `description` and `examples`. `backend/tests/test_openapi_quality.py` names what is missing.
 - Raise `ApiError` with a code from `ERROR_CODES` for every refused call. A new code also needs a row in `docs/knowledge/api-responses.md`; a test compares the two.

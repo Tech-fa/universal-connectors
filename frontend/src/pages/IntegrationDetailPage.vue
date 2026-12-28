@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import ApiError from '../components/ApiError.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import { ApiRequestError, asApiError } from '../api/client'
+import IntegrationApi from './IntegrationApi.vue'
 import IntegrationData from './IntegrationData.vue'
 import { statusLook } from '../status'
 import { useConnectorsStore } from '../stores/connectors'
@@ -297,8 +298,8 @@ function selectTab(id: TabId) {
         <IntegrationData :integration-id="integration.id" />
       </div>
 
-      <div v-show="tab === 'api'" id="panel-api" role="tabpanel" aria-labelledby="tab-api">
-        <p>Copy-ready API examples for this integration will be shown here.</p>
+      <div v-if="tab === 'api'" id="panel-api" role="tabpanel" aria-labelledby="tab-api">
+        <IntegrationApi :integration-id="integration.id" :connector-slug="integration.connector_slug" />
       </div>
     </template>
   </section>
