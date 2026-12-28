@@ -12,9 +12,11 @@ from urllib.parse import parse_qs, urlencode, urlparse
 
 from conftest import free_port
 
+GMAIL_PUSH_ACCOUNT = "gmail-api-push@system.gserviceaccount.com"
+
 
 class FakeGoogle:
-    """Authorize, token, tokeninfo, revoke, and Gmail profile for tests."""
+    """Authorize, token, tokeninfo, revoke, Gmail, and Pub/Sub for tests."""
 
     def __init__(self) -> None:
         self.email = "first.user@gmail.com"
@@ -26,6 +28,16 @@ class FakeGoogle:
         self.access_token = "gmail-access-token-uc58-plain"
         self.refresh_token = "gmail-refresh-token-uc58-plain"
         self.expires_in = 3600
+        self.messages_total = 1
+        self.gmail_error: dict[str, Any] | None = None
+        self.message_error: dict[str, Any] | None = None
+        self.refresh_invalid_grant = False
+        self.retry_after = "2"
+        self.pubsub_token = "pubsub-access-token-uc59"
+        self.topics: dict[str, dict[str, Any]] = {}
+        self.subscriptions: dict[str, dict[str, Any]] = {}
+        self.topic_iam: dict[str, list[dict[str, Any]]] = {}
+        self.gmail_calls: list[str] = []
         self._token_seq = 0
         self._codes: dict[str, dict[str, str]] = {}
         self._tokens: dict[str, dict[str, str]] = {}
@@ -95,23 +107,11 @@ class FakeGoogle:
                         },
                     )
                     return
-                if parsed.path == "/gmail/v1/users/me/profile":
-                    header = self.headers.get("Authorization", "")
-                    token = header.removeprefix("Bearer ").strip()
-                    with provider._lock:
-                        stored = provider._tokens.get(token)
-                        email = provider.email
-                    if stored is None:
-                        self._json(401, {"error": {"code": 401, "message": "Invalid Credentials"}})
-                        return
-                    self._json(
-                        200,
-                        {
-                            "emailAddress": stored.get("email") or email,
-                            "messagesTotal": 1,
-                            "threadsTotal": 1,
-                        },
-                    )
+                if parsed.path.startswith("/gmail/"):
+                    self._gmail(parsed.path)
+                    return
+                if parsed.path.startswith("/v1/"):
+                    self._pubsub_get(parsed.path)
                     return
                 self.send_error(404)
 
@@ -122,6 +122,9 @@ class FakeGoogle:
                 form = {key: values[0] for key, values in parse_qs(body).items()}
                 if parsed.path == "/revoke":
                     self._json(200, {"ok": True})
+                    return
+                if parsed.path.startswith("/gmail/"):
+                    self._gmail(parsed.path)
                     return
                 if parsed.path != "/token":
                     self.send_error(404)
@@ -146,10 +149,22 @@ class FakeGoogle:
                         if scope is None:
                             scope = stored.get("scope", "")
                     elif grant == "refresh_token":
-                        if form.get("refresh_token") != provider.refresh_token:
+                        if provider.refresh_invalid_grant or form.get("refresh_token") != provider.refresh_token:
                             self._json(400, {"error": "invalid_grant"})
                             return
                         scope = provider.granted_scopes or ""
+                    elif grant == "urn:ietf:params:oauth:grant-type:jwt-bearer":
+                        issued = provider.pubsub_token
+                        provider._tokens[issued] = {"scope": "pubsub", "email": "pubsub"}
+                        self._json(
+                            200,
+                            {
+                                "access_token": issued,
+                                "token_type": "Bearer",
+                                "expires_in": 3600,
+                            },
+                        )
+                        return
                     else:
                         self._json(400, {"error": "unsupported_grant_type"})
                         return
@@ -168,11 +183,89 @@ class FakeGoogle:
                     }
                 self._json(200, payload)
 
-            def _json(self, status: int, payload: dict[str, Any]) -> None:
+            def _gmail(self, path: str) -> None:
+                header = self.headers.get("Authorization", "")
+                token = header.removeprefix("Bearer ").strip()
+                with provider._lock:
+                    stored = provider._tokens.get(token)
+                    email = provider.email
+                    error = provider.gmail_error
+                    message_error = provider.message_error
+                    messages_total = provider.messages_total
+                    provider.gmail_calls.append(path)
+                    retry_after = provider.retry_after
+                if stored is None:
+                    self._json(401, {"error": {"code": 401, "message": "Invalid Credentials"}})
+                    return
+                if error is not None:
+                    status = int(error.get("status") or 400)
+                    headers = {}
+                    if status == 429 and retry_after:
+                        headers["Retry-After"] = str(retry_after)
+                    self._json(status, {"error": error.get("error") or error}, headers=headers)
+                    return
+                if path == "/gmail/v1/users/me/profile":
+                    self._json(
+                        200,
+                        {
+                            "emailAddress": stored.get("email") or email,
+                            "messagesTotal": messages_total,
+                            "threadsTotal": 1,
+                        },
+                    )
+                    return
+                if path.startswith("/gmail/v1/users/me/messages/") and path != "/gmail/v1/users/me/messages/send":
+                    if message_error is not None:
+                        status = int(message_error.get("status") or 404)
+                        self._json(status, {"error": message_error.get("error") or message_error})
+                        return
+                    message_id = path.rsplit("/", 1)[-1]
+                    self._json(200, {"id": message_id, "threadId": "t1"})
+                    return
+                if path == "/gmail/v1/users/me/messages":
+                    self._json(200, {"messages": [{"id": "m1"}], "resultSizeEstimate": 1})
+                    return
+                if path == "/gmail/v1/users/me/history":
+                    self._json(200, {"historyId": "1", "history": []})
+                    return
+                if path == "/gmail/v1/users/me/messages/send":
+                    self._json(200, {"id": "sent-1"})
+                    return
+                self.send_error(404)
+
+            def _pubsub_get(self, path: str) -> None:
+                resource = path.removeprefix("/v1/")
+                with provider._lock:
+                    topics = dict(provider.topics)
+                    subscriptions = dict(provider.subscriptions)
+                    topic_iam = {key: list(value) for key, value in provider.topic_iam.items()}
+                if resource.endswith(":getIamPolicy"):
+                    topic = resource[: -len(":getIamPolicy")]
+                    if topic not in topics:
+                        self._json(404, {"error": {"code": 404, "message": "Topic not found"}})
+                        return
+                    self._json(200, {"bindings": topic_iam.get(topic, [])})
+                    return
+                if resource in topics:
+                    self._json(200, topics[resource])
+                    return
+                if resource in subscriptions:
+                    self._json(200, subscriptions[resource])
+                    return
+                self._json(404, {"error": {"code": 404, "message": "Not found"}})
+
+            def _json(
+                self,
+                status: int,
+                payload: dict[str, Any],
+                headers: dict[str, str] | None = None,
+            ) -> None:
                 raw = json.dumps(payload).encode("utf-8")
                 self.send_response(status)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(raw)))
+                for key, value in (headers or {}).items():
+                    self.send_header(key, value)
                 self.end_headers()
                 self.wfile.write(raw)
 

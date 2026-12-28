@@ -39,4 +39,22 @@ Pub/Sub is not required to connect. If you fill it in later:
 3. Create a service account, grant it Pub/Sub subscribe rights, and download the JSON key.
 4. Save the project ID, topic, subscription, and JSON file on the form.
 
-This connector does not check Pub/Sub yet.
+The connection test reads the Gmail profile through the Gmail client. A passing test returns the connected address and the mailbox message count.
+
+If any Pub/Sub field is filled in, the test also checks that the topic exists, that the pull subscription exists, and that `gmail-api-push@system.gserviceaccount.com` may publish to the topic. Each failure has its own fix hint. A failed Pub/Sub check does not block the integration: the test still passes, the integration stays usable, and the result carries a warning. Until Pub/Sub works, the connector polls on the polling interval.
+
+## Quota and errors
+
+All Gmail calls go through one client. Google's quota page, checked on 28 December 2026 (page last updated 12 December 2026), sets **6,000 quota units per user per minute**. Method costs used by the client:
+
+| Method | Quota units |
+| --- | --- |
+| `getProfile` | 1 |
+| `messages.list` | 5 |
+| `history.list` | 2 |
+| `messages.get` | 20, or 60 when `format` is `full`, `raw`, or `html` |
+| `messages.send` | 100 |
+
+The specification named 250 units per user per second and 5 units for `messages.get`. Google's current numbers above are the ones this client uses. The limiter lives in memory. Syncs may use at most 80% of the per-user limit. Interactive API calls go ahead of syncs.
+
+A Gmail 429 or quota error is retried with backoff, up to 3 retries on an API call, then the answer is 429 `rate_limited` with `Retry-After`. A revoked or invalid grant marks the integration `disconnected` (`integration_disconnected`) with a reconnect hint. A missing scope is 403 `provider_scope_missing` and names the scope to add. An unknown message is 404 `not_found`.

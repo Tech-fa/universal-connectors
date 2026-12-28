@@ -4,6 +4,17 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from app.errors import ApiError
+
+__all__ = [
+    "ApiError",
+    "AuthError",
+    "ConnectorError",
+    "PermanentError",
+    "RateLimitError",
+    "RetryableError",
+]
+
 
 class ConnectorError(Exception):
     """Base error for connector failures."""

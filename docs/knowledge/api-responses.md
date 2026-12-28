@@ -46,6 +46,7 @@ If an error `message`, `hint` or `details` contains a secret that this request d
 | `forbidden` | 403 | A connector refused the call as not allowed. |
 | `invalid_csrf_token` | 403 | A write with a web session has no valid `X-CSRF-Token`. |
 | `scope_missing` | 403 | The API key lacks a scope. |
+| `provider_scope_missing` | 403 | The provider did not grant a scope the connector needs. `details.missing_scope` names the scope to add. |
 | `not_found` | 404 | No such path. |
 | `api_key_not_found` | 404 | No API key of this admin has this id. |
 | `connector_not_found` | 404 | No enabled connector has this slug. |
@@ -60,7 +61,7 @@ If an error `message`, `hint` or `details` contains a secret that this request d
 | `integration_deleting` | 409 | The integration is being deleted. |
 | `setup_already_complete` | 409 | The first admin already exists. |
 | `validation_failed` | 422 | Fields are missing or have the wrong type. |
-| `rate_limited` | 429 | Too many calls, such as failed sign-ins. |
+| `rate_limited` | 429 | Too many calls, such as failed sign-ins or a Gmail quota error after retries. The answer includes `Retry-After`. |
 | `internal_error` | 500 | The server failed. |
 | `service_unavailable` | 503 | The service is not ready, such as when the web app was not built. |
 

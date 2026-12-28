@@ -20,6 +20,7 @@ const savedName = ref('')
 const notice = ref('')
 const actionError = ref<ApiRequestError | null>(null)
 const fieldErrors = ref<Record<string, string>>({})
+const testWarnings = ref<{ field: string; message: string; hint: string }[]>([])
 const values = ref<Record<string, unknown>>({})
 const name = ref('')
 const savedId = ref<string | null>(null)
@@ -120,6 +121,7 @@ async function persist(draft: boolean, settings: Record<string, unknown>) {
   pending.value = true
   actionError.value = null
   fieldErrors.value = {}
+  testWarnings.value = []
   notice.value = ''
   try {
     const body = {
@@ -141,6 +143,8 @@ async function persist(draft: boolean, settings: Record<string, unknown>) {
     formRef.value?.markClean()
     applyTestProblems(saved.last_test)
     if (saved.test && saved.test.ok === false) applyTestProblems(saved.test)
+    const warnings = saved.test?.warnings ?? saved.last_test?.warnings ?? []
+    testWarnings.value = warnings
     notice.value = draft ? 'Draft saved.' : 'Saved.'
     return saved
   } catch (caught) {
@@ -180,6 +184,12 @@ async function onConnect(payload: { settings: Record<string, unknown> }) {
     <p v-if="loading" role="status">Loading…</p>
     <ApiError :error="integrations.error || connectors.error || actionError" />
     <p v-if="notice" role="status">{{ notice }}</p>
+    <div v-if="testWarnings.length" class="error-block">
+      <p v-for="warning in testWarnings" :key="warning.field + warning.message">
+        <span>{{ warning.message }}</span>
+        <span v-if="warning.hint" class="hint"> {{ warning.hint }}</span>
+      </p>
+    </div>
     <template v-if="!loading && connectors.current">
       <p>{{ connectors.current.name }}</p>
       <p v-if="integrations.current">

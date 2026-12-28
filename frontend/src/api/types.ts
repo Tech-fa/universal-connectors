@@ -26,9 +26,19 @@ export type LastTestProblem = {
   hint: string
 }
 
+export type LastTestWarning = {
+  field: string
+  message: string
+  hint: string
+}
+
 export type LastTest = {
   ok: boolean
   problems?: LastTestProblem[]
+  email?: string
+  address?: string
+  messages_total?: number
+  warnings?: LastTestWarning[]
 }
 
 export type Integration = {
