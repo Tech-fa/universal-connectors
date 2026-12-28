@@ -20,7 +20,22 @@ PUBLIC_API = {
     ("GET", "/api/auth/session"),
     ("POST", "/api/auth/sign-in"),
     ("POST", "/api/auth/setup"),
+    ("GET", "/api/oauth/callback"),
 }
+# Setup, sign-in, sign-out and API keys stay in the web app. A key cannot use them.
+SESSION_ONLY = {
+    ("POST", "/api/auth/setup"),
+    ("POST", "/api/auth/sign-in"),
+    ("POST", "/api/auth/sign-out"),
+}
+
+
+def needs_session(method: str, path: str) -> bool:
+    """True when this call is reserved for a signed-in person."""
+
+    if path == "/api/keys" or path.startswith("/api/keys/"):
+        return True
+    return (method, path) in SESSION_ONLY
 
 
 def _normalized_path(path: str) -> str:
@@ -35,12 +50,24 @@ async def auth_middleware(request: Request, call_next: RequestResponseEndpoint) 
     if not is_connector_path and not path.startswith("/api"):
         return await call_next(request)
 
-    if (request.method, path) in PUBLIC_API:
-        return await call_next(request)
-
     # A key that was sent decides the request, even when the browser also has a session.
     # No CSRF check: a browser never adds these headers by itself.
     full_key = presented_key(request)
+    if full_key is not None and needs_session(request.method, path):
+        try:
+            request.state.api_key = await run_in_threadpool(authenticate_api_key, full_key)
+        except ApiAuthError as exc:
+            request.state.api_key_id = exc.api_key_id
+            return error_response(request, exc)
+        request.state.api_key_id = request.state.api_key.id
+        return error_response(
+            request,
+            ApiError("forbidden", "This call needs a signed-in session.", hint="Sign in to the web app."),
+        )
+
+    if (request.method, path) in PUBLIC_API:
+        return await call_next(request)
+
     if full_key is not None:
         try:
             request.state.api_key = await run_in_threadpool(authenticate_api_key, full_key)

@@ -216,11 +216,10 @@ def test_secret_endpoints_refuse_the_header(api: KeyApi) -> None:
     assert _error_code(created) == "invalid_request"
 
     key = api.create_key("all", ("manage",))
-    manager = bearer(api.create_key("all", ("manage",)))
-    rotated = api.anonymous.post(
+    rotated = api.admin.post(
         f"/api/keys/{key['id']}/rotate",
         json={"grace_days": 0},
-        headers={**manager, "Idempotency-Key": "rotate-1"},
+        headers={**api.csrf, "Idempotency-Key": "rotate-1"},
     )
     assert rotated.status_code == 400, rotated.text
     assert _error_code(rotated) == "invalid_request"

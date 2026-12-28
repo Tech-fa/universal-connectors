@@ -94,8 +94,8 @@ def _connect(api: KeyApi, headers: dict[str, str], integration_id: str) -> None:
     parsed = urlparse(location)
     callback = parsed.path + (f"?{parsed.query}" if parsed.query else "")
     finished = api.anonymous.get(callback, headers=headers, follow_redirects=False)
-    assert finished.status_code == 302, finished.text
-    assert "oauth=connected" in finished.headers["location"]
+    assert finished.status_code == 200, finished.text
+    assert "Connected" in finished.text
     read = api.anonymous.get(f"/api/integrations/{integration_id}", headers=headers)
     assert read.status_code == 200, read.text
     assert read.json()["status"] == "active"

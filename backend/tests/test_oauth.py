@@ -100,7 +100,8 @@ def _finish(client: TestClient, callback_path: str, headers: dict[str, str] | No
 
 def _complete(api: KeyApi, headers: dict[str, str], integration_id: str) -> httpx.Response:
     callback = _provider_redirect(_connect_url(api, headers, integration_id))
-    finished = _finish(api.anonymous, callback, headers)
+    # The person who opened the consent page does not send the agent's key.
+    finished = _finish(api.anonymous, callback)
     return finished
 
 
@@ -152,9 +153,8 @@ def test_connect(api: KeyApi, provider: Any) -> None:
     assert redirect.endswith("/api/oauth/callback")
 
     finished = _complete(api, headers, created["id"])
-    assert finished.status_code == 302, finished.text
-    assert finished.headers["location"].startswith(f"/integrations/{created['id']}")
-    assert "oauth=connected" in finished.headers["location"]
+    assert finished.status_code == 200, finished.text
+    assert "Connected" in finished.text
 
     read = api.anonymous.get(f"/api/integrations/{created['id']}", headers=headers)
     assert read.status_code == 200, read.text
@@ -197,7 +197,7 @@ def test_state(api: KeyApi, provider: Any) -> None:
 
     used_callback = _provider_redirect(_connect_url(api, headers, created["id"]))
     first_use = _finish(api.anonymous, used_callback, headers)
-    assert first_use.status_code == 302, first_use.text
+    assert first_use.status_code == 200, first_use.text
     token_calls_after_use = provider.token_calls
     refused_used = _finish(api.anonymous, used_callback, headers)
 
@@ -222,7 +222,7 @@ def test_single_refresh(api: KeyApi, provider: Any) -> None:
     headers = _manage(api)
     created = _create(api, headers)
     finished = _complete(api, headers, created["id"])
-    assert finished.status_code == 302, finished.text
+    assert finished.status_code == 200, finished.text
     token_calls_after_connect = provider.token_calls
 
     from app.vault import encrypt_secret
@@ -250,7 +250,7 @@ def test_reconnect(api: KeyApi, provider: Any) -> None:
     headers = _manage(api)
     created = _create(api, headers)
     finished = _complete(api, headers, created["id"])
-    assert finished.status_code == 302, finished.text
+    assert finished.status_code == 200, finished.text
     integration_id = created["id"]
 
     provider.reject_refresh = True
@@ -269,7 +269,7 @@ def test_reconnect(api: KeyApi, provider: Any) -> None:
 
     provider.reject_refresh = False
     again = _complete(api, headers, integration_id)
-    assert again.status_code == 302, again.text
+    assert again.status_code == 200, again.text
     restored = api.anonymous.get(f"/api/integrations/{integration_id}", headers=headers)
     assert restored.status_code == 200, restored.text
     assert restored.json()["id"] == integration_id
@@ -280,7 +280,7 @@ def test_force_refresh_once(api: KeyApi, provider: Any) -> None:
     headers = _manage(api)
     created = _create(api, headers)
     finished = _complete(api, headers, created["id"])
-    assert finished.status_code == 302, finished.text
+    assert finished.status_code == 200, finished.text
     token_calls_after_connect = provider.token_calls
 
     from app.kit.context import set_vault_integration
@@ -309,9 +309,8 @@ def test_callback_provider_refusal_redirects(api: KeyApi, provider: Any) -> None
         parsed.path + "?" + "&".join(f"{key}={value}" for key, value in query.items()),
         headers,
     )
-    assert refused.status_code == 302, refused.text
-    assert refused.headers["location"].startswith(f"/integrations/{created['id']}")
-    assert "oauth=error" in refused.headers["location"]
+    assert refused.status_code == 200, refused.text
+    assert "Could not connect" in refused.text
     read = api.anonymous.get(f"/api/integrations/{created['id']}", headers=headers)
     assert read.json()["status"] == "connecting"
 
@@ -320,13 +319,13 @@ def test_paused_callback_keeps_paused(api: KeyApi, provider: Any) -> None:
     headers = _manage(api)
     created = _create(api, headers)
     finished = _complete(api, headers, created["id"])
-    assert finished.status_code == 302, finished.text
+    assert finished.status_code == 200, finished.text
 
     callback = _provider_redirect(_connect_url(api, headers, created["id"]))
     paused = api.anonymous.post(f"/api/integrations/{created['id']}/pause", headers=headers)
     assert paused.status_code == 200, paused.text
     leftover = _finish(api.anonymous, callback, headers)
-    assert leftover.status_code == 302, leftover.text
-    assert "oauth=error" in leftover.headers["location"]
+    assert leftover.status_code == 200, leftover.text
+    assert "Could not connect" in leftover.text
     read = api.anonymous.get(f"/api/integrations/{created['id']}", headers=headers)
     assert read.json()["status"] == "paused"

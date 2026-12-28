@@ -454,3 +454,20 @@ def test_lost_run_and_retry_recover(api: KeyApi) -> None:
     _run_due_jobs_now(api, retry_id)
     recovered_retry = _wait_for_runs(api, retry_id, count=1, status="succeeded")
     assert any(row["status"] == "succeeded" for row in recovered_retry)
+
+
+def test_list_sync_runs(api: KeyApi) -> None:
+    headers = _manage(api)
+    integration_id = api.create_integration("demo")
+    started = _sync(api, integration_id, mode="incremental", headers=headers)
+    assert started.status_code == 202, started.text
+    listed = api.anonymous.get(
+        f"/api/integrations/{integration_id}/sync-runs",
+        headers=_read(api),
+    )
+    assert listed.status_code == 200, listed.text
+    items = listed.json()["items"]
+    assert items
+    assert items[0]["id"] == started.json()["run_id"]
+    assert items[0]["resource"] == "message"
+    assert items[0]["mode"] == "incremental"

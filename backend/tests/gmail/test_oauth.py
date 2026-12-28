@@ -140,8 +140,8 @@ def test_connect(api: KeyApi, google: Any, access: str, expected: set[str]) -> N
     assert query["prompt"] == ["consent"]
     assert _requested_scopes(authorize_url) == expected
 
-    assert finished.status_code == 302, finished.text
-    assert "oauth=connected" in finished.headers["location"]
+    assert finished.status_code == 200, finished.text
+    assert "Connected" in finished.text
 
     read = api.anonymous.get(f"/api/integrations/{created['id']}", headers=headers)
     assert read.status_code == 200, read.text
@@ -154,13 +154,14 @@ def test_other_account(api: KeyApi, google: Any) -> None:
     google.email = FIRST_EMAIL
     created = _create(api, headers, {**OAUTH_SETTINGS, "access": "read_only"})
     _authorize, finished = _complete(api, headers, created["id"])
-    assert finished.status_code == 302, finished.text
+    assert finished.status_code == 200, finished.text
+    assert "Connected" in finished.text
     assert _saved_email(api, headers, created["id"]) == FIRST_EMAIL
 
     google.email = SECOND_EMAIL
     _authorize_again, refused = _complete(api, headers, created["id"])
-    assert refused.status_code == 302, refused.text
-    assert "oauth=error" in refused.headers["location"]
+    assert refused.status_code == 200, refused.text
+    assert "Could not connect" in refused.text
 
     read = api.anonymous.get(f"/api/integrations/{created['id']}", headers=headers)
     assert read.status_code == 200, read.text
@@ -209,8 +210,8 @@ def test_missing_scope_goes_to_error(api: KeyApi, google: Any) -> None:
     google.granted_scopes = "gmail.modify"
     created = _create(api, headers, {**OAUTH_SETTINGS, "access": "read_write"})
     _authorize, finished = _complete(api, headers, created["id"])
-    assert finished.status_code == 302, finished.text
-    assert "oauth=error" in finished.headers["location"]
+    assert finished.status_code == 200, finished.text
+    assert "Could not connect" in finished.text
     read = api.anonymous.get(f"/api/integrations/{created['id']}", headers=headers)
     body = read.json()
     assert body["status"] == "error"

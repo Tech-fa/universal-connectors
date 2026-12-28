@@ -83,7 +83,7 @@ The project suite starts `postgres:16` with Docker. To run the database tests wi
 - Every new `/api` or `/{slug}-integration` route must declare its scope with `require_permission`, `require_integration`, or `require_connector`.
 - Raise `ApiError` with a code from `ERROR_CODES` for every refused call. A new code also needs a row in `docs/knowledge/api-responses.md`; a test compares the two.
 - Every list endpoint takes `page: PageParams` and returns `paginate` or `paginate_items`: `{items, next_cursor}`.
-- Public API routes: `GET /api/health`, `GET /api/auth/session`, `POST /api/auth/sign-in`, `POST /api/auth/setup`.
+- Public API routes: `GET /api/health`, `GET /api/auth/session`, `POST /api/auth/sign-in`, `POST /api/auth/setup`, and `GET /api/oauth/callback`.
 
 ## Knowledge
 

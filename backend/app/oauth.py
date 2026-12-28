@@ -27,6 +27,14 @@ from app.settings import get_settings
 from app.vault import VaultError, decrypt_integration_settings, decrypt_secret, encrypt_secret
 
 STATE_TTL = timedelta(minutes=10)
+CONNECTED_PAGE = (
+    "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\">"
+    "<title>Connected</title></head><body><p>Connected</p></body></html>"
+)
+CONNECT_FAILED_PAGE = (
+    "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\">"
+    "<title>Could not connect</title></head><body><p>Could not connect</p></body></html>"
+)
 REFRESH_SKEW = timedelta(minutes=5)
 ACCESS_TOKEN_NAME = "oauth_access_token"
 REFRESH_TOKEN_NAME = "oauth_refresh_token"
@@ -88,7 +96,7 @@ def oauth_config(connector: LoadedConnector) -> OAuthConfig:
     )
 
 
-def start_connect(integration_id: uuid.UUID, user_id: uuid.UUID) -> dict[str, str]:
+def start_connect(integration_id: uuid.UUID, user_id: uuid.UUID) -> dict[str, str | None]:
     """Create a one-time state and return the provider consent URL."""
 
     from app.integrations.store import get_integration
@@ -101,11 +109,7 @@ def start_connect(integration_id: uuid.UUID, user_id: uuid.UUID) -> dict[str, st
     if connector is None:
         raise ApiError("connector_not_found")
     if not connector.oauth:
-        raise ApiError(
-            "invalid_request",
-            "This connector does not use OAuth.",
-            hint="Save the form; this connector does not need a provider sign-in.",
-        )
+        return {"authorization_url": None, "redirect_url": None}
     config = oauth_config(connector)
     settings = decrypt_integration_settings(
         integration.id, integration.settings, integration.connector_slug
@@ -162,12 +166,12 @@ def start_connect(integration_id: uuid.UUID, user_id: uuid.UUID) -> dict[str, st
 
 def finish_callback(
     *,
-    user_id: uuid.UUID,
+    user_id: uuid.UUID | None,
     state: str | None,
     code: str | None,
     error: str | None,
 ) -> str:
-    """Validate the callback, store tokens, test the connection, return the UI path."""
+    """Validate the callback, store tokens, test the connection, return a result page."""
 
     if not state:
         raise _bad_state()
@@ -177,7 +181,7 @@ def finish_callback(
         row = session.scalar(select(OAuthState).where(OAuthState.nonce == nonce).with_for_update())
         if row is None:
             raise _bad_state()
-        if row.user_id != user_id:
+        if user_id is not None and row.user_id != user_id:
             raise _bad_state()
         if row.used_at is not None:
             raise _bad_state()
@@ -194,16 +198,15 @@ def finish_callback(
     from app.integrations.store import _test_and_store, get_integration
 
     set_integration_id(str(integration_id))
-    result_path = f"/integrations/{integration_id}"
     if error or not code:
-        return f"{result_path}?oauth=error"
+        return CONNECT_FAILED_PAGE
 
     previous_tokens: dict[str, str | None] | None = None
     stored_new_tokens = False
     try:
         integration = get_integration(integration_id)
         if integration.status == "paused":
-            return f"{result_path}?oauth=error"
+            return CONNECT_FAILED_PAGE
         connector = get_enabled(integration.connector_slug)
         if connector is None:
             raise ApiError("connector_not_found")
@@ -226,7 +229,7 @@ def finish_callback(
                 reason="The account is connected.",
                 fix_hint="Use the integration.",
             )
-            return f"{result_path}?oauth=connected"
+            return CONNECTED_PAGE
         if previous_tokens.get(ACCESS_TOKEN_NAME):
             _restore_tokens(integration.id, previous_tokens)
         reason, hint = _failed_test_reason(result)
@@ -236,11 +239,11 @@ def finish_callback(
             reason=reason,
             fix_hint=hint,
         )
-        return f"{result_path}?oauth=error"
+        return CONNECT_FAILED_PAGE
     except ApiError:
         if stored_new_tokens and previous_tokens and previous_tokens.get(ACCESS_TOKEN_NAME):
             _restore_tokens(integration_id, previous_tokens)
-        return f"{result_path}?oauth=error"
+        return CONNECT_FAILED_PAGE
 
 
 def authorization_url(connector: str, **kwargs: Any) -> str:
@@ -255,7 +258,14 @@ def authorization_url(connector: str, **kwargs: Any) -> str:
     loaded = get_enabled(connector)
     if loaded is None:
         raise ApiError("connector_not_found")
-    return start_connect(uuid.UUID(str(integration_id)), uuid.UUID(str(user_id)))["authorization_url"]
+    url = start_connect(uuid.UUID(str(integration_id)), uuid.UUID(str(user_id)))["authorization_url"]
+    if not url:
+        raise ApiError(
+            "invalid_request",
+            "This connector does not use OAuth.",
+            hint="Save the form; this connector does not need a provider sign-in.",
+        )
+    return url
 
 
 def exchange_code(connector: str, code: str, **kwargs: Any) -> dict[str, Any]:
