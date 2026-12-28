@@ -221,7 +221,7 @@ def delete_integration(integration_id: UUID) -> JSONResponse:
     "/{integration_id}/connect",
     dependencies=[Depends(require_integration("manage")), Depends(require_idempotency)],
 )
-def connect_integration(integration_id: UUID, request: Request) -> dict[str, str]:
+def connect_integration(integration_id: UUID, request: Request) -> dict[str, str | None]:
     from app.auth.scopes import current_user_id
     from app.oauth import start_connect
 

@@ -74,7 +74,7 @@ def test_error_shape(api: KeyApi, crashing: TestClient) -> None:
 def test_request_id(api: KeyApi, crashing: TestClient) -> None:
     reader = bearer(api.create_key())
     for client, path, status in (
-        (api.anonymous, "/api/keys", 200),
+        (api.anonymous, "/api/integrations", 200),
         (api.anonymous, "/api/no-such-path", 404),
         (crashing, "/api/connectors", 500),
     ):
@@ -111,8 +111,8 @@ def test_existing_refusals_use_the_shape(api: KeyApi) -> None:
     error_of(client.post("/api/auth/sign-in", json=credentials), 401, "invalid_credentials")
     error_of(client.post("/api/auth/setup", json=credentials), 409, "setup_already_complete")
 
+    error_of(api.admin.get(f"/api/keys/{missing}"), 404, "api_key_not_found")
     for path, code in (
-        (f"/api/keys/{missing}", "api_key_not_found"),
         ("/api/connectors/none", "connector_not_found"),
         (f"/demo-integration/{missing}/ping", "integration_not_found"),
         (f"/demo-integration/{demo_id}/none", "not_found"),
@@ -123,7 +123,7 @@ def test_existing_refusals_use_the_shape(api: KeyApi) -> None:
     unknown = {"connector_slug": "none", "settings": {}}
     error_of(client.post("/api/integrations", json=unknown, headers=key), 404, "connector_not_found")
     blank = {"name": " ", "scopes": {"integrations": "all", "permissions": ["read"]}}
-    error_of(client.post("/api/keys", json=blank, headers=key), 400, "invalid_request")
+    error_of(api.admin.post("/api/keys", json=blank, headers=api.csrf), 400, "invalid_request")
 
 
 def test_unknown_path_and_wrong_method_differ(api: KeyApi) -> None:
@@ -139,7 +139,11 @@ def test_validation_details_name_the_field_and_hide_the_input(api: KeyApi) -> No
     key = bearer(api.create_key("all", ("read", "manage")))
     client = api.anonymous
 
-    broken = client.post("/api/keys", content=b'{"name": ', headers={**key, "Content-Type": "application/json"})
+    broken = api.admin.post(
+        "/api/keys",
+        content=b'{"name": ',
+        headers={**api.csrf, "Content-Type": "application/json"},
+    )
     [problem] = error_of(broken, 422, "validation_failed")["details"]
     assert problem["field"] == "body"
 
@@ -148,7 +152,7 @@ def test_validation_details_name_the_field_and_hide_the_input(api: KeyApi) -> No
     assert problem["field"] == "status"
     assert SECRET_TEXT not in in_query.text
 
-    in_path = client.get("/api/keys/x", headers=key)
+    in_path = api.admin.get("/api/keys/x")
     [problem] = error_of(in_path, 422, "validation_failed")["details"]
     assert problem["field"] == "key_id"
 
