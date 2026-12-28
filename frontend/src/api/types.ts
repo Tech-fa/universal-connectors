@@ -67,3 +67,21 @@ export type SessionState = {
   email?: string
   csrf_token?: string
 }
+
+export type ApiKeyScopes = {
+  integrations: 'all' | string | string[]
+  permissions: string[]
+}
+
+export type ApiKey = {
+  id: string
+  name: string
+  prefix: string
+  scopes: ApiKeyScopes
+  created_at: string
+  last_used_at: string | null
+  expires_at: string | null
+  status: string
+}
+
+export type CreatedApiKey = ApiKey & { key: string }
