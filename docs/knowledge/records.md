@@ -12,6 +12,8 @@ On start, each enabled connector's resource declarations are stored in `resource
 
 `GET /{slug}-integration/{id}/records/{resource}` lists stored records of one declared resource. `GET /{slug}-integration/{id}/records/{resource}/{external_id}` returns one record. Both paths need an API key with `read` and reach to that integration, the same as other connector paths. See [`backend/app/store/routes.py`](../../backend/app/store/routes.py) and [Who may do what](access.md).
 
+A signed-in session, or an API key with `read` and reach to that integration, can use the same list and read on the management API: `GET /api/integrations/{id}/records/{resource}` and `GET /api/integrations/{id}/records/{resource}/{external_id}`. `GET /api/integrations/{id}/resources` lists the connector's resource types with the live record count, whether the resource is searchable, the declared field names, and the filterable fields with their types. These management paths still work when the integration is paused, disconnected, or in error, because they read stored rows and do not call the connector. See [`backend/app/store/management.py`](../../backend/app/store/management.py). The web Data tab uses these paths. See [Web app](web.md).
+
 The list answer is `{ "items": [...], "next_cursor": "..." }`, like every [list](api-responses.md#lists). Each item has `id`, `external_id`, `data`, `updated_at`, `deleted_at`, and the other store fields.
 
 By default the list hides deleted records and orders by `updated_at` then `id`, newest first.
@@ -23,13 +25,13 @@ A filter names a declared filterable field.
 - `field=value` means equal.
 - `field[in]=a,b`, `field[gt]=value`, `field[gte]=value`, `field[lt]=value`, `field[lte]=value`, and `field[contains]=value` use the other operators.
 
-`contains` on a string is a case-insensitive substring. `contains` on a string list means the list holds that value.
+`contains` on a string is a case-insensitive substring. On a string list, `contains` is the only allowed operator and means the list holds that value. `field=value` and `field[eq]=value` on a string list are 400 `invalid_request`.
 
-A filter on a field the connector did not declare is 400 `invalid_request`. `details.allowed_fields` is the full list of declared filterable fields.
+A filter on a field the connector did not declare is 400 `invalid_request`. `details.allowed_fields` is the full list of declared filterable fields. An operator that the field type does not allow is also 400 `invalid_request`.
 
 ### Sort, fields, deleted rows, and catch-up
 
-- `sort=field` orders by a declared field, ascending. `sort=-field` is descending. A record that lacks the sort field comes last when the order is ascending and first when it is descending. Cursor paging still returns those records.
+- `sort=field` orders by a declared field, ascending. `sort=-field` is descending. A string list field cannot be used as `sort`; that call is 400 `invalid_request`. A record that lacks the sort field comes last when the order is ascending and first when it is descending. Cursor paging still returns those records.
 - `fields=subject,size` keeps only those keys inside `data`.
 - `include_deleted=true` also returns deleted records.
 - `changed_since` is an ISO-8601 time. The list then returns every record added, updated, or deleted at or after that time, oldest first, so a caller can page through and catch up. A deleted record in that list has `deleted_at` set and `data` left out (`null`).

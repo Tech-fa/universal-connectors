@@ -33,16 +33,22 @@ ConnectionTestResultDict = ConnectionTestOk | ConnectionTestFailed
 
 
 class ConnectionProblem(BaseModel):
-    field: str = ""
-    message: str
-    hint: str
+    field: str = Field(
+        "",
+        description="The settings field that causes the problem. Empty when it is not about one field.",
+        examples=["api_token"],
+    )
+    message: str = Field(description="What went wrong.", examples=["The provider rejected the token."])
+    hint: str = Field(description="What to do next.", examples=["Create a new token and save it."])
 
 
 class ConnectionTestResult(BaseModel):
-    model_config = ConfigDict(extra="allow")
+    model_config = ConfigDict(extra="allow", json_schema_extra={"examples": [{"ok": True}]})
 
-    ok: bool
-    problems: list[ConnectionProblem] = Field(default_factory=list)
+    ok: bool = Field(description="True when the provider accepted the settings.", examples=[True])
+    problems: list[ConnectionProblem] = Field(
+        default_factory=list, description="What to correct. Left out when `ok` is true."
+    )
 
     def as_dict(self) -> dict[str, Any]:
         payload = self.model_dump(exclude_none=True)

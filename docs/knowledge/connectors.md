@@ -26,6 +26,7 @@ A connector may import only [`backend/app/kit/`](../../backend/app/kit/__init__.
 | `store` | Upserts, reads, soft-deletes, lists, and searches stored records. See [`backend/app/kit/store.py`](../../backend/app/kit/store.py) and [Stored records](records.md). |
 | `oauth` | Builds a consent URL, exchanges a code, refreshes tokens, and returns a fresh access token for the current integration. Delete revokes the stored token at the provider's revoke address. See [`backend/app/kit/oauth.py`](../../backend/app/kit/oauth.py) and [Integrations](integrations.md). |
 | `errors` | Shared error types a connector can raise, including `RateLimitError` with a retry time. See [`backend/app/kit/errors.py`](../../backend/app/kit/errors.py). |
+| `endpoint_docs` | Describes an endpoint for the [API documentation](api-docs.md). See [`backend/app/endpoint_docs.py`](../../backend/app/endpoint_docs.py). |
 | `require_idempotency` | Route dependency that honours `Idempotency-Key` on a write. See [`backend/app/idempotency.py`](../../backend/app/idempotency.py) and [Idempotency-Key](idempotency.md). |
 
 ## What a connector would read and write

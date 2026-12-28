@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import ApiError from '../components/ApiError.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import { ApiRequestError, asApiError } from '../api/client'
+import IntegrationData from './IntegrationData.vue'
 import { statusLook } from '../status'
 import { useConnectorsStore } from '../stores/connectors'
 import { useIntegrationsStore } from '../stores/integrations'
@@ -22,7 +23,11 @@ const router = useRouter()
 const integrations = useIntegrationsStore()
 const connectors = useConnectorsStore()
 
-const tab = ref<TabId>('status')
+const tab = computed<TabId>(() => {
+  const value = route.query.tab
+  if (value === 'runs' || value === 'data' || value === 'api') return value
+  return 'status'
+})
 const actionError = ref<ApiRequestError | null>(null)
 const pending = ref(false)
 const confirmDelete = ref(false)
@@ -139,6 +144,18 @@ function formatWhen(value: string | null): string {
   if (Number.isNaN(date.getTime())) return value
   return date.toLocaleString()
 }
+
+function selectTab(id: TabId) {
+  if (id === 'status') {
+    void router.replace({ query: {} })
+    return
+  }
+  if (id === 'data') {
+    void router.replace({ query: { ...route.query, tab: 'data' } })
+    return
+  }
+  void router.replace({ query: { tab: id } })
+}
 </script>
 
 <template>
@@ -203,7 +220,7 @@ function formatWhen(value: string | null): string {
           role="tab"
           :aria-selected="tab === item.id"
           :aria-controls="`panel-${item.id}`"
-          @click="tab = item.id"
+          @click="selectTab(item.id)"
         >
           {{ item.label }}
         </button>
@@ -290,8 +307,8 @@ function formatWhen(value: string | null): string {
         </div>
       </div>
 
-      <div v-show="tab === 'data'" id="panel-data" role="tabpanel" aria-labelledby="tab-data">
-        <p>Stored records for this integration will be listed here.</p>
+      <div v-if="tab === 'data'" id="panel-data" role="tabpanel" aria-labelledby="tab-data">
+        <IntegrationData :integration-id="integration.id" />
       </div>
 
       <div v-show="tab === 'api'" id="panel-api" role="tabpanel" aria-labelledby="tab-api">

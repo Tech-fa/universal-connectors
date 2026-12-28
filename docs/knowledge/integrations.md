@@ -12,6 +12,8 @@ A signed-in admin, or an API key with `manage` and reach to that connector, crea
 
 `GET /api/integrations/{id}/sync-runs` lists that integration's sync runs, newest first, and pages like every [list](api-responses.md#lists). It needs `read` and reach to that integration.
 
+`GET /api/integrations/{id}/resources` lists that integration's resource types with live record counts and declared fields. `GET /api/integrations/{id}/records/{resource}` and `GET /api/integrations/{id}/records/{resource}/{external_id}` list and read stored records. All three need `read` and reach to that integration. See [Stored records](records.md).
+
 The server checks settings against the connector form. A submit needs every required field. A draft may leave required fields empty. A value that is filled in is still checked for type, length, pattern, range, and listed options. Each problem is one entry in the 422 `validation_failed` details. See [`backend/app/integrations/store.py`](../../backend/app/integrations/store.py).
 
 If the connector is not enabled, the save is refused with 404 `connector_not_found`. Settings that the database cannot store are refused with 422 `validation_failed`. An unknown id is 404 `integration_not_found`. A PATCH that names a different connector is 400 `invalid_request`.

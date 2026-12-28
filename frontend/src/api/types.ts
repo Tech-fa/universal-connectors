@@ -56,6 +56,32 @@ export type Integration = {
   test?: LastTest | null
 }
 
+export type FilterableField = {
+  path: string
+  type: string
+}
+
+export type ResourceSummary = {
+  name: string
+  record_count: number
+  searchable: boolean
+  fields: string[]
+  filterable_fields: FilterableField[]
+}
+
+export type StoredRecord = {
+  id: string
+  integration_id: string
+  resource_type: string
+  external_id: string
+  schema_version: number
+  provider_updated_at: string | null
+  created_at: string
+  updated_at: string
+  deleted_at: string | null
+  data: Record<string, unknown> | null
+}
+
 export type SyncRun = {
   id: string
   job_type: string

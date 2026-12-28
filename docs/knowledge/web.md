@@ -12,7 +12,7 @@ The server returns `index.html` for these addresses. Sign-in and first-run setup
 | `/` | Dashboard: integration counts by status, recent errors with the reason and the fix hint, and a list of integrations. |
 | `/connectors` | Catalogue of enabled connectors, each with a Start button. |
 | `/connectors/{slug}/start` | Start an integration. The form is drawn from the connector schema. |
-| `/integrations/{id}` | One integration: status, sync runs, and placeholders for stored data and API examples. |
+| `/integrations/{id}` | One integration: status, sync runs, stored data, and a placeholder for API examples. |
 | `/integrations/{id}/edit` | Edit an integration. The same schema form is used, with saved secrets shown as set. |
 | `/keys` | API keys: create, list, revoke and rotate. A new key is shown once. |
 | `/activity` | Activity log. |
@@ -32,3 +32,11 @@ On `/keys` a person can create a key, copy it while the one-time window is open,
 ## Integration actions
 
 On `/integrations/{id}` a person can pause, resume, sync now, test the connection, reconnect an OAuth account, edit, or delete. Delete asks for confirmation first. After delete is accepted, the app returns to the dashboard. If the integration address is opened while the job is still removing it, the page shows deleting, and pause, resume, sync, test, reconnect, edit and delete are not offered. Sync now starts an incremental run of the connector's first declared resource. After a passing Gmail test, the page shows the connected address and message count. A Pub/Sub warning from that test is shown with its fix hint, and the integration stays usable. After OAuth, the provider returns the browser to `/api/oauth/callback`, which shows Connected or Could not connect. See [Integrations](integrations.md).
+
+## Data tab
+
+The Data tab on `/integrations/{id}` lists that integration's stored records. Each resource type is a button with its live record count. The chosen type, the search text, and the filters stay in the address, so the view can be shared: `?tab=data&type=message&q=hello&subject[contains]=Al`. See [`frontend/src/pages/IntegrationData.vue`](../../frontend/src/pages/IntegrationData.vue).
+
+The table columns are the first five declared fields of that resource. Filters are built from the declared filterable fields and their types: a string or string list uses `contains`, and a number, boolean, or datetime uses equality. Search is offered only when the resource declares searchable fields. Load more asks for the next cursor page.
+
+Opening a record shows its full JSON as formatted text, never as HTML. Copy puts that JSON on the clipboard. Records cannot be changed from this tab. The page reads `GET /api/integrations/{id}/resources`, `GET /api/integrations/{id}/records/{resource}`, and `GET /api/integrations/{id}/records/{resource}/{external_id}`. See [Stored records](records.md).
