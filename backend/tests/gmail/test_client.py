@@ -333,3 +333,36 @@ def test_quota(api: KeyApi, google: Any) -> None:
     kinds = [kind for _stamp, _units, kind in recorded]
     api_index = kinds.index("api")
     assert "sync" in kinds[api_index + 1 :]
+
+
+def test_sync_resumes_after_interactive_priority() -> None:
+    from app.connectors.gmail.client import QuotaLimiter
+
+    limiter = QuotaLimiter(limit=100, window_seconds=60.0, sync_share=0.8)
+    limiter.acquire("acct", 10, interactive=False)
+    held = threading.Event()
+    release = threading.Event()
+
+    def hold_interactive() -> None:
+        with limiter._lock:
+            limiter._interactive_waiting["acct"] += 1
+        held.set()
+        release.wait(timeout=5)
+        with limiter._lock:
+            limiter._interactive_waiting["acct"] = max(0, limiter._interactive_waiting["acct"] - 1)
+
+    holder = threading.Thread(target=hold_interactive)
+    holder.start()
+    assert held.wait(timeout=2)
+    done = threading.Event()
+
+    def sync() -> None:
+        limiter.acquire("acct", 5, interactive=False)
+        done.set()
+
+    worker = threading.Thread(target=sync)
+    worker.start()
+    release.set()
+    assert done.wait(timeout=1), "sync must resume once the interactive call is no longer waiting"
+    worker.join(timeout=1)
+    holder.join(timeout=1)

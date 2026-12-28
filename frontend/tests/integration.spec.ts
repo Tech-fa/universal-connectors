@@ -148,3 +148,45 @@ it('loads the session CSRF token before pause when the session answer is slow', 
   expect(csrfHeaders).toEqual(['csrf-token'])
   expect(wrapper.text()).toContain('Paused')
 })
+
+it('shows the Gmail address, message count, and Pub/Sub warning after a passing test', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), 'http://localhost')
+      const method = (init?.method ?? 'GET').toUpperCase()
+      if (url.pathname === '/api/auth/session') return json(signedInSession)
+      if (url.pathname === `/api/integrations/${INTEGRATION_ID}` && method === 'GET') {
+        return json({
+          ...integration('active'),
+          connector_slug: 'gmail',
+          last_test: {
+            ok: true,
+            email: 'review.user@gmail.com',
+            messages_total: 42,
+            warnings: [
+              {
+                field: 'pubsub_topic',
+                message: 'The Pub/Sub topic does not exist.',
+                hint: 'Create the topic in Google Cloud Console under Pub/Sub → Topics. Until then this integration polls.',
+              },
+            ],
+          },
+        })
+      }
+      if (url.pathname === `/api/integrations/${INTEGRATION_ID}/sync-runs`) {
+        return json({ items: [], next_cursor: null })
+      }
+      if (url.pathname === '/api/connectors/gmail') {
+        return json({ ...connector, slug: 'gmail', name: 'Gmail', oauth: true })
+      }
+      return json({ error: { code: 'not_found', message: 'No such path.', hint: 'Check the path.' } }, 404)
+    }),
+  )
+
+  const { wrapper } = await mountApp(`/integrations/${INTEGRATION_ID}`)
+  expect(wrapper.text()).toContain('Connected address: review.user@gmail.com')
+  expect(wrapper.text()).toContain('Messages: 42')
+  expect(wrapper.text()).toContain('The Pub/Sub topic does not exist.')
+  expect(wrapper.text()).toContain('Create the topic in Google Cloud Console')
+})

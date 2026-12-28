@@ -30,6 +30,7 @@ from .errors import (
     is_quota_error,
     is_scope_error,
     map_gmail_error,
+    not_found_error,
     retry_after_seconds,
 )
 
@@ -83,6 +84,11 @@ class QuotaLimiter:
         with self._lock:
             self._events.clear()
             self._interactive_waiting.clear()
+            self.clock = time.monotonic
+            self.sleeper = time.sleep
+            self.limit = QUOTA_UNITS_PER_USER
+            self.window_seconds = QUOTA_WINDOW_SECONDS
+            self.sync_share = SYNC_SHARE
 
     def acquire(self, account: str, units: int, *, interactive: bool) -> None:
         if units <= 0:
@@ -101,7 +107,14 @@ class QuotaLimiter:
                     if allowed:
                         self._events[account].append((now, units, "api" if interactive else "sync"))
                         return
-                    wait_for = self._wait_seconds(account, now)
+                    wait_for = self._wait_seconds(
+                        account,
+                        now,
+                        interactive=interactive,
+                        used=used,
+                        sync_used=sync_used,
+                        units=units,
+                    )
                 self.sleeper(max(wait_for, 0.001))
         finally:
             if interactive:
@@ -144,7 +157,25 @@ class QuotaLimiter:
         while events and events[0][0] <= cutoff:
             events.popleft()
 
-    def _wait_seconds(self, account: str, now: float) -> float:
+    def _wait_seconds(
+        self,
+        account: str,
+        now: float,
+        *,
+        interactive: bool,
+        used: int,
+        sync_used: int,
+        units: int,
+    ) -> float:
+        # A sync held only so an interactive call can go first should resume as
+        # soon as that call finishes, not after the rest of the quota window.
+        if (
+            not interactive
+            and self._interactive_waiting[account] > 0
+            and used + units <= self.limit
+            and sync_used + units <= int(self.limit * self.sync_share)
+        ):
+            return 0.01
         events = self._events[account]
         if not events:
             return 0.01
@@ -216,6 +247,8 @@ class GmailClient:
         return payload
 
     def get_message(self, message_id: str, *, format: str = "full") -> dict[str, Any]:
+        if not message_id:
+            raise not_found_error(message_id)
         payload = self.request(
             "GET",
             f"/gmail/v1/users/me/messages/{message_id}",

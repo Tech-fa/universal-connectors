@@ -239,6 +239,20 @@ function formatWhen(value: string | null): string {
             <span v-if="problem.hint" class="hint"> {{ problem.hint }}</span>
           </p>
         </div>
+        <div v-if="integration.last_test && integration.last_test.ok === true">
+          <p v-if="integration.last_test.email || integration.last_test.address">
+            Connected address: {{ integration.last_test.email || integration.last_test.address }}
+          </p>
+          <p v-if="integration.last_test.messages_total !== undefined">
+            Messages: {{ integration.last_test.messages_total }}
+          </p>
+          <div v-if="integration.last_test.warnings?.length" class="error-block">
+            <p v-for="warning in integration.last_test.warnings" :key="warning.field + warning.message">
+              <span>{{ warning.message }}</span>
+              <span v-if="warning.hint" class="hint"> {{ warning.hint }}</span>
+            </p>
+          </div>
+        </div>
       </div>
 
       <div v-show="tab === 'runs'" id="panel-runs" role="tabpanel" aria-labelledby="tab-runs">
