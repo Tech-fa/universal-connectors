@@ -23,7 +23,7 @@ Every page shows a loading message, an empty message, or the API error `message`
 
 ## API keys page
 
-On `/keys` a person can create a key, copy it while the one-time window is open, revoke a key after confirming, or rotate a key after choosing how many days the old key keeps working. See [API keys](api-keys.md).
+On `/keys` a person can create a key, copy it while the one-time window is open, revoke a key after confirming, or rotate a key after choosing how many days the old key keeps working. The one-time window stays until **I have saved it**. See [API keys](api-keys.md).
 
 ## Integration actions
 

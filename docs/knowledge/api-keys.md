@@ -12,7 +12,7 @@ The admin chooses a name, optional expiry, which integrations the key is for, an
 
 Integrations may be `all`, a list of ids, or one connector slug. See `normalize_scopes` in [`backend/app/api_keys/service.py`](../../backend/app/api_keys/service.py).
 
-The full key looks like `ck_` plus a prefix and a secret. It is shown once, on create or rotate, in a window with Copy and a warning. That window closes only with **I have saved it**. After it closes, or after a reload, the full key is gone from the page and from the keys store. After that only the prefix is stored in a readable form. The secret is stored as a SHA-256 hash. See [`backend/app/api_keys/service.py`](../../backend/app/api_keys/service.py) and [`frontend/src/stores/apiKeys.ts`](../../frontend/src/stores/apiKeys.ts).
+The full key looks like `ck_` plus a prefix and a secret. It is shown once, on create or rotate, in a window with Copy and a warning. That window closes only with **I have saved it**. While it is open, the rest of the page cannot create, revoke, or rotate another key. After it closes, or after a reload, the full key is gone from the page and from the keys store. After that only the prefix is stored in a readable form. The secret is stored as a SHA-256 hash. See [`backend/app/api_keys/service.py`](../../backend/app/api_keys/service.py) and [`frontend/src/stores/apiKeys.ts`](../../frontend/src/stores/apiKeys.ts).
 
 ## Rotate and revoke
 

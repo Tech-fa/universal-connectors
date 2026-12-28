@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import ApiError from '../components/ApiError.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import { ApiRequestError, asApiError } from '../api/client'
@@ -26,6 +26,8 @@ const copied = ref(false)
 const confirmRevokeId = ref('')
 const confirmRotateId = ref('')
 const graceDays = ref(1)
+const keyWindow = ref<HTMLElement | null>(null)
+const savedButton = ref<HTMLButtonElement | null>(null)
 
 const canCreate = computed(
   () => name.value.trim().length > 0 && selectedPermissions().length > 0 && integrationsChosen(),
@@ -83,11 +85,57 @@ function toggleId(id: string, checked: boolean) {
   selectedIds.value = selectedIds.value.filter((item) => item !== id)
 }
 
+function dialogButtons(): HTMLButtonElement[] {
+  if (!keyWindow.value) return []
+  return [...keyWindow.value.querySelectorAll<HTMLButtonElement>('button:not([disabled])')]
+}
+
+function focusSavedButton() {
+  savedButton.value?.focus()
+}
+
+function onDialogKeydown(event: KeyboardEvent) {
+  if (event.key !== 'Tab') return
+  const buttons = dialogButtons()
+  if (buttons.length === 0) return
+  const first = buttons[0]
+  const last = buttons[buttons.length - 1]
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault()
+    last.focus()
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault()
+    first.focus()
+  }
+}
+
+function onFocusIn(event: FocusEvent) {
+  if (!keys.revealedKey || !keyWindow.value) return
+  if (event.target instanceof Node && !keyWindow.value.contains(event.target)) {
+    focusSavedButton()
+  }
+}
+
+watch(
+  () => keys.revealedKey,
+  async (value) => {
+    if (!value) return
+    await nextTick()
+    focusSavedButton()
+  },
+)
+
 onMounted(async () => {
+  document.addEventListener('focusin', onFocusIn)
   await Promise.all([keys.loadList(), integrations.loadList(), connectors.loadList()])
 })
 
+onUnmounted(() => {
+  document.removeEventListener('focusin', onFocusIn)
+})
+
 async function createKey() {
+  if (keys.revealedKey) return
   actionError.value = null
   copied.value = false
   pending.value = true
@@ -152,7 +200,7 @@ function cancelConfirm() {
 }
 
 async function revokeKey() {
-  if (!confirmRevokeId.value) return
+  if (!confirmRevokeId.value || keys.revealedKey) return
   actionError.value = null
   pending.value = true
   try {
@@ -166,7 +214,7 @@ async function revokeKey() {
 }
 
 async function rotateKey() {
-  if (!confirmRotateId.value || !graceIsValid()) return
+  if (!confirmRotateId.value || !graceIsValid() || keys.revealedKey) return
   actionError.value = null
   copied.value = false
   pending.value = true
@@ -191,10 +239,13 @@ async function rotateKey() {
 
     <div
       v-if="keys.revealedKey"
+      ref="keyWindow"
       class="key-window"
       role="dialog"
       aria-modal="true"
       aria-labelledby="saved-key-title"
+      @keydown="onDialogKeydown"
+      @click.self="focusSavedButton"
     >
       <div class="key-window-panel">
         <h2 id="saved-key-title">Copy this key now</h2>
@@ -205,11 +256,12 @@ async function rotateKey() {
         <code class="full-key">{{ keys.revealedKey }}</code>
         <div class="actions-row">
           <button type="button" class="copy-key" @click="copyKey">{{ copied ? 'Copied' : 'Copy' }}</button>
-          <button type="button" @click="savedKey">I have saved it</button>
+          <button ref="savedButton" type="button" @click="savedKey">I have saved it</button>
         </div>
       </div>
     </div>
 
+    <div :inert="Boolean(keys.revealedKey)">
     <form @submit.prevent="createKey">
       <h2>Create a key</h2>
       <label>
@@ -349,6 +401,7 @@ async function rotateKey() {
           </tr>
         </tbody>
       </table>
+    </div>
     </div>
   </section>
 </template>

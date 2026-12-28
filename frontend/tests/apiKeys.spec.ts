@@ -112,6 +112,46 @@ describe('API keys page', () => {
     expect(JSON.stringify(store.$state)).not.toContain(FULL_KEY)
   })
 
+  it('does not replace the one-time key if create is submitted again before I have saved it', async () => {
+    const secondKey = 'ck_zzzz9999_otherotherotherotherothe'
+    let posts = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(String(input), 'http://localhost')
+        const method = (init?.method ?? 'GET').toUpperCase()
+        if (url.pathname === '/api/auth/session') return json(signedInSession)
+        if (url.pathname === '/api/integrations') return json({ items: [], next_cursor: null })
+        if (url.pathname === '/api/connectors') return json({ items: [], next_cursor: null })
+        if (url.pathname === '/api/keys' && method === 'GET') {
+          return json({ items: posts ? [keyRow('active')] : [], next_cursor: null })
+        }
+        if (url.pathname === '/api/keys' && method === 'POST') {
+          posts += 1
+          const key = posts === 1 ? FULL_KEY : secondKey
+          return json({ ...keyRow('active'), key }, 201)
+        }
+        return json({ error: { code: 'not_found', message: 'No such path.', hint: '' } }, 404)
+      }),
+    )
+
+    const { wrapper } = await mountApp('/keys')
+    await wrapper.get('input[name="name"]').setValue('ci-bot')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain(FULL_KEY)
+
+    await wrapper.get('input[name="name"]').setValue('second-bot')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    const store = useApiKeysStore()
+    expect(posts).toBe(1)
+    expect(wrapper.text()).toContain(FULL_KEY)
+    expect(wrapper.text()).not.toContain(secondKey)
+    expect(store.revealedKey).toBe(FULL_KEY)
+  })
+
   it('does not keep the new key after a reload', async () => {
     vi.stubGlobal(
       'fetch',
