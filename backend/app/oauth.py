@@ -180,35 +180,40 @@ def finish_callback(
     if error or not code:
         return f"{result_path}?oauth=error"
 
-    integration = get_integration(integration_id)
-    connector = get_enabled(integration.connector_slug)
-    if connector is None:
-        raise ApiError("connector_not_found")
-    oauth_config(connector)
-    tokens = exchange_code(
-        connector.slug,
-        code,
-        code_verifier=verifier,
-        integration_id=integration.id,
-    )
-    _store_tokens(integration.id, tokens)
-    tested = get_integration(integration.id)
-    result = _test_and_store(tested)
-    if result.get("ok") is True:
+    try:
+        integration = get_integration(integration_id)
+        if integration.status == "paused":
+            return f"{result_path}?oauth=error"
+        connector = get_enabled(integration.connector_slug)
+        if connector is None:
+            raise ApiError("connector_not_found")
+        oauth_config(connector)
+        tokens = exchange_code(
+            connector.slug,
+            code,
+            code_verifier=verifier,
+            integration_id=integration.id,
+        )
+        _store_tokens(integration.id, tokens)
+        tested = get_integration(integration.id)
+        result = _test_and_store(tested)
+        if result.get("ok") is True:
+            set_status(
+                integration.id,
+                "active",
+                reason="The account is connected.",
+                fix_hint="Use the integration.",
+            )
+            return f"{result_path}?oauth=connected"
         set_status(
             integration.id,
-            "active",
-            reason="The account is connected.",
-            fix_hint="Use the integration.",
+            "error",
+            reason="The connection test failed.",
+            fix_hint="Correct the saved settings and connect again.",
         )
-        return f"{result_path}?oauth=connected"
-    set_status(
-        integration.id,
-        "error",
-        reason="The connection test failed.",
-        fix_hint="Correct the saved settings and connect again.",
-    )
-    return f"{result_path}?oauth=error"
+        return f"{result_path}?oauth=error"
+    except ApiError:
+        return f"{result_path}?oauth=error"
 
 
 def authorization_url(connector: str, **kwargs: Any) -> str:
@@ -266,8 +271,9 @@ def access_token(integration_id: uuid.UUID | None = None, *, force_refresh: bool
 
     resolved = integration_id if integration_id is not None else _bound_integration_id()
     set_integration_id(str(resolved))
+    seen_ciphertext = _access_ciphertext(resolved) if force_refresh else None
     if force_refresh or _needs_refresh(resolved):
-        _refresh_locked(resolved, force=force_refresh)
+        _refresh_locked(resolved, force=force_refresh, seen_ciphertext=seen_ciphertext)
     try:
         token = decrypt_secret(resolved, ACCESS_TOKEN_NAME)
     except VaultError as exc:
@@ -296,11 +302,16 @@ def ensure_fresh_token(integration_id: uuid.UUID) -> None:
     access_token(integration_id)
 
 
-def _refresh_locked(integration_id: uuid.UUID, *, force: bool) -> None:
+def _refresh_locked(
+    integration_id: uuid.UUID,
+    *,
+    force: bool,
+    seen_ciphertext: bytes | None = None,
+) -> None:
     last_error: Exception | None = None
     for _attempt in range(REFRESH_ATTEMPTS):
         try:
-            _refresh_once(integration_id, force=force)
+            _refresh_once(integration_id, force=force, seen_ciphertext=seen_ciphertext)
             return
         except ApiError:
             raise
@@ -313,13 +324,23 @@ def _refresh_locked(integration_id: uuid.UUID, *, force: bool) -> None:
     ) from last_error
 
 
-def _refresh_once(integration_id: uuid.UUID, *, force: bool) -> None:
+def _refresh_once(
+    integration_id: uuid.UUID,
+    *,
+    force: bool,
+    seen_ciphertext: bytes | None = None,
+) -> None:
     session = get_session_factory()()
     try:
         integration = session.get(Integration, integration_id, with_for_update=True)
         if integration is None:
             raise ApiError("integration_not_found")
-        if not force and not _needs_refresh(integration_id):
+        if force:
+            current = _access_ciphertext(integration_id)
+            if seen_ciphertext is not None and current != seen_ciphertext:
+                session.commit()
+                return
+        elif not _needs_refresh(integration_id):
             session.commit()
             return
         try:
@@ -350,6 +371,16 @@ def _refresh_once(integration_id: uuid.UUID, *, force: bool) -> None:
         raise
     finally:
         session.close()
+
+
+def _access_ciphertext(integration_id: uuid.UUID) -> bytes | None:
+    from app.vault import IntegrationSecret
+
+    with get_session_factory()() as session:
+        row = session.get(IntegrationSecret, (integration_id, ACCESS_TOKEN_NAME))
+        if row is None:
+            return None
+        return bytes(row.ciphertext)
 
 
 def _needs_refresh(integration_id: uuid.UUID) -> bool:
