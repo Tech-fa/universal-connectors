@@ -107,7 +107,7 @@ function stubBrowser(options?: { contactCursor?: string | null }) {
       calls.push({ path: url.pathname, search: url.search })
       if (url.pathname === '/api/auth/session') return json(signedInSession)
       if (url.pathname === `/api/integrations/${INTEGRATION_ID}`) return json(integration)
-      if (url.pathname === `/api/integrations/${INTEGRATION_ID}/sync-runs`) {
+      if (url.pathname === `/api/integrations/${INTEGRATION_ID}/activity`) {
         return json({ items: [], next_cursor: null })
       }
       if (url.pathname === '/api/connectors/demo') return json(connector)
@@ -270,7 +270,7 @@ it('clears the previous type while the next list loads', async () => {
       const url = new URL(String(input), 'http://localhost')
       if (url.pathname === '/api/auth/session') return json(signedInSession)
       if (url.pathname === `/api/integrations/${INTEGRATION_ID}`) return json(integration)
-      if (url.pathname === `/api/integrations/${INTEGRATION_ID}/sync-runs`) {
+      if (url.pathname === `/api/integrations/${INTEGRATION_ID}/activity`) {
         return json({ items: [], next_cursor: null })
       }
       if (url.pathname === '/api/connectors/demo') return json(connector)

@@ -49,7 +49,7 @@ it('pauses, resumes, syncs and deletes after confirmation', async () => {
       if (url.pathname === `/api/integrations/${INTEGRATION_ID}` && method === 'GET') {
         return json(integration(status))
       }
-      if (url.pathname === `/api/integrations/${INTEGRATION_ID}/sync-runs`) {
+      if (url.pathname === `/api/integrations/${INTEGRATION_ID}/activity`) {
         return json({ items: [], next_cursor: null })
       }
       if (url.pathname === '/api/connectors/demo') return json(connector)
@@ -126,7 +126,7 @@ it('loads the session CSRF token before pause when the session answer is slow', 
       if (url.pathname === `/api/integrations/${INTEGRATION_ID}` && method === 'GET') {
         return json(integration(status))
       }
-      if (url.pathname === `/api/integrations/${INTEGRATION_ID}/sync-runs`) {
+      if (url.pathname === `/api/integrations/${INTEGRATION_ID}/activity`) {
         return json({ items: [], next_cursor: null })
       }
       if (url.pathname === '/api/connectors/demo') return json(connector)
@@ -174,7 +174,7 @@ it('shows the Gmail address, message count, and Pub/Sub warning after a passing 
           },
         })
       }
-      if (url.pathname === `/api/integrations/${INTEGRATION_ID}/sync-runs`) {
+      if (url.pathname === `/api/integrations/${INTEGRATION_ID}/activity`) {
         return json({ items: [], next_cursor: null })
       }
       if (url.pathname === '/api/connectors/gmail') {

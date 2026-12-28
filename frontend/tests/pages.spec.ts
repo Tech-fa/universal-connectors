@@ -43,7 +43,7 @@ function stubSignedIn() {
         return json({ items: [integration], next_cursor: null })
       }
       if (url.pathname === `/api/integrations/${INTEGRATION_ID}`) return json(integration)
-      if (url.pathname === `/api/integrations/${INTEGRATION_ID}/sync-runs`) {
+      if (url.pathname === `/api/integrations/${INTEGRATION_ID}/activity`) {
         return json({ items: [], next_cursor: null })
       }
       if (url.pathname === '/api/connectors') {
