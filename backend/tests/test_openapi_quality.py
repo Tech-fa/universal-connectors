@@ -121,6 +121,12 @@ def _raises_conflict() -> None:
     raise ApiError("conflict")
 
 
+def _rate_limited_dependency() -> None:
+    from app.errors import ApiError
+
+    raise ApiError("rate_limited")
+
+
 def test_catches_gap() -> None:
     from app.auth.scopes import require_permission
     from app.openapi import build_openapi, documented_routes
@@ -130,6 +136,7 @@ def test_catches_gap() -> None:
 
     @router.get(
         "/api/widgets",
+        dependencies=[Depends(_rate_limited_dependency)],
         **endpoint_docs(summary="Read", what="Reads.", when="Always.", side_effects="None.", response=_Widget),
     )
     def widgets() -> None:
@@ -143,7 +150,7 @@ def test_catches_gap() -> None:
     assert any("GET /api/widgets" in gap and "colour" in gap and "example" in gap for gap in gaps), gaps
     assert not any("size" in gap for gap in gaps), gaps
     [route] = documented_routes(app)
-    assert missing_error_codes(route, document["paths"]["/api/widgets"]["get"]) == ["conflict"]
+    assert missing_error_codes(route, document["paths"]["/api/widgets"]["get"]) == ["conflict", "rate_limited"]
 
 
 def test_access_and_idempotency_come_from_the_dependencies(document: dict[str, Any]) -> None:

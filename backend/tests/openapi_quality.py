@@ -16,13 +16,15 @@ from jsonschema import Draft202012Validator, FormatChecker
 from starlette.exceptions import HTTPException
 
 from app.errors import _CODE_FOR_STATUS, ERROR_CODES, ApiError
+from app.openapi import _dependency_calls
 
 SECTIONS = ("When to use it", "Side effects", "Access", "Idempotency", "Error codes")
 TYPE_KEYS = {"type", "$ref", "anyOf", "oneOf", "allOf", "enum", "const"}
 METHODS = {"get", "post", "put", "patch", "delete"}
 PROJECT_MODULES = ("app.", "fakes.", "test_")
-# Runs at start. A handler reaches it by name only, because the registry loads itself when needed.
-NOT_FOLLOWED = {"load_registry"}
+# load_registry runs at start. A handler reaches it by name only, because the registry loads itself when needed.
+# ensure_fresh_token raises only for OAuth connectors, and app.openapi lists its codes for those.
+NOT_FOLLOWED = {"load_registry", "ensure_fresh_token"}
 
 
 def operations(document: dict[str, Any]) -> Iterator[tuple[str, dict[str, Any]]]:
@@ -152,12 +154,14 @@ def _invalid_examples(
 
 
 def missing_error_codes(route: RouteContext, operation: dict[str, Any]) -> list[str]:
-    """Return the codes that the handler's code raises and the description does not list."""
+    """Return the codes that the handler or a dependency raises and the description does not list."""
 
     documented: set[str] = set()
     for response in operation["responses"].values():
         documented |= response_codes(response)
     raised = raised_codes(route.endpoint)
+    for dependency in _dependency_calls(route.dependant):
+        raised |= raised_codes(dependency)
     if operation["security"] and all("session" in option for option in operation["security"]):
         raised.discard("scope_missing")  # a session has every scope, and a key does not get this far
     if "-integration/" in str(route.path_format):
