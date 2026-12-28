@@ -34,10 +34,6 @@ def oauth_scopes(settings: dict[str, Any]) -> tuple[str, ...]:
     return requested_scopes(settings)
 
 
-def sync_gmail(payload: dict[str, Any]) -> dict[str, Any]:
-    return payload
-
-
 def point_at(base_url: str) -> None:
     """Aim this connector at a running fake Google server."""
 
@@ -82,6 +78,6 @@ resource_types = [
         searchable_fields=("snippet",),
     ),
 ]
-jobs = [ConnectorJob(type="gmail.sync", handler=sync_gmail)]
+jobs: list[ConnectorJob] = []
 connection_test = test_connection
 oauth = _oauth_config()

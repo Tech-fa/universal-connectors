@@ -27,6 +27,7 @@ def upsert(
     *,
     schema_version: int | None = None,
     provider_updated_at: datetime | None = None,
+    session: Any = None,
 ) -> dict[str, Any]:
     return records.upsert(
         integration_id,
@@ -35,6 +36,7 @@ def upsert(
         data,
         schema_version=schema_version,
         provider_updated_at=provider_updated_at,
+        session=session,
     )
 
 
@@ -42,24 +44,30 @@ def upsert_many(
     integration_id: UUID | str,
     resource_type: str,
     items: list[dict[str, Any]],
+    *,
+    session: Any = None,
 ) -> list[dict[str, Any]]:
-    return records.upsert_many(integration_id, resource_type, items)
+    return records.upsert_many(integration_id, resource_type, items, session=session)
 
 
 def soft_delete(
     integration_id: UUID | str,
     resource_type: str,
     external_id: str,
+    *,
+    session: Any = None,
 ) -> dict[str, Any] | None:
-    return records.soft_delete(integration_id, resource_type, external_id)
+    return records.soft_delete(integration_id, resource_type, external_id, session=session)
 
 
 def soft_delete_many(
     integration_id: UUID | str,
     resource_type: str,
     external_ids: list[str],
+    *,
+    session: Any = None,
 ) -> list[dict[str, Any]]:
-    return records.soft_delete_many(integration_id, resource_type, external_ids)
+    return records.soft_delete_many(integration_id, resource_type, external_ids, session=session)
 
 
 def list_records(

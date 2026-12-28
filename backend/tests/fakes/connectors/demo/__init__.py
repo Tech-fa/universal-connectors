@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -24,6 +25,8 @@ from app.kit import (
     vault,
 )
 from app.kit import jobs as kit_jobs
+from app.kit import store as kit_store
+from app.kit.errors import RateLimitError, RetryableError
 
 logger = logging.getLogger("demo")
 
@@ -34,6 +37,42 @@ send_sleep = 0.0
 send_fail = False
 send_hold: threading.Event | None = None
 send_entered: threading.Event | None = None
+provider_messages: list[dict[str, Any]] = []
+fail_times = 0
+rate_limit_until: datetime | None = None
+crash_before_position = False
+sync_calls = 0
+
+
+def reset_sync_fakes() -> None:
+    global fail_times, rate_limit_until, crash_before_position, sync_calls
+    provider_messages[:] = [
+        {
+            "id": "m-1",
+            "subject": "Hello",
+            "body": "World",
+            "size": 12,
+            "unread": True,
+            "sent_at": "2026-01-02T03:04:05Z",
+            "labels": ["inbox"],
+        },
+        {
+            "id": "m-2",
+            "subject": "Second",
+            "body": "Mail",
+            "size": 8,
+            "unread": False,
+            "sent_at": "2026-01-02T04:05:06Z",
+            "labels": ["inbox"],
+        },
+    ]
+    fail_times = 0
+    rate_limit_until = None
+    crash_before_position = False
+    sync_calls = 0
+
+
+reset_sync_fakes()
 
 
 @router.get("/ping")
@@ -196,6 +235,25 @@ class DemoForm(BaseModel):
 
 
 def sync_demo(payload: dict[str, Any]) -> dict[str, Any]:
+    """Copy provider messages into the record store and save the sync position."""
+
+    global fail_times, sync_calls
+    sync_calls += 1
+    if rate_limit_until is not None:
+        raise RateLimitError("provider returned 429", retry_at=rate_limit_until)
+    if fail_times > 0:
+        fail_times -= 1
+        raise RetryableError("temporary demo failure")
+
+    context = kit_jobs.job_context()
+    mode = str(payload.get("mode") or context.mode)
+    resource = str(payload.get("resource") or context.resource or "message")
+    integration_id = context.integration_id
+    for item in provider_messages:
+        kit_store.upsert(integration_id, resource, str(item["id"]), dict(item))
+    if crash_before_position:
+        raise RuntimeError("crash before the position was saved")
+    kit_jobs.save_position({"cursor": str(len(provider_messages)), "mode": mode})
     result = dict(payload)
     result["synced"] = True
     return result
@@ -251,5 +309,29 @@ resource_types = [
         searchable_fields=("subject", "body"),
     ),
 ]
-jobs = [ConnectorJob(type="demo.sync", handler=sync_demo)]
+jobs = [
+    ConnectorJob(
+        type="demo.sync",
+        handler=sync_demo,
+        kind="incremental",
+        resource="message",
+        schedule="1h",
+        trigger="sync",
+    ),
+    ConnectorJob(
+        type="demo.backfill",
+        handler=sync_demo,
+        kind="backfill",
+        resource="message",
+        trigger="sync",
+    ),
+    ConnectorJob(
+        type="demo.renew",
+        handler=sync_demo,
+        kind="subscription_renewal",
+        resource="message",
+        schedule="1d",
+        trigger="sync",
+    ),
+]
 connection_test = test_connection

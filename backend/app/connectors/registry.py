@@ -86,6 +86,9 @@ def load_registry(modules: list[str] | None = None) -> Registry:
         enabled[loaded.slug] = loaded
 
     _registry = Registry(enabled=enabled, disabled=disabled, started=True)
+    from app.jobs.connector_jobs import register_connector_jobs
+
+    register_connector_jobs()
     return _registry
 
 

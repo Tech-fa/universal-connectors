@@ -45,5 +45,13 @@ resource_types = [
         filterable_fields=(),
     )
 ]
-jobs = [ConnectorJob(type="extra.sync", handler=extra_job)]
+jobs = [
+    ConnectorJob(
+        type="extra.sync",
+        handler=extra_job,
+        kind="incremental",
+        resource="row",
+        trigger="sync",
+    )
+]
 connection_test = test_connection

@@ -20,6 +20,6 @@ The app sends no email. There is no mail server setting and no code that sends a
 
 The app sends no notification. Nothing posts to a chat, a webhook, or a phone.
 
-Two jobs repeat: the daily clean-up of the API call log, and the daily clean-up of stored Idempotency-Key answers. Every other job runs only when something puts it on the queue, and only at or after the time stored on that job.
+Two jobs repeat: the daily clean-up of the API call log, and the daily clean-up of stored Idempotency-Key answers. Connector jobs with a schedule are queued when their interval has passed. Every other job runs only when something puts it on the queue, and only at or after the time stored on that job. See [What runs by itself](background.md).
 
 This install ships the Gmail connector. The catalogue lists Gmail. Setup steps are in [`backend/app/connectors/gmail/README.md`](../../backend/app/connectors/gmail/README.md).
