@@ -87,3 +87,4 @@ A cursor marks the last item that was sent. Items added or removed between two c
 | `GET /api/keys` | Newest first. |
 | `GET /api/call-log` | Newest first. |
 | `GET /api/connectors` | By name. |
+| `GET /api/integrations` | Newest first. |

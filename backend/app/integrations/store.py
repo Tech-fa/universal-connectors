@@ -15,7 +15,10 @@ from app.db import get_session_factory
 from app.errors import ApiError
 from app.integrations.models import Integration
 from app.logging import set_integration_id
-from app.vault import decrypt_integration_settings, store_form_secrets
+from app.vault import decrypt_integration_settings, secret_field_names, store_form_secrets
+
+MAX_NAME_LENGTH = 255
+LAST4_MIN_LENGTH = 12
 
 
 def save_integration(
@@ -23,10 +26,12 @@ def save_integration(
     settings: dict[str, Any],
     *,
     integration_id: uuid.UUID | None = None,
+    name: str | None = None,
 ) -> tuple[Integration, dict[str, Any]]:
     """Save settings, then run the connector connection test."""
 
-    if get_enabled(connector_slug) is None:
+    connector = get_enabled(connector_slug)
+    if connector is None:
         raise ApiError("connector_not_found")
 
     now = datetime.now(timezone.utc)
@@ -36,6 +41,7 @@ def save_integration(
             integration = Integration(
                 id=uuid.uuid4(),
                 connector_slug=connector_slug,
+                name=_stored_name(name, connector.name),
                 settings={},
                 last_test=None,
                 status="active",
@@ -44,21 +50,32 @@ def save_integration(
             )
             session.add(integration)
             session.flush()
+            to_store = dict(settings)
         else:
             existing = session.get(Integration, integration_id)
             if existing is None:
                 raise ApiError("integration_not_found")
+            if existing.connector_slug != connector_slug:
+                raise ApiError(
+                    "invalid_request",
+                    "The connector of an integration cannot be changed.",
+                    hint="Create a new integration for the other connector.",
+                )
             integration = existing
-            integration.connector_slug = connector_slug
+            if name is not None:
+                integration.name = _stored_name(name, integration.name)
             integration.updated_at = now
+            to_store = merge_settings(integration, settings)
 
         integration.settings = store_form_secrets(
             session,
             integration.id,
             connector_slug,
-            dict(settings),
+            to_store,
         )
         session.commit()
+        session.refresh(integration)
+        session.expunge(integration)
     except DataError as exc:
         # Postgres refuses some JSON values, such as a NUL character in a string.
         session.rollback()
@@ -74,6 +91,147 @@ def save_integration(
     result = _test_and_store(integration)
     integration.last_test = result
     return integration, result
+
+
+def update_integration(
+    integration_id: uuid.UUID,
+    *,
+    name: str | None = None,
+    settings: dict[str, Any] | None = None,
+    connector_slug: str | None = None,
+) -> tuple[Integration, dict[str, Any] | None]:
+    """Change name and/or settings. Settings changes re-run the connection test."""
+
+    session = get_session_factory()()
+    try:
+        integration = session.get(Integration, integration_id)
+        if integration is None:
+            raise ApiError("integration_not_found")
+        slug = integration.connector_slug
+        session.expunge(integration)
+    finally:
+        session.close()
+
+    if connector_slug is not None and connector_slug != slug:
+        raise ApiError(
+            "invalid_request",
+            "The connector of an integration cannot be changed.",
+            hint="Create a new integration for the other connector.",
+        )
+
+    if settings is not None:
+        saved, result = save_integration(slug, settings, integration_id=integration_id, name=name)
+        return saved, result
+
+    if name is None:
+        loaded = get_integration(integration_id)
+        return loaded, loaded.last_test
+
+    now = datetime.now(timezone.utc)
+    with get_session_factory().begin() as session:
+        stored = session.get(Integration, integration_id)
+        if stored is None:
+            raise ApiError("integration_not_found")
+        stored.name = _stored_name(name, stored.name)
+        stored.updated_at = now
+        session.flush()
+        session.refresh(stored)
+        session.expunge(stored)
+    set_integration_id(str(stored.id))
+    return stored, stored.last_test
+
+
+def get_integration(integration_id: uuid.UUID) -> Integration:
+    with get_session_factory()() as session:
+        integration = session.get(Integration, integration_id)
+        if integration is None:
+            raise ApiError("integration_not_found")
+        session.expunge(integration)
+        return integration
+
+
+def serialize_integration(
+    integration: Integration,
+    *,
+    test: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Public integration body. Secret values are never included."""
+
+    payload: dict[str, Any] = {
+        "id": str(integration.id),
+        "connector_slug": integration.connector_slug,
+        "name": integration.name,
+        "status": integration.status,
+        "settings": public_settings(integration),
+        "created_at": integration.created_at.isoformat(),
+        "updated_at": integration.updated_at.isoformat(),
+        "last_sync_at": integration.last_sync_at.isoformat() if integration.last_sync_at else None,
+        "last_error": integration.last_error,
+        "last_test": integration.last_test if test is None else test,
+    }
+    if test is not None:
+        payload["test"] = test
+    return payload
+
+
+def public_settings(integration: Integration) -> dict[str, Any]:
+    public = dict(integration.settings or {})
+    fields = secret_fields(integration.connector_slug)
+    plain = decrypt_integration_settings(
+        integration.id,
+        integration.settings,
+        integration.connector_slug,
+    )
+    for name, field_type in fields.items():
+        public[name] = secret_mask(plain.get(name), field_type)
+    return public
+
+
+def secret_mask(value: Any, field_type: str) -> dict[str, Any]:
+    if value is None:
+        return {"set": False}
+    masked: dict[str, Any] = {"set": True}
+    if field_type == "json-file":
+        return masked
+    if isinstance(value, str) and len(value) >= LAST4_MIN_LENGTH:
+        masked["last4"] = value[-4:]
+    return masked
+
+
+def secret_fields(connector_slug: str) -> dict[str, str]:
+    connector = get_enabled(connector_slug)
+    if connector is None:
+        return {name: "secret" for name in secret_field_names(connector_slug)}
+    fields: dict[str, str] = {}
+    properties = connector.form_schema.get("properties") or {}
+    for field_name, field_schema in properties.items():
+        hints = field_schema.get("x-ui") or {}
+        if hints.get("secret") is True or hints.get("type") == "secret":
+            fields[field_name] = str(hints.get("type") or "secret")
+    return fields
+
+
+def merge_settings(integration: Integration, incoming: dict[str, Any]) -> dict[str, Any]:
+    """Keep omitted or empty secrets; a new value replaces; null clears."""
+
+    current = decrypt_integration_settings(
+        integration.id,
+        integration.settings,
+        integration.connector_slug,
+    )
+    merged = dict(current)
+    names = secret_field_names(integration.connector_slug)
+    for key, value in incoming.items():
+        if key not in names:
+            merged[key] = value
+            continue
+        if value is None:
+            merged.pop(key, None)
+        elif value == "":
+            continue
+        else:
+            merged[key] = value
+    return merged
 
 
 def test_saved_integration(integration_id: uuid.UUID) -> dict[str, Any]:
@@ -107,3 +265,22 @@ def _test_and_store(integration: Integration) -> dict[str, Any]:
             .values(last_test=result)
         )
     return result
+
+
+def _stored_name(name: str | None, fallback: str) -> str:
+    if name is None:
+        chosen = fallback
+    else:
+        chosen = name.strip()
+        if not chosen:
+            raise ApiError("invalid_request", "The integration name is empty.", hint="Send a name.")
+        if "\x00" in chosen:
+            problem = {"field": "name", "message": "Name contains a value that cannot be stored"}
+            raise ApiError("validation_failed", details=[problem])
+    if len(chosen) > MAX_NAME_LENGTH:
+        raise ApiError(
+            "invalid_request",
+            f"The integration name is longer than {MAX_NAME_LENGTH} characters.",
+            hint=f"Send a name of {MAX_NAME_LENGTH} characters or fewer.",
+        )
+    return chosen
