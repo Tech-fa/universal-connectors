@@ -66,6 +66,7 @@ function stubActivity(options?: { errorsOnlyRuns?: boolean }) {
       if (url.pathname === '/api/auth/session') return json(signedInSession)
       if (url.pathname === `/api/integrations/${INTEGRATION_ID}`) return json(integration)
       if (url.pathname === '/api/connectors/demo') return json(connector)
+      if (url.pathname === `/demo-integration/${INTEGRATION_ID}/openapi.json`) return json({ paths: {} })
       if (url.pathname === `/api/integrations/${INTEGRATION_ID}/activity`) {
         const kind = url.searchParams.get('kind')
         const errors = url.searchParams.get('errors') === 'true'

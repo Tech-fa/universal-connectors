@@ -8,6 +8,7 @@ from starlette.middleware.base import RequestResponseEndpoint
 from starlette.requests import Request
 from starlette.responses import Response
 
+from app.auth.middleware import is_integration_docs_path
 from app.errors import ApiError, error_response
 from app.settings import Settings, load_settings
 
@@ -61,7 +62,9 @@ def is_oauth_callback_path(path: str) -> bool:
 
 
 def is_docs_path(path: str) -> bool:
-    return path == "/docs" or path.startswith("/docs/") or path == "/redoc" or path.startswith("/redoc/")
+    if path == "/docs" or path.startswith("/docs/") or path == "/redoc" or path.startswith("/redoc/"):
+        return True
+    return path.endswith("/docs") and is_integration_docs_path(path)
 
 
 def _proxy_is_trusted(host: str, trusted_proxies: tuple[str, ...]) -> bool:

@@ -103,24 +103,31 @@ IntegrationPathId = Annotated[
 ]
 
 
+def load_covered_integration(request: Request, slug: str, integration_id: str) -> Integration:
+    """Return the integration in a connector path. Raise when it is not there or the caller does not reach it."""
+
+    require_connector(request, slug)
+    parsed_id = _parse_integration_id(integration_id)
+    if parsed_id is None:
+        raise ApiError("integration_not_found")
+    set_integration_id(str(parsed_id))
+    integration = _load_integration(parsed_id)
+    if integration is None or integration.connector_slug != slug:
+        raise ApiError("integration_not_found")
+    check_integration(request, parsed_id)
+    return integration
+
+
 def _guard_for(slug: str) -> Callable[[Request, str], None]:
     def guard(request: Request, integration_id: IntegrationPathId) -> None:
-        require_connector(request, slug)
-        parsed_id = _parse_integration_id(integration_id)
-        if parsed_id is None:
-            raise ApiError("integration_not_found")
-        set_integration_id(str(parsed_id))
-        integration = _load_integration(parsed_id)
-        if integration is None or integration.connector_slug != slug:
-            raise ApiError("integration_not_found")
-        check_integration(request, parsed_id)
-        blocked = BLOCKED_STATUSES.get(integration.status)
+        covered = load_covered_integration(request, slug, integration_id)
+        blocked = BLOCKED_STATUSES.get(covered.status)
         if blocked is not None:
             raise ApiError(blocked)
         from app.oauth import ensure_fresh_token
 
-        ensure_fresh_token(integration.id)
-        integration = _load_integration(parsed_id)
+        ensure_fresh_token(covered.id)
+        integration = _load_integration(covered.id)
         if integration is None or integration.connector_slug != slug:
             raise ApiError("integration_not_found")
         blocked = BLOCKED_STATUSES.get(integration.status)
