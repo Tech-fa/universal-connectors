@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import ApiKeysPage from '../pages/ApiKeysPage.vue'
+import ApiKeys from '../pages/ApiKeys.vue'
 </script>
 
 <template>
-  <ApiKeysPage />
+  <ApiKeys />
 </template>

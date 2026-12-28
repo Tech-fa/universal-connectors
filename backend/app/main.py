@@ -38,6 +38,7 @@ from app.pagination import ListPage, PageOf, PageParams, paginate_items
 from app.request_id import RequestIdMiddleware
 from app.security_headers import security_middleware
 from app.settings import load_settings
+from app.store.management import router as records_management_router
 from app.store.schemas import sync_resource_schemas
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -88,6 +89,7 @@ api_router.include_router(auth_router)
 api_router.include_router(api_keys_router)
 api_router.include_router(call_log_router)
 api_router.include_router(integrations_router)
+api_router.include_router(records_management_router)
 
 
 class HealthOut(BaseModel):

@@ -28,7 +28,7 @@ Each operation has a summary, and a description with what it does and these sect
 
 Each [error code](api-responses.md#codes) is listed under its HTTP status, with when it happens and an example. Each operation has a full example of its answer, and of its body when it takes one. Examples use made-up data. When a route gives no full example, it is put together from the examples of the fields.
 
-The record endpoints of a connector use the JSON Schema that the connector declares for each resource. They list one query parameter for each filterable field, `q` when a resource can be searched, and the allowed values of `sort`.
+The record endpoints of a connector use the JSON Schema that the connector declares for each resource. They list one query parameter for each filterable field, `q` when a resource can be searched, and the allowed values of `sort`. The record paths under `/api/integrations/{integration_id}/` serve every connector, so they describe filters in general and point to `GET /api/integrations/{integration_id}/resources` for the field names.
 
 See [`backend/app/openapi.py`](../../backend/app/openapi.py).
 

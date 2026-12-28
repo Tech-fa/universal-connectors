@@ -197,6 +197,7 @@ def test_real_answers_fit_the_document(api: KeyApi, document: dict[str, Any]) ->
     key_id = api.create_key()["id"]
     one = {"integration_id": integration, "slug": "demo", "resource": "message", "external_id": "m-1"}
     records = "/demo-integration/{integration_id}/records/{resource}"
+    managed = "/api/integrations/{integration_id}/records/{resource}"
     calls: list[tuple[str, str, dict[str, Any]]] = [
         ("GET", "/api/health", {}),
         ("GET", "/api/connectors", {}),
@@ -211,6 +212,9 @@ def test_real_answers_fit_the_document(api: KeyApi, document: dict[str, Any]) ->
         ("GET", records, {"params": {"subject": "Hello", "size[gte]": 1, "labels[contains]": "inbox", "sort": "-size", "q": "hello"}}),
         ("GET", records, {"params": {"changed_since": "2026-01-01T00:00:00Z", "fields": "subject"}}),
         ("GET", records + "/{external_id}", {}),
+        ("GET", "/api/integrations/{integration_id}/resources", {}),
+        ("GET", managed, {"params": {"subject[contains]": "Hel", "sort": "-size", "fields": "id,subject"}}),
+        ("GET", managed + "/{external_id}", {}),
         ("GET", "/demo-integration/{integration_id}/ping", {}),
         ("POST", "/demo-integration/{integration_id}/send", {"json": {"to": "jane@example.com"}}),
         ("POST", "/api/integrations/{integration_id}/pause", {}),

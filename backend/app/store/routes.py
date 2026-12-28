@@ -52,7 +52,8 @@ class RecordOut(BaseModel):
     )
     data: dict[str, Any] | None = Field(
         description="The item itself. Null for a deleted record in a list with `changed_since`. With `fields`, only"
-        " the named keys."
+        " the named keys.",
+        examples=[{"id": "m-1", "subject": "Invoice 42"}],
     )
 
 

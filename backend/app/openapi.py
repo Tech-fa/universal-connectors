@@ -30,6 +30,7 @@ from app.idempotency import HEADER as IDEMPOTENCY_HEADER
 from app.idempotency import MAX_KEY_LENGTH, refuse_idempotency_key, require_idempotency
 from app.pagination import page_params
 from app.security_headers import is_oauth_callback_path
+from app.store.management import list_integration_records
 from app.store.query import OPERATORS_FOR_TYPE
 from app.store.routes import list_stored_records, read_stored_record
 
@@ -49,7 +50,8 @@ DESCRIPTION = """\
 Universal Connectors connects accounts at other providers and gives one API to use them. This
 document is complete: a program can use the API with nothing else.
 
-**Two groups of paths.** `/api/...` manages connectors, integrations and the call log.
+**Two groups of paths.** `/api/...` manages connectors, integrations and the call log, and can read
+the stored records of any integration.
 `/{slug}-integration/{integration_id}/...` uses one integration: the endpoints of its connector, and
 the records that were copied from the provider. An integration is one connected account.
 
@@ -78,7 +80,7 @@ All times are ISO 8601 with a time zone. All ids are UUIDs unless a field says o
 
 TAGS = {
     "Connectors": "The connectors of this install, and the form each one needs.",
-    "Integrations": "Create, change, test, connect, sync, pause and delete integrations.",
+    "Integrations": "Create, change, test, connect, sync, pause and delete integrations, and read their stored records.",
     "Call log": "What was called, by which key, and how it was answered.",
     "API keys": "Create and manage API keys. For a signed-in admin only.",
     "Sign-in": "Setup, sign-in and sign-out of the web app. API keys cannot use these calls.",
@@ -217,9 +219,6 @@ def build_openapi(app: FastAPI) -> dict[str, Any]:
         for method in route.methods or ():
             operation = document["paths"][route.path_format][method.lower()]
             _finish_operation(operation, route, method, schemas)
-    # Replaced by the schemas of each connector's own resources.
-    schemas.pop("RecordOut", None)
-    schemas.pop("PageOf_RecordOut_", None)
 
     for schema in schemas.values():
         _fill_field_examples(schema, schemas)
@@ -253,6 +252,8 @@ def _finish_operation(
     checked = _checked_parameters(operation, is_connector=connector is not None)
     if connector is not None and route.endpoint in (list_stored_records, read_stored_record):
         _describe_records(operation, connector, schemas, is_list=route.endpoint is list_stored_records)
+    if route.endpoint is list_integration_records:
+        parameters += _any_record_parameters()
     if require_idempotency in calls:
         parameters.append(_idempotency_parameter())
     if not parameters:
@@ -611,24 +612,13 @@ def _describe_records(
     operation["responses"]["200"]["content"]["application/json"]["schema"] = schema
 
 
-def _record_parameters(connector: LoadedConnector, schemas: dict[str, Any]) -> list[dict[str, Any]]:
-    fields: dict[str, tuple[str, list[str]]] = {}
-    keys: list[str] = []
-    searchable: list[str] = []
-    for resource in connector.resource_types:
-        for item in resource.filterable_fields:
-            fields.setdefault(item.path, (item.type, []))[1].append(resource.name)
-        keys += [key for key in resource.schema.get("properties", {}) if key not in keys]
-        if resource.searchable_fields:
-            searchable.append(f"`{resource.name}` ({', '.join(resource.searchable_fields)})")
+def _store_parameters(sort: dict[str, Any]) -> list[dict[str, Any]]:
+    """Describe what every record list takes, whatever the connector declares."""
 
-    # Lists are described only with "contains": equality and sorting do not work on them.
-    sortable = [path for path, (field_type, _) in fields.items() if field_type != "string list"]
-    sorts = [name for field in (*STORE_SORTS, *sortable) for name in (field, f"-{field}")]
-    parameters = [
+    return [
         _query(
             "sort",
-            {"type": "string", "enum": sorts, "examples": ["-updated_at"]},
+            {"type": "string", **sort, "examples": ["-updated_at"]},
             "The field to order by. A leading `-` means descending. Without it the order is newest `updated_at`"
             " first, or oldest first when `changed_since` is sent. A field works only for a resource that has it.",
         ),
@@ -644,6 +634,60 @@ def _record_parameters(connector: LoadedConnector, schemas: dict[str, Any]) -> l
             "Also return records that were deleted at the provider.",
         ),
     ]
+
+
+def _any_record_parameters() -> list[dict[str, Any]]:
+    """Describe the record list that serves every connector, so its field names are not known here."""
+
+    source = "`GET /api/integrations/{integration_id}/resources`"
+    operators = "; ".join(
+        f"{field_type}: {', '.join(f'`{name}`' for name in sorted(names - {'eq'}))}"
+        for field_type, names in OPERATORS_FOR_TYPE.items()
+    )
+    filters = _query(
+        "filters",
+        {
+            "type": "object",
+            "additionalProperties": {"type": "string"},
+            "examples": [{"subject[contains]": "Invoice"}],
+        },
+        "Do not send a parameter called `filters`. Send one parameter for each filter: `field=value`, or"
+        f" `field[operator]=value`, such as `subject[contains]=Invoice`. The fields and their types are in"
+        f" `filterable_fields` of {source}. Operators by type: {operators}. `in` takes values separated by commas."
+        " For a `string list` use only `[contains]`, and do not sort by it.",
+    )
+    return [
+        *_store_parameters({}),
+        _query(
+            "fields",
+            {"type": "string", "examples": ["id,subject"]},
+            f"Return only these keys inside `data`, separated by commas. The known keys are in `fields` of {source}.",
+        ),
+        _query(
+            "q",
+            {"type": "string", "minLength": 1, "examples": ["invoice"]},
+            "Words to search for. A record must have all of them. It works only for a resource that is"
+            f" `searchable` in {source}.",
+        ),
+        {**filters, "style": "form", "explode": True},
+    ]
+
+
+def _record_parameters(connector: LoadedConnector, schemas: dict[str, Any]) -> list[dict[str, Any]]:
+    fields: dict[str, tuple[str, list[str]]] = {}
+    keys: list[str] = []
+    searchable: list[str] = []
+    for resource in connector.resource_types:
+        for item in resource.filterable_fields:
+            fields.setdefault(item.path, (item.type, []))[1].append(resource.name)
+        keys += [key for key in resource.schema.get("properties", {}) if key not in keys]
+        if resource.searchable_fields:
+            searchable.append(f"`{resource.name}` ({', '.join(resource.searchable_fields)})")
+
+    # Lists are described only with "contains": equality and sorting do not work on them.
+    sortable = [path for path, (field_type, _) in fields.items() if field_type != "string list"]
+    sorts = [name for field in (*STORE_SORTS, *sortable) for name in (field, f"-{field}")]
+    parameters = _store_parameters({"enum": sorts})
     if keys:
         text = f"Return only these keys inside `data`, separated by commas. Known keys: {', '.join(keys)}."
         parameters.append(_query("fields", {"type": "string", "examples": [",".join(keys[:2])]}, text))

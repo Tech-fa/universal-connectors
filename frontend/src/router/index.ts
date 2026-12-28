@@ -1,7 +1,7 @@
 import { createRouter, createWebHistory, type RouterHistory } from 'vue-router'
 import AppLayout from '../layouts/AppLayout.vue'
 import ActivityPage from '../pages/ActivityPage.vue'
-import ApiKeysPage from '../pages/ApiKeysPage.vue'
+import ApiKeys from '../pages/ApiKeys.vue'
 import ConnectorsPage from '../pages/ConnectorsPage.vue'
 import DashboardPage from '../pages/DashboardPage.vue'
 import IntegrationDetailPage from '../pages/IntegrationDetailPage.vue'
@@ -37,7 +37,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
             name: 'integration',
             component: IntegrationDetailPage,
           },
-          { path: 'keys', name: 'keys', component: ApiKeysPage },
+          { path: 'keys', name: 'keys', component: ApiKeys },
           { path: 'activity', name: 'activity', component: ActivityPage },
         ],
       },
