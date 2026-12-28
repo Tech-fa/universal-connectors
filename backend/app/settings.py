@@ -22,9 +22,12 @@ SETTING_NAMES = (
     "LOG_LEVEL",
     "CORS_ORIGINS",
     "TRUSTED_PROXIES",
+    "CALL_LOG_RETENTION_DAYS",
 )
 DEFAULT_PORT = 8000
 DEFAULT_LOG_LEVEL = "INFO"
+DEFAULT_CALL_LOG_RETENTION_DAYS = 30
+MAX_CALL_LOG_RETENTION_DAYS = 3650
 ALLOWED_LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
 POSTGRES_SCHEMES = ("postgres", "postgresql")
 MASTER_KEY_BYTES = 32
@@ -54,6 +57,7 @@ class Settings(BaseModel):
     LOG_LEVEL: str = DEFAULT_LOG_LEVEL
     CORS_ORIGINS: tuple[str, ...] = ()
     TRUSTED_PROXIES: tuple[str, ...] = ()
+    CALL_LOG_RETENTION_DAYS: int = DEFAULT_CALL_LOG_RETENTION_DAYS
     master_keys_raw: str = Field(repr=False)
 
     @property
@@ -204,6 +208,20 @@ def _parse_port(values: Mapping[str, str]) -> int:
     return port
 
 
+def _parse_call_log_retention_days(values: Mapping[str, str]) -> int:
+    raw = _raw(values, "CALL_LOG_RETENTION_DAYS")
+    if raw is None:
+        return DEFAULT_CALL_LOG_RETENTION_DAYS
+    fix = f"Set CALL_LOG_RETENTION_DAYS to an integer from 1 to {MAX_CALL_LOG_RETENTION_DAYS}."
+    try:
+        days = int(raw)
+    except ValueError as exc:
+        raise SettingsError("CALL_LOG_RETENTION_DAYS", fix) from exc
+    if days < 1 or days > MAX_CALL_LOG_RETENTION_DAYS:
+        raise SettingsError("CALL_LOG_RETENTION_DAYS", fix)
+    return days
+
+
 def _parse_cors_origins(values: Mapping[str, str]) -> tuple[str, ...]:
     raw = _raw(values, "CORS_ORIGINS")
     if raw is None:
@@ -301,6 +319,7 @@ def load_settings(
         LOG_LEVEL=_parse_log_level(values),
         CORS_ORIGINS=_parse_cors_origins(values),
         TRUSTED_PROXIES=_parse_trusted_proxies(values),
+        CALL_LOG_RETENTION_DAYS=_parse_call_log_retention_days(values),
         master_keys_raw=master_keys_raw,
     )
 

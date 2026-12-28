@@ -54,6 +54,7 @@ A signed-in admin may do everything on the management API:
 - List connectors and open one connector's form schema. See `GET /api/connectors` in [`backend/app/main.py`](../../backend/app/main.py).
 - Save an integration and run its connection test. See [Integrations](integrations.md).
 - Create, list, open, rotate, and revoke their own API keys. See [API keys](api-keys.md).
+- Read the log of all API calls. See [API call log](call-log.md).
 
 An API key may do only what its scopes allow. A web session is not limited by scopes. Permissions do not include each other: a key with only `manage` cannot read. See [`backend/app/auth/scopes.py`](../../backend/app/auth/scopes.py).
 
@@ -63,4 +64,5 @@ For an API key:
 - Saving an integration needs `manage`, and a key limited to ids cannot create one. A key limited to one connector slug may create an integration for that slug.
 - Testing a saved integration needs `manage` and reach to that integration.
 - Listing or opening keys needs `read` and `integrations: all`. Creating, rotating, or revoking keys needs `manage` and `integrations: all`. A key cannot grant a permission it does not have.
+- Reading the API call log needs `read` and `integrations: all`.
 - Connector paths need `read` for `GET`, `HEAD`, and `OPTIONS`, and `write` for other methods, plus reach to that connector slug. A key limited to ids passes this slug check. After the slug check, the core loads the integration named in the path. An unknown id, a value that is not an integration id, or an id that belongs to another connector, is 404 `integration_not_found`. A key whose scopes do not cover that integration is 403. A paused integration is 409 `integration_paused`. A disconnected integration is 409 `integration_disconnected`. See [`backend/app/connectors/mount.py`](../../backend/app/connectors/mount.py).

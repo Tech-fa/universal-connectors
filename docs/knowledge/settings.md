@@ -20,6 +20,7 @@ The process reads these names from the environment. A `.env` file in the current
 | `LOG_LEVEL` | `INFO` | One of `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL`. |
 | `CORS_ORIGINS` | empty | Comma-separated browser origins allowed to call the API with credentials. Empty means same-origin only. `*` is refused. |
 | `TRUSTED_PROXIES` | empty | Comma-separated proxy IP addresses or CIDR ranges whose forwarded headers are trusted. |
+| `CALL_LOG_RETENTION_DAYS` | `30` | Days to keep [API call log](call-log.md) rows, 1 to 3650. See [`backend/app/call_log/retention.py`](../../backend/app/call_log/retention.py). |
 
 ## Development and tests
 

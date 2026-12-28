@@ -44,7 +44,9 @@ async def auth_middleware(request: Request, call_next: RequestResponseEndpoint) 
         try:
             request.state.api_key = await run_in_threadpool(authenticate_api_key, full_key)
         except ApiAuthError as exc:
+            request.state.api_key_id = exc.api_key_id
             return error_response(exc)
+        request.state.api_key_id = request.state.api_key.id
         return await call_next(request)
 
     # The web session is for the management API only. Connector endpoints need a key.

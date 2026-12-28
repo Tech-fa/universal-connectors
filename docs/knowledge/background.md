@@ -7,7 +7,8 @@ When `connectors serve` starts, the process does this without a person clicking 
 3. It creates the first admin if `ADMIN_EMAIL` and `ADMIN_PASSWORD` are set and no user exists. See [`backend/app/auth/service.py`](../../backend/app/auth/service.py).
 4. It loads the connector list. A broken connector is disabled; the process stays up. See [`backend/app/connectors/registry.py`](../../backend/app/connectors/registry.py).
 5. It mounts each enabled connector router at `/{slug}-integration/{integration_id}/`. See [`backend/app/connectors/mount.py`](../../backend/app/connectors/mount.py).
-6. It starts one background thread named `job-worker`. See [`backend/app/jobs/worker.py`](../../backend/app/jobs/worker.py).
+6. It queues the API call log clean-up, unless a run is already waiting. See [`backend/app/call_log/retention.py`](../../backend/app/call_log/retention.py).
+7. It starts one background thread named `job-worker`. See [`backend/app/jobs/worker.py`](../../backend/app/jobs/worker.py).
 
 When the process stops, it asks that worker to stop and waits up to five seconds.
 
@@ -19,17 +20,19 @@ If no job is due, it waits a quarter of a second and looks again.
 
 On start, and after a worker error, any job still marked running is put back to queued so it can run again. See `requeue_interrupted_jobs` in [`backend/app/jobs/worker.py`](../../backend/app/jobs/worker.py).
 
-The only built-in job type is `test`. It copies the payload, optionally sleeps, and sets `ran` to true. See [`backend/app/jobs/handlers.py`](../../backend/app/jobs/handlers.py). An unknown type is marked failed.
+There are two built-in job types, `test` and `call_log.retention`. `test` copies the payload, optionally sleeps, and sets `ran` to true. See [`backend/app/jobs/handlers.py`](../../backend/app/jobs/handlers.py). An unknown type is marked failed.
 
 If the handler raises, the job is marked failed and the error text is stored. If the result cannot be saved, the job is marked failed with the error type. If the database is down while saving, the worker retries until the database answers or the process is stopping. See [`backend/app/jobs/worker.py`](../../backend/app/jobs/worker.py).
 
 `enqueue` writes a queued job. `schedule` in [`backend/app/jobs/queue.py`](../../backend/app/jobs/queue.py) is the same write with a chosen `run_at`. Connector code is meant to call `kit.jobs.enqueue`. `kit.jobs.schedule` is not filled in yet and raises an error. See [`backend/app/kit/jobs.py`](../../backend/app/kit/jobs.py).
 
-Nothing in the running app enqueues a job on a timer. There is no cron and no repeating job.
+`call_log.retention` is the only repeating job. Each run first queues the next one for a day later, then deletes [API call log](call-log.md) rows older than `CALL_LOG_RETENTION_DAYS`. If the next run could not be queued because the database was down, the runs continue after the next start. See [`backend/app/call_log/retention.py`](../../backend/app/call_log/retention.py). There is no cron.
 
 Connector job handlers are loaded into the registry, but they are not registered with the worker. See [`backend/app/connectors/registry.py`](../../backend/app/connectors/registry.py) and [`backend/app/jobs/handlers.py`](../../backend/app/jobs/handlers.py).
 
 ## Other automatic checks
+
+Every API call is recorded in the [API call log](call-log.md).
 
 Every response gets security headers. When `PUBLIC_URL` is https, the response also gets Strict-Transport-Security. See [`backend/app/security_headers.py`](../../backend/app/security_headers.py).
 

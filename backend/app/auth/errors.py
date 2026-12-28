@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Any
+from uuid import UUID
 
 from starlette.requests import Request
 from starlette.responses import JSONResponse
@@ -15,12 +16,16 @@ class ApiAuthError(Exception):
         code: str,
         message: str,
         details: dict[str, Any] | None = None,
+        *,
+        api_key_id: UUID | None = None,
     ) -> None:
         super().__init__(message)
         self.status_code = status_code
         self.code = code
         self.message = message
         self.details = details
+        # The refused key, for the call log only. It is not sent to the caller.
+        self.api_key_id = api_key_id
 
 
 def invalid_api_key(message: str = "The API key is missing or not valid.") -> ApiAuthError:
