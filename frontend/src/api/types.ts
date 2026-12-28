@@ -43,6 +43,7 @@ export type Integration = {
   last_error: string | null
   last_error_hint: string | null
   last_test: LastTest | null
+  test?: LastTest | null
 }
 
 export type SyncRun = {

@@ -66,6 +66,29 @@ export const useIntegrationsStore = defineStore('integrations', () => {
     return session.csrfToken
   }
 
+  async function create(body: {
+    connector_slug: string
+    settings: Record<string, unknown>
+    name?: string
+    draft?: boolean
+  }): Promise<Integration> {
+    current.value = await apiSend<Integration>('/api/integrations', 'POST', await csrf(), body)
+    return current.value
+  }
+
+  async function update(
+    id: string,
+    body: {
+      settings?: Record<string, unknown>
+      name?: string
+      draft?: boolean
+    },
+  ): Promise<Integration> {
+    current.value = await apiSend<Integration>(`/api/integrations/${id}`, 'PATCH', await csrf(), body)
+    replaceCurrent()
+    return current.value
+  }
+
   async function pause(id: string): Promise<void> {
     current.value = await apiSend<Integration>(`/api/integrations/${id}/pause`, 'POST', await csrf(), {})
     replaceCurrent()
@@ -122,6 +145,8 @@ export const useIntegrationsStore = defineStore('integrations', () => {
     loadList,
     loadOne,
     loadRuns,
+    create,
+    update,
     pause,
     resume,
     test,
