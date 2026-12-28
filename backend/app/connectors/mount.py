@@ -17,6 +17,7 @@ from app.errors import ApiError
 from app.integrations.models import Integration
 from app.kit.context import ConnectorIntegration, ProviderClient, set_vault_integration
 from app.logging import set_integration_id
+from app.store.routes import router as records_router
 from app.vault import decrypt_integration_settings
 
 MOUNT_MARK = "connector_mount"
@@ -34,10 +35,18 @@ def mount_connector_routers(app: FastAPI) -> None:
     mounted: list[BaseRoute] = []
     for connector in enabled_connectors():
         before = len(app.router.routes)
+        prefix = f"/{connector.slug}-integration/{{integration_id}}"
+        dependencies = [Depends(_guard_for(connector.slug)), Depends(_bind_vault)]
+        app.include_router(
+            records_router,
+            prefix=prefix,
+            dependencies=dependencies,
+            include_in_schema=False,
+        )
         app.include_router(
             connector.router,
-            prefix=f"/{connector.slug}-integration/{{integration_id}}",
-            dependencies=[Depends(_guard_for(connector.slug)), Depends(_bind_vault)],
+            prefix=prefix,
+            dependencies=dependencies,
             include_in_schema=False,
         )
         added = list(app.router.routes[before:])

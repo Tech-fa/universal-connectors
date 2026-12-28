@@ -62,3 +62,17 @@ def require_resource_name(resource: str) -> str:
     if RESOURCE_NAME.fullmatch(resource) is None:
         raise ValueError(f"Invalid resource type: {resource}")
     return resource
+
+
+def search_document_expression(paths: tuple[str, ...]) -> str:
+    """Build an immutable simple-config tsvector over declared text paths."""
+
+    if not paths:
+        raise ValueError("Search needs at least one field")
+    pieces = [f"coalesce({_json_text(normalize_path(path))}, '')" for path in paths]
+    joined = " || ' ' || ".join(pieces)
+    return f"to_tsvector('simple', {joined})"
+
+
+def search_index_name(slug: str, resource: str, paths: tuple[str, ...]) -> str:
+    return index_name(slug, resource, "search:" + ",".join(paths))

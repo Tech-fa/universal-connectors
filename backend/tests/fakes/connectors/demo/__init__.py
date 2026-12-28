@@ -248,6 +248,7 @@ resource_types = [
             FilterableField(path="sent_at", type="datetime"),
             FilterableField(path="labels", type="string list"),
         ),
+        searchable_fields=("subject", "body"),
     ),
 ]
 jobs = [ConnectorJob(type="demo.sync", handler=sync_demo)]
