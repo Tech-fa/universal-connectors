@@ -222,6 +222,13 @@ def test_connector_error_does_not_leak_settings(integration_client: TestClient) 
 
 def test_no_database_connection_held_during_test(integration_client: TestClient) -> None:
     from app.db import get_engine
+    from app.jobs import stop_worker, worker_running
+
+    # Startup queues the retention jobs, and the worker holds a connection while
+    # it claims and runs them. Stop it so the count is only connections held by
+    # the save and the on-demand test.
+    stop_worker()
+    assert not worker_running()
 
     held: list[int] = []
 
