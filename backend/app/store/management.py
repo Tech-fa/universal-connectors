@@ -160,7 +160,7 @@ def list_integration_records(
 
 
 @router.get(
-    "/{integration_id}/records/{resource}/{external_id}",
+    "/{integration_id}/records/{resource}/{external_id:path}",
     dependencies=[Depends(require_integration("read"))],
     **endpoint_docs(
         summary="Read one stored record of an integration",

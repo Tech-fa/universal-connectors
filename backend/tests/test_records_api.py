@@ -250,6 +250,31 @@ def test_string_list_eq_and_sort_are_refused(api: KeyApi) -> None:
         assert response.json()["error"]["code"] == "invalid_request", (params, response.text)
 
 
+def test_read_one_record_whose_id_contains_a_slash(api: KeyApi) -> None:
+    from app.kit import store
+
+    integration_id = api.create_integration("demo")
+    key = api.create_key("all", ("read",))
+    store.upsert(
+        integration_id,
+        "message",
+        "a/b",
+        {**MESSAGES[0], "id": "a/b", "subject": "Slash"},
+    )
+
+    listed = _list(api, integration_id, key)
+    assert listed.status_code == 200, listed.text
+    assert "a/b" in _ids(listed.json())
+
+    one = api.anonymous.get(
+        f"/demo-integration/{integration_id}/records/message/a%2Fb",
+        headers=bearer(key),
+    )
+    assert one.status_code == 200, one.text
+    assert one.json()["external_id"] == "a/b"
+    assert one.json()["data"]["subject"] == "Slash"
+
+
 def test_unknown_field(api: KeyApi) -> None:
     integration_id = api.create_integration("demo")
     key = api.create_key("all", ("read",))

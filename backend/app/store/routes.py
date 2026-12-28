@@ -19,7 +19,11 @@ ResourceName = Annotated[
     str, Path(description="The kind of record. Each connector declares its own.", examples=["message"])
 ]
 ExternalId = Annotated[
-    str, Path(description="The id the provider gave the item: `external_id` of a record.", examples=["m-1"])
+    str,
+    Path(
+        description="The id the provider gave the item: `external_id` of a record. A `/` in the id is sent as `%2F`.",
+        examples=["m-1"],
+    ),
 ]
 
 
@@ -94,7 +98,7 @@ def list_stored_records(
 
 
 @router.get(
-    "/records/{resource}/{external_id}",
+    "/records/{resource}/{external_id:path}",
     **endpoint_docs(
         summary="Read one stored record",
         what="Returns one record by the id the provider gave it.",

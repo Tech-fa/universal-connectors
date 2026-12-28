@@ -72,3 +72,24 @@ def test_session_lists_resources_and_filtered_records(api: KeyApi) -> None:
     )
     assert keyed.status_code == 200, keyed.text
     assert len(keyed.json()["items"]) == 2
+
+
+def test_session_reads_one_record_whose_id_contains_a_slash(api: KeyApi) -> None:
+    from app.kit import store
+
+    integration_id = api.create_integration("demo")
+    store.upsert(
+        integration_id,
+        "message",
+        "a/b",
+        {**MESSAGES[0], "id": "a/b", "subject": "Slash"},
+    )
+
+    listed = api.admin.get(f"/api/integrations/{integration_id}/records/message")
+    assert listed.status_code == 200, listed.text
+    assert [item["external_id"] for item in listed.json()["items"]] == ["a/b"]
+
+    one = api.admin.get(f"/api/integrations/{integration_id}/records/message/a%2Fb")
+    assert one.status_code == 200, one.text
+    assert one.json()["external_id"] == "a/b"
+    assert one.json()["data"]["subject"] == "Slash"
