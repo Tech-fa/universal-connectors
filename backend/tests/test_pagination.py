@@ -11,7 +11,7 @@ import psycopg
 import pytest
 from key_auth import KeyApi, bearer, running_key_api
 
-LISTS = ("/api/keys", "/api/call-log", "/api/connectors")
+LISTS = ("/api/keys", "/api/call-log", "/api/connectors", "/api/integrations")
 
 
 @pytest.fixture

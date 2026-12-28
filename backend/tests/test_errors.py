@@ -131,7 +131,7 @@ def test_unknown_path_and_wrong_method_differ(api: KeyApi) -> None:
     for method in ("GET", "POST", "PUT", "PATCH", "DELETE"):
         error_of(api.anonymous.request(method, "/api/none", headers=key), 404, "not_found")
     error_of(api.anonymous.post("/api/connectors", headers=key), 405, "method_not_allowed")
-    error_of(api.anonymous.get("/api/integrations", headers=key), 405, "method_not_allowed")
+    error_of(api.anonymous.put("/api/integrations", headers=key), 405, "method_not_allowed")
     error_of(api.anonymous.post("/not-an-api-path"), 405, "method_not_allowed")
 
 

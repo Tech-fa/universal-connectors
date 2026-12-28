@@ -52,7 +52,7 @@ A signed-in admin may do everything on the management API:
 
 - See the home screen and sign out. See [`frontend/src/views/HomeView.vue`](../../frontend/src/views/HomeView.vue).
 - List connectors and open one connector's form schema. See `GET /api/connectors` in [`backend/app/main.py`](../../backend/app/main.py).
-- Save an integration and run its connection test. See [Integrations](integrations.md).
+- Create, list, read, and change integrations, and run a connection test. See [Integrations](integrations.md).
 - Create, list, open, rotate, and revoke their own API keys. See [API keys](api-keys.md).
 - Read the log of all API calls. See [API call log](call-log.md).
 
@@ -61,7 +61,8 @@ An API key may do only what its scopes allow. A web session is not limited by sc
 For an API key:
 
 - Listing connectors needs `read`.
-- Saving an integration needs `manage`, and a key limited to ids cannot create one. A key limited to one connector slug may create an integration for that slug.
+- Listing or reading integrations needs `read` and reach to those integrations. A key limited to some ids or to one connector slug sees only those.
+- Saving or changing an integration needs `manage`. A key limited to ids cannot create one. A key limited to one connector slug may create an integration for that slug. Changing a saved integration also needs reach to that integration.
 - Testing a saved integration needs `manage` and reach to that integration.
 - Listing or opening keys needs `read` and `integrations: all`. Creating, rotating, or revoking keys needs `manage` and `integrations: all`. A key cannot grant a permission it does not have.
 - Reading the API call log needs `read` and `integrations: all`.
