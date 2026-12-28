@@ -40,7 +40,10 @@ resource_types = [
         schema={
             "type": "object",
             "required": ["id", "title"],
-            "properties": {"id": {"type": "string"}, "title": {"type": "string"}},
+            "properties": {
+                "id": {"type": "string", "description": "The id of the row.", "examples": ["r-1"]},
+                "title": {"type": "string", "description": "The title of the row.", "examples": ["First row"]},
+            },
         },
         filterable_fields=(),
     )

@@ -9,7 +9,7 @@ from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.kit import (
     ConnectorIntegration,
@@ -17,6 +17,7 @@ from app.kit import (
     FilterableField,
     ProviderClient,
     ResourceType,
+    endpoint_docs,
     get_connector_integration,
     get_connector_settings,
     get_provider_client,
@@ -75,7 +76,43 @@ def reset_sync_fakes() -> None:
 reset_sync_fakes()
 
 
-@router.get("/ping")
+class PingOut(BaseModel):
+    status: str = Field(description="Always `ok`.", examples=["ok"])
+
+
+class SendOut(BaseModel):
+    sent: bool = Field(description="Always true.", examples=[True])
+    count: int = Field(description="How many messages were sent since the start.", examples=[1])
+    to: str = Field(description="The recipient.", examples=["jane@example.com"])
+
+
+class TokenOut(BaseModel):
+    token: str = Field(description="The token that was stored and read back.", examples=["made-up-token"])
+
+
+class JobOut(BaseModel):
+    job_id: str = Field(description="The id of the queued job.", examples=["5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b"])
+
+
+VAULT_DOCS = endpoint_docs(
+    summary="Store and read a token",
+    what="Writes a made-up access token to the vault of the integration and returns it.",
+    when="Use it in tests of the vault.",
+    side_effects="Replaces the stored access token of the integration.",
+    response=TokenOut,
+)
+
+
+@router.get(
+    "/ping",
+    **endpoint_docs(
+        summary="Ping the demo provider",
+        what="Answers `ok` when the integration can be used.",
+        when="Use it to check that a key reaches the integration.",
+        side_effects="None.",
+        response=PingOut,
+    ),
+)
 def ping(
     integration: ConnectorIntegration = Depends(get_connector_integration),
     settings: dict[str, Any] = Depends(get_connector_settings),
@@ -92,11 +129,21 @@ def ping(
 
 
 class SendBody(BaseModel):
-    to: str
-    text: str = ""
+    to: str = Field(description="The email address to send to.", examples=["jane@example.com"])
+    text: str = Field("", description="The text of the message.", examples=["Hello Jane"])
 
 
-@router.post("/send", dependencies=[Depends(require_idempotency)])
+@router.post(
+    "/send",
+    dependencies=[Depends(require_idempotency)],
+    **endpoint_docs(
+        summary="Send a message",
+        what="Sends one message through the demo provider.",
+        when="Use it to try a call that must not run twice. Send an `Idempotency-Key`.",
+        side_effects="A real provider would send the message to the recipient. The demo only counts it.",
+        response=SendOut,
+    ),
+)
 def send(body: SendBody) -> dict[str, Any]:
     if send_entered is not None:
         send_entered.set()
@@ -110,19 +157,28 @@ def send(body: SendBody) -> dict[str, Any]:
     return {"sent": True, "count": len(send_calls), "to": body.to}
 
 
-@router.get("/vault")
+@router.get("/vault", **VAULT_DOCS)
 def vault_round_trip() -> dict[str, str]:
     vault.set("oauth_access_token", "handler-token")
     return {"token": vault.get("oauth_access_token")}
 
 
-@router.get("/vault-async")
+@router.get("/vault-async", **VAULT_DOCS)
 async def vault_round_trip_async() -> dict[str, str]:
     vault.set("oauth_access_token", "async-handler-token")
     return {"token": vault.get("oauth_access_token")}
 
 
-@router.get("/start-job")
+@router.get(
+    "/start-job",
+    **endpoint_docs(
+        summary="Queue a test job",
+        what="Puts one test job on the queue and returns its id.",
+        when="Use it in tests of the job log.",
+        side_effects="Queues a job. Every call queues one more.",
+        response=JobOut,
+    ),
+)
 def start_job() -> dict[str, str]:
     logger.info("connector request starting a job")
     job = kit_jobs.enqueue("test", {"source": "uc45"})
@@ -130,7 +186,17 @@ def start_job() -> dict[str, str]:
     return {"job_id": str(job.id)}
 
 
-@router.get("/leak")
+@router.get(
+    "/leak",
+    **endpoint_docs(
+        summary="Fail with a secret in the text",
+        what="Always fails, with a secret in the error text that the core must remove.",
+        when="Use it in tests of the redaction.",
+        side_effects="Writes an error to the log.",
+        errors={"invalid_request": "Always."},
+        response=PingOut,
+    ),
+)
 def leak(
     request: Request,
     settings: dict[str, Any] = Depends(get_connector_settings),
@@ -290,13 +356,22 @@ resource_types = [
             "type": "object",
             "required": ["id", "subject"],
             "properties": {
-                "id": {"type": "string"},
-                "subject": {"type": "string"},
-                "body": {"type": "string"},
-                "size": {"type": "number"},
-                "unread": {"type": "boolean"},
-                "sent_at": {"type": "string"},
-                "labels": {"type": "array", "items": {"type": "string"}},
+                "id": {"type": "string", "description": "The id of the message.", "examples": ["m-1"]},
+                "subject": {"type": "string", "description": "The subject.", "examples": ["Invoice 42"]},
+                "body": {"type": "string", "description": "The text.", "examples": ["See the attached invoice."]},
+                "size": {"type": "number", "description": "The size in kilobytes.", "examples": [12]},
+                "unread": {"type": "boolean", "description": "True until it was read.", "examples": [True]},
+                "sent_at": {
+                    "type": "string",
+                    "description": "When it was sent, ISO 8601.",
+                    "examples": ["2026-01-02T03:04:05Z"],
+                },
+                "labels": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "The labels of the message.",
+                    "examples": [["inbox"]],
+                },
             },
         },
         filterable_fields=(
