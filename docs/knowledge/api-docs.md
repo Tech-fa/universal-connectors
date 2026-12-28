@@ -43,7 +43,7 @@ They need a signed-in web session, or an API key with `read` that reaches the in
 
 The id of the integration is filled into every path and example. Schemas that these endpoints do not use are left out. The server address is `PUBLIC_URL`. `x-resources` lists each resource that the connector declares, with its JSON Schema, its filterable fields with their type and operators, and its searchable fields. The introduction lists the same fields as text.
 
-Each operation has `x-codeSamples` with a curl command that can be copied. The command has `PUBLIC_URL`, the id, and the text `YOUR_API_KEY`; a real key is never filled in. It sends what is required and nothing else. A record endpoint has one command for each resource. The command that reads one record uses the id of the record that changed last, leaving out ids with a `/`, which that endpoint cannot read. Without such a record it uses a made-up id, and the answer is 404. An operation whose body is not JSON has no command. The [API tab](web.md#api-tab) of the web app shows these commands.
+An operation has `x-codeSamples` with a curl command that can be copied. The command has `PUBLIC_URL`, the id, and the text `YOUR_API_KEY`; a real key is never filled in. It sends what is required and nothing else. A record endpoint has one command for each resource. The command that reads one record uses the id of the record that changed last, leaving out ids with a `/`, which that endpoint cannot read. Without such a record there is no command, because it would only be answered with 404. An operation whose body is not JSON has no command. The [API tab](web.md#api-tab) of the web app shows these commands.
 
 A connector cannot serve its own `/docs` or `/openapi.json`, because the core answers those two paths.
 

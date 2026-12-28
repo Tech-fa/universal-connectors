@@ -28,6 +28,21 @@ const examples = computed(() =>
   ),
 )
 
+// The server gives no command when none would work.
+const withoutCommand = computed(() =>
+  Object.entries(description.value?.paths ?? {}).flatMap(([path, item]) =>
+    Object.entries(item)
+      .filter(([, operation]) => !operation['x-codeSamples']?.length)
+      .map(([method, operation]) => ({
+        call: `${method.toUpperCase()} ${path}`,
+        title: operation.summary,
+        reason: path.includes('{external_id}')
+          ? 'The command appears here when a record is stored. Sync the integration, then open this tab again.'
+          : 'There is no command for this endpoint. See the API docs of this integration.',
+      })),
+  ),
+)
+
 async function load() {
   const current = ++request
   loading.value = true
@@ -72,7 +87,7 @@ watch(base, () => void load(), { immediate: true })
     </p>
     <p v-if="loading" role="status">Loading examples…</p>
     <ApiError :error="error" />
-    <p v-if="description && examples.length === 0">This integration has no endpoints.</p>
+    <p v-if="description && examples.length === 0 && withoutCommand.length === 0">This integration has no endpoints.</p>
     <section v-for="example in examples" :key="example.id" class="record-view" data-example>
       <h2>{{ example.title }}</h2>
       <p>
@@ -87,6 +102,13 @@ watch(base, () => void load(), { immediate: true })
         Copy
       </button>
       <span v-if="copied === example.id" role="status" class="muted">Copied.</span>
+    </section>
+    <section v-for="item in withoutCommand" :key="item.call" class="record-view" data-without-command>
+      <h2>{{ item.title }}</h2>
+      <p>
+        <code class="call">{{ item.call }}</code>
+      </p>
+      <p class="muted">{{ item.reason }}</p>
     </section>
   </div>
 </template>

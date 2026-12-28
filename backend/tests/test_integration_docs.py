@@ -40,7 +40,7 @@ def _commands(document: dict[str, Any]) -> dict[str, str]:
     return {
         f"{name} {sample['label']}": sample["source"]
         for name, operation in operations(document)
-        for sample in operation["x-codeSamples"]
+        for sample in operation.get("x-codeSamples", [])
     }
 
 
@@ -146,6 +146,24 @@ def test_copied_commands_work(api: KeyApi) -> None:
     assert len(answers) == 7
     [one] = [answer for name, answer in answers.items() if "{external_id}" in name]
     assert one.json()["external_id"] == stored["id"]
+
+
+def test_no_command_reads_a_record_that_does_not_exist(api: KeyApi) -> None:
+    from app.kit import store
+
+    integration_id = api.create_integration("demo")
+    path = f"/demo-integration/{integration_id}/records/{{resource}}/{{external_id}}"
+
+    def read_one() -> dict[str, Any]:
+        operation: dict[str, Any] = _document(api, "demo", integration_id)["paths"][path]["get"]
+        return operation
+
+    assert "x-codeSamples" not in read_one()
+    store.upsert(integration_id, "message", "m-9", {"id": "m-9", "subject": "Hello"})
+    [sample] = read_one()["x-codeSamples"]
+    assert "/records/message/m-9" in sample["source"]
+    store.soft_delete(integration_id, "message", "m-9")
+    assert "x-codeSamples" not in read_one()
 
 
 def test_the_document_of_the_api_tab_test_is_real(api: KeyApi) -> None:

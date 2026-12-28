@@ -86,7 +86,7 @@ def install_integration_docs(app: FastAPI) -> None:
             summary="Read the API description of one integration",
             what="Returns an OpenAPI 3.1 document with only the endpoints of this integration. Its id is filled into"
             " every path and example. `x-resources` lists the stored resources with their schema and filterable"
-            " fields, and `x-codeSamples` of each operation has curl commands.",
+            " fields, and `x-codeSamples` of an operation has curl commands.",
             when="Use it when you work with one integration, instead of the whole `/openapi.json`. It also works while"
             " the integration is a draft, paused or disconnected.",
             side_effects="None. It only reads.",
@@ -264,7 +264,7 @@ def _resources_text(connector: LoadedConnector) -> str:
 
 
 def _add_samples(paths: dict[str, Any], connector: LoadedConnector, integration_id: UUID) -> None:
-    """Give each operation its curl commands: one, or one for each resource."""
+    """Give each operation its curl commands: one, or one for each resource. Leave out those that cannot work."""
 
     for path, method, operation in _operations(paths):
         if "{resource}" not in path:
@@ -275,8 +275,9 @@ def _add_samples(paths: dict[str, Any], connector: LoadedConnector, integration_
         for chosen in choices:
             if "{external_id}" in path:
                 stored = _newest_external_id(integration_id, chosen["resource"])
-                if stored is not None:
-                    chosen["external_id"] = stored
+                if stored is None:
+                    continue  # a command with a made-up id would only be answered with 404
+                chosen["external_id"] = stored
             command = _curl(path, method, operation, chosen)
             if command is not None:
                 label = f"curl, {chosen['resource']}" if chosen else "curl"

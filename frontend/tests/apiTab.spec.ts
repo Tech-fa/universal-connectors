@@ -92,7 +92,22 @@ it('copies commands with the integration id and the public address', async () =>
   }
 })
 
-it('links to the docs of the integration', async () => {
+it('says why an endpoint has no command', async () => {
+  const path = `/demo-integration/${INTEGRATION_ID}/records/{resource}/{external_id}`
+  stubBrowser(() =>
+    json({ paths: { ...description.paths, [path]: { get: { summary: 'Read one stored record' } } } }),
+  )
+  const wrapper = await openApiTab()
+
+  expect(wrapper.findAll('[data-example]')).toHaveLength(3)
+  const [item, ...others] = wrapper.findAll('[data-without-command]')
+  expect(others).toHaveLength(0)
+  expect(item.text()).toContain(`GET ${path}`)
+  expect(item.text()).toContain('Sync the integration')
+  expect(item.find('button').exists()).toBe(false)
+})
+
+it('links to the docs of the integration',async () => {
   stubBrowser()
   const wrapper = await openApiTab()
   const link = wrapper.get(`a[href="/demo-integration/${INTEGRATION_ID}/docs"]`)
