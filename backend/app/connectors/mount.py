@@ -26,6 +26,7 @@ BLOCKED_STATUSES = {
     "connecting": "integration_not_ready",
     "paused": "integration_paused",
     "disconnected": "integration_disconnected",
+    "deleting": "integration_deleting",
 }
 
 

@@ -6,7 +6,9 @@ A signed-in admin, or an API key with `manage` and reach to that connector, crea
 
 `GET /api/integrations` lists integrations, newest first, and pages like every [list](api-responses.md#lists). It takes the filters `connector` and `status`. `GET /api/integrations/{id}` reads one. Both need `read` and reach to the integrations they return. A key limited to some ids or to one connector slug sees only those integrations. See [`backend/app/integrations/routes.py`](../../backend/app/integrations/routes.py).
 
-`PATCH /api/integrations/{id}` changes the name, the settings, or both. It needs `manage` and reach to that integration. The create, change, test, pause, resume, sync, and connect calls accept `Idempotency-Key`.
+`PATCH /api/integrations/{id}` changes the name, the settings, or both. It needs `manage` and reach to that integration. The create, change, test, pause, resume, sync, connect, and delete calls accept `Idempotency-Key`.
+
+`DELETE /api/integrations/{id}` needs `manage` and reach to that integration. It answers 202 with `{ "status": "deleting" }`. The status becomes `deleting` at once, so connector calls and other writes are refused. Queued jobs for that integration stop. A job then calls the connector's `on_delete` hook when one is declared, revokes the OAuth token at the provider when a revoke address is declared, and deletes the integration's records, sync state, sync history, status history, secrets, data key, and remaining jobs. A provider step that cannot be reached is tried 3 times. Local data is then deleted anyway, and the log names the failed step. Call-log rows stay until their retention ends. An unknown id is 404 `integration_not_found`. See [`backend/app/integrations/delete.py`](../../backend/app/integrations/delete.py) and [What runs by itself](background.md).
 
 The server checks settings against the connector form. A submit needs every required field. A draft may leave required fields empty. A value that is filled in is still checked for type, length, pattern, range, and listed options. Each problem is one entry in the 422 `validation_failed` details. See [`backend/app/integrations/store.py`](../../backend/app/integrations/store.py).
 
@@ -20,7 +22,7 @@ On change, a secret field that is left out or sent empty keeps its current value
 
 A migration encrypts secret fields that were already saved as plain JSON. See [`backend/alembic/versions/0008_integration_secrets.py`](../../backend/alembic/versions/0008_integration_secrets.py). A later migration adds the name, last sync time and last error. See [`backend/alembic/versions/0011_integration_fields.py`](../../backend/alembic/versions/0011_integration_fields.py).
 
-A draft, connecting, paused, or disconnected integration cannot be used on `/{slug}-integration/{integration_id}/`. Those calls return 409. An integration in `error` stays callable. See [Statuses](statuses.md).
+A draft, connecting, paused, disconnected, or deleting integration cannot be used on `/{slug}-integration/{integration_id}/`. Those calls return 409. An integration in `error` stays callable. See [Statuses](statuses.md).
 
 `POST /api/integrations/{id}/pause` pauses an active or error integration. `POST /api/integrations/{id}/resume` puts a paused integration back to `active`. Both need `manage` and reach to that integration.
 

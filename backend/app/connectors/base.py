@@ -26,6 +26,7 @@ FIELD_TYPES = (
 
 ConnectionTest = Callable[[dict[str, Any]], dict[str, Any]]
 JobHandler = Callable[[dict[str, Any]], dict[str, Any] | None]
+OnDelete = Callable[[], None]
 
 FILTERABLE_FIELD_TYPES = ("string", "number", "boolean", "datetime", "string list")
 JSON_PATH = re.compile(r"^\$?(?:\.)?[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*$")
@@ -292,6 +293,10 @@ def declaration_problems(module: Any) -> list[str]:
     connection_test = getattr(module, "connection_test", None)
     if not callable(connection_test):
         problems.append("connection test is missing")
+
+    on_delete = getattr(module, "on_delete", None)
+    if on_delete is not None and not callable(on_delete):
+        problems.append("on_delete is invalid")
 
     oauth = getattr(module, "oauth", False)
     if oauth not in (None, False, True):

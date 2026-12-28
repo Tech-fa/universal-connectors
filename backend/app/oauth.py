@@ -315,6 +315,44 @@ def access_token(integration_id: uuid.UUID | None = None, *, force_refresh: bool
     return token
 
 
+def revoke_tokens(integration_id: uuid.UUID) -> None:
+    """Revoke the stored OAuth token at the provider. Missing tokens are skipped."""
+
+    from app.integrations.store import get_integration
+
+    integration = get_integration(integration_id)
+    connector = get_enabled(integration.connector_slug)
+    if connector is None or not connector.oauth:
+        return
+    config = oauth_config(connector)
+    if not config.revoke_url:
+        return
+    token = _token_to_revoke(integration_id)
+    if token is None:
+        return
+    remember_secret(token)
+    settings = _client_settings(connector, integration_id)
+    data = {
+        "token": token,
+        "client_id": settings["client_id"],
+        "client_secret": settings["client_secret"],
+    }
+    response = kit_http.post(config.revoke_url, data=data, headers={"Accept": "application/json"})
+    if response.status_code >= 400:
+        raise RuntimeError("provider refused the revoke request")
+
+
+def _token_to_revoke(integration_id: uuid.UUID) -> str | None:
+    for name in (REFRESH_TOKEN_NAME, ACCESS_TOKEN_NAME):
+        try:
+            value = decrypt_secret(integration_id, name)
+        except VaultError:
+            continue
+        if isinstance(value, str) and value:
+            return value
+    return None
+
+
 def ensure_fresh_token(integration_id: uuid.UUID) -> None:
     """Refresh the access token when a connector call is about to use it."""
 

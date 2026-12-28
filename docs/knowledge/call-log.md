@@ -28,4 +28,4 @@ The log covers every key and integration, so an API key needs `read` and `integr
 
 ## How long rows are kept
 
-Rows are kept for 30 days. `CALL_LOG_RETENTION_DAYS` changes that. A job deletes older rows when the process starts and then once a day. See [What runs by itself](background.md) and [`backend/app/call_log/retention.py`](../../backend/app/call_log/retention.py).
+Rows are kept for 30 days. `CALL_LOG_RETENTION_DAYS` changes that. A job deletes older rows when the process starts and then once a day. Deleting an integration does not remove its call-log rows. See [What runs by itself](background.md) and [`backend/app/call_log/retention.py`](../../backend/app/call_log/retention.py).
