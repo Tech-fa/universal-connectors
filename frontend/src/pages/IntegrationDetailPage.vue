@@ -5,6 +5,7 @@ import ApiError from '../components/ApiError.vue'
 import IntegrationActivity from '../components/IntegrationActivity.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import { ApiRequestError, asApiError } from '../api/client'
+import IntegrationApi from './IntegrationApi.vue'
 import IntegrationData from './IntegrationData.vue'
 import { statusLook } from '../status'
 import { useConnectorsStore } from '../stores/connectors'
@@ -282,7 +283,9 @@ function selectTab(id: TabId) {
         <IntegrationData :integration-id="integration.id" />
       </div>
 
-      <div v-show="tab === 'api'" id="panel-api" role="tabpanel" aria-labelledby="tab-api">
+      <div v-if="tab === 'api'" id="panel-api" role="tabpanel" aria-labelledby="tab-api">
+        <IntegrationApi :integration-id="integration.id" :connector-slug="integration.connector_slug" />
+        <h2>API calls</h2>
         <IntegrationActivity :integration-id="integration.id" kind="calls" :refresh="activityRefresh" />
       </div>
     </template>

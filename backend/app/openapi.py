@@ -20,7 +20,7 @@ from fastapi.openapi.utils import get_openapi
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.routing import APIRoute, RouteContext, iter_route_contexts
 
-from app.auth.middleware import PUBLIC_API, SAFE_METHODS, needs_session
+from app.auth.middleware import PUBLIC_API, SAFE_METHODS, is_integration_docs_path, needs_session
 from app.auth.scopes import ScopeRule, scope_rule_of
 from app.auth.service import CSRF_HEADER, SESSION_COOKIE
 from app.connectors.registry import LoadedConnector, enabled_connectors, get_enabled
@@ -57,6 +57,7 @@ the records that were copied from the provider. An integration is one connected 
 
 **First steps.** Call `GET /api/connectors` to see what can be connected, `GET /api/integrations` to
 find an integration that is `active`, then call its paths with the `id` as `{integration_id}`.
+`GET /{slug}-integration/{integration_id}/openapi.json` describes that one integration, with its id filled in.
 
 **Access.** Send an API key as `Authorization: Bearer <key>` or `X-API-Key: <key>`. A key has
 permissions (`read`, `write`, `manage`) and reaches all integrations, those of one connector, or a list
@@ -81,6 +82,7 @@ All times are ISO 8601 with a time zone. All ids are UUIDs unless a field says o
 TAGS = {
     "Connectors": "The connectors of this install, and the form each one needs.",
     "Integrations": "Create, change, test, connect, sync, pause and delete integrations, and read their stored records.",
+    "Integration docs": "The API description of one integration, with its id filled in.",
     "Call log": "What was called, by which key, and how it was answered.",
     "API keys": "Create and manage API keys. For a signed-in admin only.",
     "Sign-in": "Setup, sign-in and sign-out of the web app. API keys cannot use these calls.",
@@ -249,7 +251,7 @@ def _finish_operation(
     for code, text in (docs.get("errors") or {}).items():
         errors.setdefault(code, []).append(text)
 
-    checked = _checked_parameters(operation, is_connector=connector is not None)
+    checked = _checked_parameters(operation, is_connector=match is not None)
     if connector is not None and route.endpoint in (list_stored_records, read_stored_record):
         _describe_records(operation, connector, schemas, is_list=route.endpoint is list_stored_records)
     if route.endpoint is list_integration_records:
@@ -259,7 +261,8 @@ def _finish_operation(
     if not parameters:
         del operation["parameters"]
 
-    operation["security"] = _security(path, method, is_connector=match is not None)
+    keys_only = match is not None and not is_integration_docs_path(path)
+    operation["security"] = _security(path, method, keys_only=keys_only)
     operation["description"] = _description(docs, path, method, calls, sorted(errors))
     _add_examples(operation, docs, schemas)
     details = {
@@ -285,9 +288,9 @@ def _permission(calls: set[Callable[..., Any]], method: str) -> str:
     return rule.permission(method) if rule is not None else "read"
 
 
-def _security(path: str, method: str, *, is_connector: bool) -> list[dict[str, list[str]]]:
+def _security(path: str, method: str, *, keys_only: bool) -> list[dict[str, list[str]]]:
     keys: list[dict[str, list[str]]] = [{"bearerKey": []}, {"headerKey": []}]
-    if is_connector:
+    if keys_only:
         return keys
     if (method, path) in PUBLIC_API:
         return []
@@ -315,7 +318,7 @@ def _access_text(path: str, method: str, calls: set[Callable[..., Any]]) -> str 
         )
     elif rule.reach == "all":
         key += " and the `integrations` scope `all`"
-    if CONNECTOR_PATH.match(path):
+    if CONNECTOR_PATH.match(path) and not is_integration_docs_path(path):
         return f"Needs {key}. A web session is not accepted."
     return f"Needs a signed-in web session, or {key}."
 
@@ -374,7 +377,8 @@ def _common_errors(
         codes.append("invalid_csrf_token")
     if page_params in calls:
         codes += ["invalid_limit", "invalid_cursor"]
-    if "requestBody" in operation or _checked_parameters(operation, is_connector=connector is not None):
+    is_connector = CONNECTOR_PATH.match(path) is not None
+    if "requestBody" in operation or _checked_parameters(operation, is_connector=is_connector):
         codes.append("validation_failed")
     if is_oauth_callback_path(path):
         codes.append("https_required")
@@ -552,7 +556,7 @@ def _fill_field_examples(node: Any, schemas: dict[str, Any]) -> None:
                         pass  # the documentation test names the field
 
 
-def _component(connector: LoadedConnector, name: str) -> str:
+def component_name(connector: LoadedConnector, name: str) -> str:
     return f"{connector.slug}.{name}"
 
 
@@ -560,7 +564,7 @@ def _add_record_schemas(connector: LoadedConnector, schemas: dict[str, Any]) -> 
     """Describe the records of each resource with the schema the connector declares for them."""
 
     for resource in connector.resource_types:
-        data_name = _component(connector, f"{resource.name}.data")
+        data_name = component_name(connector, f"{resource.name}.data")
         data = _embed(deepcopy(resource.schema), SCHEMAS + data_name)
         data.pop("$schema", None)
         data.pop("$id", None)
@@ -573,7 +577,7 @@ def _add_record_schemas(connector: LoadedConnector, schemas: dict[str, Any]) -> 
             "anyOf": [{"$ref": SCHEMAS + data_name}, {"type": "null"}],
             "description": record["properties"]["data"]["description"],
         }
-        schemas[_component(connector, resource.name)] = record
+        schemas[component_name(connector, resource.name)] = record
 
 
 def _embed(node: Any, base: str) -> Any:
@@ -598,14 +602,14 @@ def _describe_records(
     for parameter in operation["parameters"]:
         if parameter["name"] == "resource":
             parameter["schema"].update(enum=names, examples=[names[0]])
-    options = [{"$ref": SCHEMAS + _component(connector, name)} for name in names]
+    options = [{"$ref": SCHEMAS + component_name(connector, name)} for name in names]
     record = options[0] if len(options) == 1 else {"anyOf": options}
     schema: dict[str, Any] = record
     if is_list:
         page = deepcopy(schemas["PageOf_RecordOut_"])
         page["title"] = f"{connector.name} records"
         page["properties"]["items"]["items"] = record
-        page_name = _component(connector, "records.page")
+        page_name = component_name(connector, "records.page")
         schemas[page_name] = page
         schema = {"$ref": SCHEMAS + page_name}
         operation["parameters"] += _record_parameters(connector, schemas)
@@ -723,7 +727,7 @@ def _filter_example(
     """Use the example of the declared field, so that filter and record fit together."""
 
     try:
-        value = compose_example(schemas[_component(connector, f"{resource}.data")], schemas)
+        value = compose_example(schemas[component_name(connector, f"{resource}.data")], schemas)
         for part in path.removeprefix("$").removeprefix(".").split("."):
             value = value[part]
         return value[0] if field_type == "string list" else value

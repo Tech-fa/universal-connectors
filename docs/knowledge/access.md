@@ -47,7 +47,7 @@ A caller may send an API key as `Authorization: Bearer` or as `X-API-Key`. `Auth
 
 If no key is sent, a `/api` call may use the `uc_session` cookie. A missing or unknown cookie is refused. Writes (`POST`, `PUT`, `PATCH`, `DELETE`) with a session also need the `X-CSRF-Token` header to match the session. A missing or wrong token is refused.
 
-Connector paths `/{slug}-integration/` accept a key only. A web session does not open them.
+Connector paths `/{slug}-integration/` accept a key only. A web session does not open them, except the two pages that describe one integration: `GET /{slug}-integration/{id}/openapi.json` and `GET /{slug}-integration/{id}/docs`. A key needs `read` and reach to the integration there, as on its other endpoints. See [API documentation](api-docs.md#the-docs-of-one-integration).
 
 The calls that need a session, and refuse an API key, are listed in `needs_session` in [`backend/app/auth/middleware.py`](../../backend/app/auth/middleware.py): setup, sign-in, sign-out, and every `/api/keys` route.
 
