@@ -6,6 +6,7 @@ import sys
 import uvicorn
 
 from app.db import configure_engine, dispose_engine, upgrade_to_head
+from app.logging import configure_logging, logging_config
 from app.settings import Settings, SettingsError, load_settings
 from app.vault import VaultError, rotate_keys
 
@@ -43,12 +44,14 @@ def load_runtime_settings() -> Settings:
 def serve(host: str, port: int | None, reload: bool) -> None:
     settings = load_runtime_settings()
     listen_port = settings.PORT if port is None else port
+    configure_logging(settings.LOG_LEVEL)
     uvicorn.run(
         "app.main:app",
         host=host,
         port=listen_port,
         reload=reload,
         log_level=settings.LOG_LEVEL.lower(),
+        log_config=logging_config(settings.LOG_LEVEL),
         proxy_headers=True,
         forwarded_allow_ips=",".join(settings.TRUSTED_PROXIES),
     )
@@ -56,6 +59,7 @@ def serve(host: str, port: int | None, reload: bool) -> None:
 
 def migrate() -> None:
     settings = load_runtime_settings()
+    configure_logging(settings.LOG_LEVEL)
     try:
         configure_engine(settings.DATABASE_URL)
         upgrade_to_head()
@@ -66,6 +70,7 @@ def migrate() -> None:
 
 def rotate() -> None:
     settings = load_runtime_settings()
+    configure_logging(settings.LOG_LEVEL)
     try:
         configure_engine(settings.DATABASE_URL)
         upgrade_to_head()

@@ -12,6 +12,7 @@ from app.jobs import handlers as _handlers  # noqa: F401  # registers built-in j
 from app.jobs.handlers import get_handler
 from app.jobs.models import STATUS_FAILED, STATUS_QUEUED, STATUS_RUNNING, STATUS_SUCCEEDED, Job
 from app.jobs.queue import utcnow
+from app.logging import bind_job, clear_context, redact_text
 
 POLL_INTERVAL_SECONDS = 0.25
 SAVE_RETRY_SECONDS = 1.0
@@ -102,32 +103,40 @@ def run_once() -> bool:
     job = claim_due_job()
     if job is None:
         return False
-    handler = get_handler(job.type)
-    if handler is None:
-        save_outcome(
-            job.id,
-            status=STATUS_FAILED,
-            payload=None,
-            error=f"unknown job type: {job.type}",
-        )
-        return True
+    bind_job(str(job.id))
     try:
-        result = handler(dict(job.payload or {}))
-    except Exception as exc:  # noqa: BLE001 - persist the failure on the job row
-        save_outcome(job.id, status=STATUS_FAILED, payload=None, error=str(exc))
+        logger.info("Job started")
+        handler = get_handler(job.type)
+        if handler is None:
+            save_outcome(
+                job.id,
+                status=STATUS_FAILED,
+                payload=None,
+                error=f"unknown job type: {job.type}",
+            )
+            return True
+        try:
+            result = handler(dict(job.payload or {}))
+        except Exception as exc:  # noqa: BLE001 - persist the failure on the job row
+            save_outcome(job.id, status=STATUS_FAILED, payload=None, error=redact_text(str(exc)))
+            logger.info("Job failed")
+            return True
+        try:
+            save_outcome(job.id, status=STATUS_SUCCEEDED, payload=result, error=None)
+        except OperationalError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - the result itself cannot be stored
+            save_outcome(
+                job.id,
+                status=STATUS_FAILED,
+                payload=None,
+                error=f"could not save job result: {type(exc).__name__}",
+            )
+        else:
+            logger.info("Job finished")
         return True
-    try:
-        save_outcome(job.id, status=STATUS_SUCCEEDED, payload=result, error=None)
-    except OperationalError:
-        raise
-    except Exception as exc:  # noqa: BLE001 - the result itself cannot be stored
-        save_outcome(
-            job.id,
-            status=STATUS_FAILED,
-            payload=None,
-            error=f"could not save job result: {type(exc).__name__}",
-        )
-    return True
+    finally:
+        clear_context()
 
 
 def _loop() -> None:

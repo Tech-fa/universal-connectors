@@ -17,7 +17,7 @@ The process reads these names from the environment. A `.env` file in the current
 | `ADMIN_EMAIL` | empty | With `ADMIN_PASSWORD`, creates the first admin on start if no user exists. If one of the pair is set, the other must be set. See [`backend/app/settings.py`](../../backend/app/settings.py) and [`backend/app/auth/service.py`](../../backend/app/auth/service.py). |
 | `ADMIN_PASSWORD` | empty | Password for that first admin. |
 | `PORT` | `8000` | Listen port, 1 to 65535. `--port` on `connectors serve` overrides it. See [`backend/app/cli.py`](../../backend/app/cli.py). |
-| `LOG_LEVEL` | `INFO` | One of `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL`. |
+| `LOG_LEVEL` | `INFO` | One of `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL`. Logs are JSON lines on stdout. See [Logs](logs.md). |
 | `CORS_ORIGINS` | empty | Comma-separated browser origins allowed to call the API with credentials. Empty means same-origin only. `*` is refused. |
 | `TRUSTED_PROXIES` | empty | Comma-separated proxy IP addresses or CIDR ranges whose forwarded headers are trusted. |
 | `CALL_LOG_RETENTION_DAYS` | `30` | Days to keep [API call log](call-log.md) rows, 1 to 3650. See [`backend/app/call_log/retention.py`](../../backend/app/call_log/retention.py). |

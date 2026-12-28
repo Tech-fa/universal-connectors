@@ -22,6 +22,7 @@ from app.auth.service import (
 )
 from app.db import get_session_factory
 from app.errors import ApiError
+from app.logging import remember_secret
 
 router = APIRouter(prefix="/auth")
 
@@ -57,6 +58,7 @@ def read_session(request: Request) -> dict[str, object]:
 
 @router.post("/setup")
 def setup(body: Credentials, response: Response) -> dict[str, object]:
+    remember_secret(body.password)
     db = get_session_factory()()
     try:
         lock_first_admin(db)
@@ -79,6 +81,7 @@ def setup(body: Credentials, response: Response) -> dict[str, object]:
 
 @router.post("/sign-in")
 def sign_in(body: Credentials, request: Request, response: Response) -> dict[str, object]:
+    remember_secret(body.password)
     email = normalize_email(body.email)
     ip = client_ip(request)
     if is_rate_limited(email, ip):

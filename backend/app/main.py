@@ -32,6 +32,7 @@ from app.db import configure_engine, database_reachable, dispose_engine, upgrade
 from app.errors import ApiError, ErrorBody, install_error_handlers
 from app.integrations.store import save_integration, test_saved_integration
 from app.jobs import start_worker, stop_worker, worker_running
+from app.logging import configure_logging, set_integration_id
 from app.pagination import ListPage, PageParams, paginate_items
 from app.request_id import RequestIdMiddleware
 from app.security_headers import security_middleware
@@ -47,8 +48,10 @@ RESERVED_PREFIXES = ("/api", "/docs", "/redoc")
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = load_settings()
+    configure_logging(settings.LOG_LEVEL)
     configure_engine(settings.DATABASE_URL)
     upgrade_to_head()
+    configure_logging(settings.LOG_LEVEL)
     bootstrap_admin(settings)
     load_registry()
     sync_resource_schemas()
@@ -121,6 +124,7 @@ def create_integration(body: IntegrationSaveRequest, request: Request) -> dict[s
     check_new_integration(request, body.connector_slug)
     integration, result = save_integration(body.connector_slug, body.settings)
     request.state.integration_id = integration.id
+    set_integration_id(str(integration.id))
     return {
         "id": str(integration.id),
         "connector_slug": integration.connector_slug,
@@ -135,6 +139,7 @@ def create_integration(body: IntegrationSaveRequest, request: Request) -> dict[s
     dependencies=[Depends(require_integration("manage"))],
 )
 def test_integration(integration_id: UUID) -> dict[str, Any]:
+    set_integration_id(str(integration_id))
     return test_saved_integration(integration_id)
 
 

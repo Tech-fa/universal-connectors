@@ -12,6 +12,7 @@ These pages describe the product as the code works now. They are written for a p
 - [API keys](api-keys.md) — creating, listing, rotating, and revoking keys.
 - [Errors, request ids and paging](api-responses.md) — the one error shape, the list of error codes, `X-Request-Id`, and how lists page.
 - [API call log](call-log.md) — what is recorded for each API call, who can read it, and how long it is kept.
+- [Logs](logs.md) — JSON log lines, request, integration and job ids, and secret redaction.
 
 The app sends no email. There is no mail server setting and no code that sends a message.
 
