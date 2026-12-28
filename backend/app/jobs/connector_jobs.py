@@ -332,6 +332,9 @@ def run_connector_job(job_type: str, payload: dict[str, Any]) -> dict[str, Any] 
     if paused_until is not None:
         _requeue_run(run_id, job_type, payload, paused_until)
         return {"deferred": True, "reason": "rate_limited"}
+    if integration.status == "deleting":
+        _finish_run(run_id, status=RUN_FAILED, error="The integration is being deleted.")
+        return {"ok": False, "stopped": True}
     if integration.status not in RUNNABLE_STATUSES:
         _requeue_run(run_id, job_type, payload, now + timedelta(minutes=1))
         return {"deferred": True, "reason": integration.status}
@@ -411,7 +414,7 @@ def run_connector_job(job_type: str, payload: dict[str, Any]) -> dict[str, Any] 
             deleted=tracker.deleted,
             error=error,
         )
-        if attempt < MAX_TRIES:
+        if attempt < MAX_TRIES and _still_runnable(integration.id):
             wait = RETRY_WAITS_SECONDS[attempt - 1]
             retry_at = utcnow() + timedelta(seconds=wait)
             _queue_retry(integration.id, job, context, attempt + 1, retry_at)
@@ -482,7 +485,12 @@ def _after_success(integration_id: uuid.UUID) -> None:
             integration.updated_at = now
             if integration.jobs_paused_until is not None and integration.jobs_paused_until <= now:
                 integration.jobs_paused_until = None
-    integration = _load_integration(integration_id)
+    try:
+        integration = _load_integration(integration_id)
+    except ApiError:
+        return
+    if integration.status == "deleting":
+        return
     if integration.status == "error":
         set_status(
             integration_id,
@@ -632,6 +640,13 @@ def _paused_until(integration: Integration, now: datetime) -> datetime | None:
     return None
 
 
+def _still_runnable(integration_id: uuid.UUID) -> bool:
+    try:
+        return _load_integration(integration_id).status in RUNNABLE_STATUSES
+    except ApiError:
+        return False
+
+
 def _load_integration(integration_id: uuid.UUID) -> Integration:
     with get_session_factory()() as session:
         integration = session.get(Integration, integration_id)
@@ -712,10 +727,14 @@ def recover_connector_runs() -> None:
     for run in queued:
         if _worker_job_is_live(run.job_id):
             continue
+        if not _still_runnable(run.integration_id):
+            continue
         _reattach_worker_job(run, now)
 
     for run in running:
         if _worker_job_is_live(run.job_id):
+            continue
+        if not _still_runnable(run.integration_id):
             continue
         _requeue_lost_running_run(run, now)
 
@@ -792,7 +811,7 @@ def _recover_failed_run(run: SyncRun, now: datetime) -> None:
         integration = _load_integration(run.integration_id)
     except ApiError:
         return
-    if integration.status not in RUNNABLE_STATUSES:
+    if integration.status == "deleting" or integration.status not in RUNNABLE_STATUSES:
         return
     connector = get_enabled(integration.connector_slug)
     job = _declared_job(connector, run.job_type)

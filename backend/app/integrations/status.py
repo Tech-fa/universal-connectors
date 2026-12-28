@@ -10,17 +10,18 @@ from app.db import get_session_factory
 from app.errors import ApiError
 from app.integrations.models import Integration, IntegrationStatusHistory
 
-STATUSES = ("draft", "connecting", "active", "paused", "error", "disconnected")
+STATUSES = ("draft", "connecting", "active", "paused", "error", "disconnected", "deleting")
 
 # None is a new integration that has not been given a status yet.
 ALLOWED_MOVES: dict[str | None, frozenset[str]] = {
     None: frozenset({"draft", "connecting", "active", "error"}),
-    "draft": frozenset({"draft", "connecting", "active", "error"}),
-    "connecting": frozenset({"connecting", "active", "error", "disconnected", "draft"}),
-    "active": frozenset({"active", "paused", "error", "disconnected", "draft"}),
-    "paused": frozenset({"paused", "active"}),
-    "error": frozenset({"error", "active", "paused", "disconnected", "draft", "connecting"}),
-    "disconnected": frozenset({"disconnected", "connecting", "active"}),
+    "draft": frozenset({"draft", "connecting", "active", "error", "deleting"}),
+    "connecting": frozenset({"connecting", "active", "error", "disconnected", "draft", "deleting"}),
+    "active": frozenset({"active", "paused", "error", "disconnected", "draft", "deleting"}),
+    "paused": frozenset({"paused", "active", "deleting"}),
+    "error": frozenset({"error", "active", "paused", "disconnected", "draft", "connecting", "deleting"}),
+    "disconnected": frozenset({"disconnected", "connecting", "active", "deleting"}),
+    "deleting": frozenset({"deleting"}),
 }
 
 PAUSE_FROM = frozenset({"active", "error"})
@@ -43,7 +44,7 @@ def set_status(
         raise ApiError(
             "invalid_request",
             f"The status {new_status} is not valid.",
-            hint="Use draft, connecting, active, paused, error or disconnected.",
+            hint="Use draft, connecting, active, paused, error, disconnected or deleting.",
         )
     if not reason.strip():
         raise ApiError("invalid_request", "A status change needs a reason.", hint="Send a reason.")
