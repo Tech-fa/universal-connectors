@@ -1,7 +1,7 @@
 """sync runs and sync state
 
-Revision ID: 0013_sync_runs_and_state
-Revises: 0012_integration_status_history
+Revision ID: 0014_sync_runs_and_state
+Revises: 0013_oauth_states
 Create Date: 2026-12-28 00:00:00.000000
 
 """
@@ -12,8 +12,8 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision: str = "0013_sync_runs_and_state"
-down_revision: Union[str, Sequence[str], None] = "0012_integration_status_history"
+revision: str = "0014_sync_runs_and_state"
+down_revision: Union[str, Sequence[str], None] = "0013_oauth_states"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

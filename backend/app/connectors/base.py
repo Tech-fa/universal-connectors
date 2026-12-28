@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from dataclasses import field as dataclass_field
 from typing import Any
 
 from fastapi import APIRouter
@@ -87,6 +88,45 @@ def parse_schedule(schedule: str | int | None) -> int | None:
     if amount <= 0:
         raise ValueError("schedule must be a positive duration")
     return amount * SCHEDULE_UNITS[match.group(2)]
+
+
+@dataclass(frozen=True)
+class OAuthConfig:
+    """OAuth 2.0 addresses and options declared by a connector."""
+
+    authorize_url: str
+    token_url: str
+    revoke_url: str | None = None
+    scopes: tuple[str, ...] = ()
+    extra_params: dict[str, str] = dataclass_field(default_factory=dict)
+    pkce: bool = True
+    client_id_field: str = "client_id"
+    client_secret_field: str = "client_secret"
+
+
+def parse_oauth(value: Any) -> OAuthConfig | bool:
+    """Return the connector OAuth declaration, True for a bare flag, or False."""
+
+    if value in (None, False):
+        return False
+    if value is True:
+        return True
+    if isinstance(value, OAuthConfig):
+        return value
+    if isinstance(value, dict):
+        scopes = value.get("scopes") or ()
+        extra = value.get("extra_params") or {}
+        return OAuthConfig(
+            authorize_url=str(value["authorize_url"]),
+            token_url=str(value["token_url"]),
+            revoke_url=str(value["revoke_url"]) if value.get("revoke_url") else None,
+            scopes=tuple(str(item) for item in scopes),
+            extra_params={str(key): str(item) for key, item in extra.items()},
+            pkce=bool(value.get("pkce", True)),
+            client_id_field=str(value.get("client_id_field") or "client_id"),
+            client_secret_field=str(value.get("client_secret_field") or "client_secret"),
+        )
+    raise ValueError("oauth declaration is invalid")
 
 
 def ui_field(
@@ -252,6 +292,16 @@ def declaration_problems(module: Any) -> list[str]:
     connection_test = getattr(module, "connection_test", None)
     if not callable(connection_test):
         problems.append("connection test is missing")
+
+    oauth = getattr(module, "oauth", False)
+    if oauth not in (None, False, True):
+        try:
+            parsed = parse_oauth(oauth)
+        except Exception:  # noqa: BLE001 - declaration check must stay up
+            problems.append("oauth declaration is invalid")
+        else:
+            if isinstance(parsed, OAuthConfig) and (not parsed.authorize_url or not parsed.token_url):
+                problems.append("oauth declaration is invalid")
 
     return problems
 

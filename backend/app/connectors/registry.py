@@ -12,9 +12,11 @@ from pydantic import BaseModel
 
 from app.connectors.base import (
     ConnectorJob,
+    OAuthConfig,
     ResourceType,
     declaration_problems,
     export_form_schema,
+    parse_oauth,
 )
 
 logger = logging.getLogger(__name__)
@@ -36,7 +38,7 @@ class LoadedConnector:
     jobs: list[ConnectorJob]
     connection_test: Any
     module: str
-    oauth: bool = False
+    oauth: OAuthConfig | bool = False
 
 
 @dataclass
@@ -106,12 +108,20 @@ def get_enabled(slug: str) -> LoadedConnector | None:
 
 
 def catalogue_entry(connector: LoadedConnector) -> dict[str, Any]:
+    schema = connector.form_schema
+    if connector.oauth:
+        from app.oauth import redirect_url
+
+        schema = dict(connector.form_schema)
+        hints = dict(schema.get("x-ui") or {})
+        hints["redirect_url"] = redirect_url()
+        schema["x-ui"] = hints
     return {
         "slug": connector.slug,
         "name": connector.name,
         "description": connector.description,
         "icon": connector.icon,
-        "form_schema": connector.form_schema,
+        "form_schema": schema,
     }
 
 
@@ -158,7 +168,7 @@ def _load_one(module_path: str) -> tuple[LoadedConnector | None, DisabledConnect
             jobs=list(module.jobs),
             connection_test=module.connection_test,
             module=module_path,
-            oauth=bool(getattr(module, "oauth", False)),
+            oauth=parse_oauth(getattr(module, "oauth", False)),
         ),
         None,
     )
