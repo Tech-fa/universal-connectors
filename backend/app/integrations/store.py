@@ -296,8 +296,9 @@ def test_saved_integration(integration_id: uuid.UUID) -> dict[str, Any]:
     if integration.status in {"draft", "connecting"}:
         raise ApiError("integration_not_ready")
     result = _test_and_store(integration)
-    if integration.status not in {"paused", "disconnected"}:
-        apply_submit_status(integration.id, test_result=result, connecting=False)
+    current = get_integration(integration.id)
+    if current.status not in {"paused", "disconnected"}:
+        apply_submit_status(current.id, test_result=result, connecting=False)
     return result
 
 
@@ -352,10 +353,11 @@ def _finish_save(
         return saved, None
 
     result = _test_and_store(integration)
-    if integration.status in {"paused", "disconnected"}:
-        integration.last_test = result
-        return integration, result
-    saved = apply_submit_status(integration.id, test_result=result, connecting=False)
+    current = get_integration(integration.id)
+    if current.status in {"paused", "disconnected"}:
+        current.last_test = result
+        return current, result
+    saved = apply_submit_status(current.id, test_result=result, connecting=False)
     saved.last_test = result
     return saved, result
 

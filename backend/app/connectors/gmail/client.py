@@ -1,0 +1,390 @@
+"""One Gmail HTTP client: quota, priority, retries, and mapped errors.
+
+Quota values follow Google's Gmail API quota page, checked 28 December 2026
+(page last updated 12 December 2026): 6,000 units per user per minute;
+messages.send 100, messages.get 20 (60 for full/raw/html), messages.list 5,
+history.list 2, getProfile 1. The specification named 250 units per second
+and messages.get 5; Google's current numbers are used instead.
+"""
+
+from __future__ import annotations
+
+import threading
+import time
+from collections import defaultdict, deque
+from collections.abc import Callable
+from datetime import datetime, timedelta, timezone
+from typing import Any
+from uuid import UUID
+
+import httpx
+
+from app.kit import oauth
+from app.kit.context import get_vault_integration
+from app.kit.errors import ApiError, RateLimitError
+from app.kit.jobs import job_context
+
+from .errors import (
+    disconnected_error,
+    is_invalid_grant,
+    is_quota_error,
+    is_scope_error,
+    map_gmail_error,
+    retry_after_seconds,
+)
+
+# Google, 12 December 2026: 6,000 quota units per minute per user per project.
+QUOTA_UNITS_PER_USER = 6000
+QUOTA_WINDOW_SECONDS = 60.0
+SYNC_SHARE = 0.8
+API_RETRIES = 3
+BACKOFF_START_SECONDS = 1.0
+
+# Per-method costs from the same Google page.
+COST_GET_PROFILE = 1
+COST_MESSAGES_LIST = 5
+COST_HISTORY_LIST = 2
+COST_MESSAGES_SEND = 100
+COST_MESSAGES_GET_METADATA = 20
+COST_MESSAGES_GET_FULL = 60
+
+Clock = Callable[[], float]
+Sleeper = Callable[[float], None]
+
+
+def messages_get_cost(fmt: str | None) -> int:
+    if fmt in {None, "", "full", "raw", "html"}:
+        return COST_MESSAGES_GET_FULL
+    return COST_MESSAGES_GET_METADATA
+
+
+class QuotaLimiter:
+    """In-memory quota units per account. One app process owns the counts."""
+
+    def __init__(
+        self,
+        *,
+        limit: int = QUOTA_UNITS_PER_USER,
+        window_seconds: float = QUOTA_WINDOW_SECONDS,
+        sync_share: float = SYNC_SHARE,
+        clock: Clock | None = None,
+        sleeper: Sleeper | None = None,
+    ) -> None:
+        self.limit = limit
+        self.window_seconds = window_seconds
+        self.sync_share = sync_share
+        self.clock = clock or time.monotonic
+        self.sleeper = sleeper or time.sleep
+        self._lock = threading.Lock()
+        self._events: dict[str, deque[tuple[float, int, str]]] = defaultdict(deque)
+        self._interactive_waiting: dict[str, int] = defaultdict(int)
+
+    def reset(self) -> None:
+        with self._lock:
+            self._events.clear()
+            self._interactive_waiting.clear()
+
+    def acquire(self, account: str, units: int, *, interactive: bool) -> None:
+        if units <= 0:
+            return
+        if interactive:
+            with self._lock:
+                self._interactive_waiting[account] += 1
+        try:
+            while True:
+                wait_for = 0.0
+                with self._lock:
+                    now = self.clock()
+                    self._prune(account, now)
+                    used, sync_used = self._used(account)
+                    allowed = self._can_take(used, sync_used, units, interactive, account)
+                    if allowed:
+                        self._events[account].append((now, units, "api" if interactive else "sync"))
+                        return
+                    wait_for = self._wait_seconds(account, now)
+                self.sleeper(max(wait_for, 0.001))
+        finally:
+            if interactive:
+                with self._lock:
+                    self._interactive_waiting[account] = max(0, self._interactive_waiting[account] - 1)
+
+    def snapshot(self, account: str) -> list[tuple[float, int, str]]:
+        with self._lock:
+            self._prune(account, self.clock())
+            return list(self._events[account])
+
+    def _can_take(
+        self,
+        used: int,
+        sync_used: int,
+        units: int,
+        interactive: bool,
+        account: str,
+    ) -> bool:
+        if used + units > self.limit:
+            return False
+        if interactive:
+            return True
+        if self._interactive_waiting[account] > 0:
+            return False
+        return sync_used + units <= int(self.limit * self.sync_share)
+
+    def _used(self, account: str) -> tuple[int, int]:
+        used = 0
+        sync_used = 0
+        for _stamp, units, kind in self._events[account]:
+            used += units
+            if kind == "sync":
+                sync_used += units
+        return used, sync_used
+
+    def _prune(self, account: str, now: float) -> None:
+        events = self._events[account]
+        cutoff = now - self.window_seconds
+        while events and events[0][0] <= cutoff:
+            events.popleft()
+
+    def _wait_seconds(self, account: str, now: float) -> float:
+        events = self._events[account]
+        if not events:
+            return 0.01
+        return max(0.001, events[0][0] + self.window_seconds - now)
+
+
+_LIMITER = QuotaLimiter()
+
+
+def limiter() -> QuotaLimiter:
+    return _LIMITER
+
+
+def reset_limiter() -> None:
+    _LIMITER.reset()
+
+
+def configure_limiter(
+    *,
+    clock: Clock | None = None,
+    sleeper: Sleeper | None = None,
+    limit: int | None = None,
+    window_seconds: float | None = None,
+) -> QuotaLimiter:
+    if clock is not None:
+        _LIMITER.clock = clock
+    if sleeper is not None:
+        _LIMITER.sleeper = sleeper
+    if limit is not None:
+        _LIMITER.limit = limit
+    if window_seconds is not None:
+        _LIMITER.window_seconds = window_seconds
+    return _LIMITER
+
+
+def _sync_running() -> bool:
+    try:
+        job_context()
+    except RuntimeError:
+        return False
+    return True
+
+
+class GmailClient:
+    """Authorized Gmail calls for one account, through the shared quota limiter."""
+
+    def __init__(
+        self,
+        *,
+        account: str | None = None,
+        interactive: bool | None = None,
+        token: str | None = None,
+        base_url: str | None = None,
+        transport: httpx.BaseTransport | None = None,
+        timeout: float = 30.0,
+    ) -> None:
+        self.account = account or _account_key()
+        self.interactive = (not _sync_running()) if interactive is None else interactive
+        self._token = token
+        self._base_url = base_url
+        self._transport = transport
+        self._timeout = timeout
+        self._needed_scope = "gmail.readonly"
+
+    def get_profile(self) -> dict[str, Any]:
+        payload = self.request("GET", "/gmail/v1/users/me/profile", units=COST_GET_PROFILE)
+        if not isinstance(payload, dict):
+            raise ApiError("invalid_request", "Gmail did not return a profile.")
+        return payload
+
+    def get_message(self, message_id: str, *, format: str = "full") -> dict[str, Any]:
+        payload = self.request(
+            "GET",
+            f"/gmail/v1/users/me/messages/{message_id}",
+            units=messages_get_cost(format),
+            params={"format": format},
+            message_id=message_id,
+            missing_scope="gmail.readonly",
+        )
+        if not isinstance(payload, dict):
+            raise ApiError("invalid_request", "Gmail did not return a message.")
+        return payload
+
+    def list_messages(self, **params: Any) -> dict[str, Any]:
+        payload = self.request(
+            "GET",
+            "/gmail/v1/users/me/messages",
+            units=COST_MESSAGES_LIST,
+            params=params or None,
+        )
+        if not isinstance(payload, dict):
+            raise ApiError("invalid_request", "Gmail did not return a message list.")
+        return payload
+
+    def list_history(self, start_history_id: str, **params: Any) -> dict[str, Any]:
+        query = {"startHistoryId": start_history_id, **params}
+        payload = self.request(
+            "GET",
+            "/gmail/v1/users/me/history",
+            units=COST_HISTORY_LIST,
+            params=query,
+        )
+        if not isinstance(payload, dict):
+            raise ApiError("invalid_request", "Gmail did not return history.")
+        return payload
+
+    def send_message(self, raw: str) -> dict[str, Any]:
+        payload = self.request(
+            "POST",
+            "/gmail/v1/users/me/messages/send",
+            units=COST_MESSAGES_SEND,
+            json={"raw": raw},
+            missing_scope="gmail.send",
+        )
+        if not isinstance(payload, dict):
+            raise ApiError("invalid_request", "Gmail did not return the sent message.")
+        return payload
+
+    def request(
+        self,
+        method: str,
+        path: str,
+        *,
+        units: int,
+        params: dict[str, Any] | None = None,
+        json: dict[str, Any] | None = None,
+        message_id: str | None = None,
+        missing_scope: str | None = None,
+    ) -> Any:
+        scope = missing_scope or self._needed_scope
+        retries = API_RETRIES
+        last_response: httpx.Response | None = None
+        refreshed = False
+        attempt = 0
+        while True:
+            limiter().acquire(self.account, units, interactive=self.interactive)
+            response = self._send(method, path, params=params, json=json)
+            last_response = response
+            if response.status_code < 400:
+                return _json_body(response)
+            if response.status_code == 401 and not refreshed:
+                refreshed = True
+                self._refresh_or_disconnect(response)
+                continue
+            if is_quota_error(response) and attempt < retries:
+                delay = retry_after_seconds(response, BACKOFF_START_SECONDS * (2**attempt))
+                limiter().sleeper(delay)
+                attempt += 1
+                continue
+            self._raise_mapped(response, missing_scope=scope, message_id=message_id, attempt=attempt)
+        assert last_response is not None
+
+    def _send(
+        self,
+        method: str,
+        path: str,
+        *,
+        params: dict[str, Any] | None,
+        json: dict[str, Any] | None,
+    ) -> httpx.Response:
+        url = f"{self._api_base().rstrip('/')}{path}"
+        headers = {"Authorization": f"Bearer {self._access_token()}"}
+        client_kwargs: dict[str, Any] = {"timeout": self._timeout}
+        if self._transport is not None:
+            client_kwargs["transport"] = self._transport
+        with httpx.Client(**client_kwargs) as client:
+            return client.request(method, url, headers=headers, params=params, json=json)
+
+    def _api_base(self) -> str:
+        if self._base_url:
+            return self._base_url
+        from app.connectors.gmail import GMAIL_API_BASE
+
+        return GMAIL_API_BASE
+
+    def _access_token(self) -> str:
+        if self._token:
+            return self._token
+        return oauth.access_token()
+
+    def _refresh_or_disconnect(self, response: httpx.Response) -> None:
+        if is_scope_error(response):
+            raise map_gmail_error(response, missing_scope=self._needed_scope)
+        try:
+            self._token = oauth.refresh()
+        except Exception as exc:
+            if getattr(exc, "code", None) == "integration_disconnected" or is_invalid_grant(response):
+                raise disconnected_error() from exc
+            raise
+
+    def _raise_mapped(
+        self,
+        response: httpx.Response,
+        *,
+        missing_scope: str,
+        message_id: str | None,
+        attempt: int,
+    ) -> None:
+        delay = retry_after_seconds(response, BACKOFF_START_SECONDS * (2 ** max(attempt, 0)))
+        if is_invalid_grant(response) or (
+            response.status_code == 401 and not is_scope_error(response)
+        ):
+            self._mark_disconnected()
+            raise disconnected_error()
+        error = map_gmail_error(
+            response,
+            missing_scope=missing_scope,
+            message_id=message_id,
+            retry_after=delay,
+        )
+        if error.code == "rate_limited" and not self.interactive:
+            raise RateLimitError(
+                error.message,
+                retry_at=datetime.now(timezone.utc) + timedelta(seconds=delay),
+            )
+        raise error
+
+    def _mark_disconnected(self) -> None:
+        try:
+            oauth.refresh()
+        except Exception:
+            return
+
+
+def _account_key() -> str:
+    try:
+        integration_id: UUID = get_vault_integration()
+    except Exception:
+        return "gmail"
+    return str(integration_id)
+
+
+def _json_body(response: httpx.Response) -> Any:
+    if not response.content:
+        return {}
+    try:
+        return response.json()
+    except ValueError:
+        return {}
+
+
+def client(**kwargs: Any) -> GmailClient:
+    return GmailClient(**kwargs)
