@@ -12,6 +12,8 @@ On start, each enabled connector's resource declarations are stored in `resource
 
 `GET /{slug}-integration/{id}/records/{resource}` lists stored records of one declared resource. `GET /{slug}-integration/{id}/records/{resource}/{external_id}` returns one record. Both paths need an API key with `read` and reach to that integration, the same as other connector paths. See [`backend/app/store/routes.py`](../../backend/app/store/routes.py) and [Who may do what](access.md).
 
+A signed-in session, or an API key with `read` and reach to that integration, can use the same list and read on the management API: `GET /api/integrations/{id}/records/{resource}` and `GET /api/integrations/{id}/records/{resource}/{external_id}`. `GET /api/integrations/{id}/resources` lists the connector's resource types with the live record count, whether the resource is searchable, the declared field names, and the filterable fields with their types. These management paths still work when the integration is paused, disconnected, or in error, because they read stored rows and do not call the connector. See [`backend/app/store/management.py`](../../backend/app/store/management.py). The web Data tab uses these paths. See [Web app](web.md).
+
 The list answer is `{ "items": [...], "next_cursor": "..." }`, like every [list](api-responses.md#lists). Each item has `id`, `external_id`, `data`, `updated_at`, `deleted_at`, and the other store fields.
 
 By default the list hides deleted records and orders by `updated_at` then `id`, newest first.
