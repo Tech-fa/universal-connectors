@@ -4,13 +4,15 @@ export class ApiRequestError extends Error {
   readonly code: string
   readonly hint: string
   readonly status: number
+  readonly details: unknown
 
-  constructor(status: number, code: string, message: string, hint: string) {
+  constructor(status: number, code: string, message: string, hint: string, details: unknown = null) {
     super(message)
     this.name = 'ApiRequestError'
     this.status = status
     this.code = code
     this.hint = hint
+    this.details = details
   }
 }
 
@@ -28,6 +30,7 @@ export async function readApiError(response: Response): Promise<ApiRequestError>
         body.error.code ?? 'internal_error',
         body.error.message,
         body.error.hint ?? '',
+        body.error.details ?? null,
       )
     }
   } catch {
