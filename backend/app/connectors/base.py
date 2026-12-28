@@ -47,6 +47,7 @@ class ResourceType:
     schema: dict[str, Any]
     filterable_fields: tuple[FilterableField, ...] = ()
     schema_version: int = 1
+    searchable_fields: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -222,6 +223,11 @@ def _resource_type_problems(item: Any) -> list[str]:
         if field.type not in FILTERABLE_FIELD_TYPES:
             return ["resource types are invalid"]
         if not isinstance(field.path, str) or JSON_PATH.fullmatch(field.path) is None:
+            return ["resource types are invalid"]
+    if not isinstance(item.searchable_fields, tuple):
+        return ["resource types are invalid"]
+    for path in item.searchable_fields:
+        if not isinstance(path, str) or JSON_PATH.fullmatch(path) is None:
             return ["resource types are invalid"]
     return []
 

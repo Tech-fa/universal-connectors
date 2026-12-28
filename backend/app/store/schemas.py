@@ -13,7 +13,14 @@ from app.connectors.base import FilterableField, ResourceType
 from app.connectors.registry import enabled_connectors
 from app.db import get_engine, get_session_factory
 from app.store.models import ResourceSchema
-from app.store.paths import INDEX_PREFIX, field_expression, index_name, require_resource_name
+from app.store.paths import (
+    INDEX_PREFIX,
+    field_expression,
+    index_name,
+    require_resource_name,
+    search_document_expression,
+    search_index_name,
+)
 from app.store.validation import check_schema
 
 INDEX_NAME = re.compile(rf"^{INDEX_PREFIX}[0-9a-f]+$")
@@ -82,6 +89,9 @@ def _sync_indexes(declared: list[tuple[str, ResourceType]]) -> None:
         for field in resource.filterable_fields:
             name = index_name(slug, resource.name, field.path)
             wanted[name] = _create_sql(name, resource.name, field)
+        if resource.searchable_fields:
+            name = search_index_name(slug, resource.name, resource.searchable_fields)
+            wanted[name] = _create_search_sql(name, resource.name, resource.searchable_fields)
 
     existing = _existing_indexes()
     for name, (valid, definition) in existing.items():
@@ -107,9 +117,20 @@ def _create_sql(name: str, resource: str, field: FilterableField) -> str:
     )
 
 
+def _create_search_sql(name: str, resource: str, paths: tuple[str, ...]) -> str:
+    expression = search_document_expression(paths)
+    resource_name = require_resource_name(resource)
+    return (
+        f"CREATE INDEX CONCURRENTLY IF NOT EXISTS {name} ON records USING gin "
+        f"({expression}) WHERE resource_type = '{resource_name}'"
+    )
+
+
 def _definition_matches(definition: str, create_sql: str) -> bool:
     lowered = definition.lower()
     create_lowered = create_sql.lower()
+    if "to_tsvector" in create_lowered or "to_tsvector" in lowered:
+        return "to_tsvector" in lowered and "to_tsvector" in create_lowered and "simple" in lowered
     wants_gin = "using gin" in create_lowered
     has_gin = "using gin" in lowered
     if wants_gin or has_gin:

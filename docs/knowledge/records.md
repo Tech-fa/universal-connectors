@@ -1,0 +1,45 @@
+# Stored records
+
+Every connector stores provider items in one `records` table. An app reads those stored rows. It does not call the provider for a list or a single item. See [`backend/app/store/models.py`](../../backend/app/store/models.py), [`backend/app/store/records.py`](../../backend/app/store/records.py), and [`backend/app/store/query.py`](../../backend/app/store/query.py).
+
+## Write path
+
+A connector writes through [`backend/app/kit/store.py`](../../backend/app/kit/store.py): `upsert`, `upsert_many`, `get`, `soft_delete`, and `soft_delete_many`. An upsert with the same data leaves `updated_at` unchanged. A soft delete sets `deleted_at` and keeps the row.
+
+On start, each enabled connector's resource declarations are stored in `resource_schemas`, and Postgres indexes are created for the declared filterable fields and for full-text search. See [`backend/app/store/schemas.py`](../../backend/app/store/schemas.py).
+
+## Read path
+
+`GET /{slug}-integration/{id}/records/{resource}` lists stored records of one declared resource. `GET /{slug}-integration/{id}/records/{resource}/{external_id}` returns one record. Both paths need an API key with `read` and reach to that integration, the same as other connector paths. See [`backend/app/store/routes.py`](../../backend/app/store/routes.py) and [Who may do what](access.md).
+
+The list answer is `{ "items": [...], "next_cursor": "..." }`, like every [list](api-responses.md#lists). Each item has `id`, `external_id`, `data`, `updated_at`, `deleted_at`, and the other store fields.
+
+By default the list hides deleted records and orders by `updated_at` then `id`, newest first.
+
+### Filters
+
+A filter names a declared filterable field.
+
+- `field=value` means equal.
+- `field[in]=a,b`, `field[gt]=value`, `field[gte]=value`, `field[lt]=value`, `field[lte]=value`, and `field[contains]=value` use the other operators.
+
+`contains` on a string is a case-insensitive substring. `contains` on a string list means the list holds that value.
+
+A filter on a field the connector did not declare is 400 `invalid_request`. `details.allowed_fields` is the full list of declared filterable fields.
+
+### Sort, fields, deleted rows, and catch-up
+
+- `sort=field` orders by a declared field, ascending. `sort=-field` is descending.
+- `fields=subject,size` keeps only those keys inside `data`.
+- `include_deleted=true` also returns deleted records.
+- `changed_since` is an ISO-8601 time. The list then returns every record added, updated, or deleted at or after that time, oldest first, so a caller can page through and catch up. A deleted record in that list has `deleted_at` set and `data` left out (`null`).
+
+### Search
+
+`q` searches the text fields the connector declared as searchable, with Postgres full-text search and the `simple` configuration. `q` together with a filter returns records that match both.
+
+`q` on a resource with no searchable field is 400 `invalid_request`.
+
+## Query builder
+
+Connectors that add their own read endpoints use `kit.store.list_records` and `kit.store.get_record`. Those helpers run the same filters, search, and paging as the HTTP list. See [`backend/app/kit/store.py`](../../backend/app/kit/store.py).
