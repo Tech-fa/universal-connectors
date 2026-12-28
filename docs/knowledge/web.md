@@ -1,6 +1,6 @@
 # Web app
 
-A signed-in person uses the Vue app to see integrations, start a connector, manage API keys, and read the activity log. Vue Router uses history mode, so a reload of an address opens the same page. Pinia holds session, connector and integration state. See [`frontend/src/router/index.ts`](../../frontend/src/router/index.ts), [`frontend/src/layouts/AppLayout.vue`](../../frontend/src/layouts/AppLayout.vue), and [`frontend/src/main.ts`](../../frontend/src/main.ts).
+A signed-in person uses the Vue app to see integrations, start a connector, manage API keys, and read the activity log. Vue Router uses history mode, so a reload of an address opens the same page. Pinia holds session, connector, integration and API key state. See [`frontend/src/router/index.ts`](../../frontend/src/router/index.ts), [`frontend/src/layouts/AppLayout.vue`](../../frontend/src/layouts/AppLayout.vue), and [`frontend/src/main.ts`](../../frontend/src/main.ts).
 
 The server returns `index.html` for these addresses. Sign-in and first-run setup sit outside the signed-in layout. See [Who may do what](access.md).
 
@@ -12,14 +12,18 @@ The server returns `index.html` for these addresses. Sign-in and first-run setup
 | `/` | Dashboard: integration counts by status, recent errors with the reason and the fix hint, and a list of integrations. |
 | `/connectors` | Catalogue of enabled connectors, each with a Start button. |
 | `/connectors/{slug}/start` | Start an integration. The form is drawn from the connector schema. |
-| `/integrations/{id}` | One integration: status and status history, sync runs with counts, errors and hints, API calls made to it, and a placeholder for stored data. |
+| `/integrations/{id}` | One integration: status and status history, sync runs with counts, errors and hints, stored data, and API calls made to it. |
 | `/integrations/{id}/edit` | Edit an integration. The same schema form is used, with saved secrets shown as set. |
-| `/keys` | API keys. |
+| `/keys` | API keys: create, list, revoke and rotate. A new key is shown once. |
 | `/activity` | Activity log. |
 
 The signed-in menu has Dashboard, Connectors, API keys and Activity. Integrations are opened from the dashboard or the catalogue.
 
 Every page shows a loading message, an empty message, or the API error `message` and `hint`. Status text and colour come from [`frontend/src/status.ts`](../../frontend/src/status.ts). The layout works at 390px wide: the menu opens from a Menu button. Controls are buttons, links and fields, so they work with the keyboard.
+
+## API keys page
+
+On `/keys` a person can create a key, copy it while the one-time window is open, revoke a key after confirming, or rotate a key after choosing how many days the old key keeps working. The one-time window stays until **I have saved it**. See [API keys](api-keys.md).
 
 ## Integration form
 
@@ -28,3 +32,11 @@ Every page shows a loading message, an empty message, or the API error `message`
 ## Integration actions
 
 On `/integrations/{id}` a person can pause, resume, sync now, test the connection, reconnect an OAuth account, edit, or delete. Delete asks for confirmation first. After delete is accepted, the app returns to the dashboard. If the integration address is opened while the job is still removing it, the page shows deleting, and pause, resume, sync, test, reconnect, edit and delete are not offered. Sync now starts an incremental run of the connector's first declared resource. After OAuth, the provider returns the browser to `/api/oauth/callback`, which shows Connected or Could not connect. The Status tab lists status changes with the reason and the fix hint. The Sync runs tab lists each run's times, record counts, error and hint. The API tab lists the calls made to this integration. Each of those lists has an Errors only filter. See [Integrations](integrations.md).
+
+## Data tab
+
+The Data tab on `/integrations/{id}` lists that integration's stored records. Each resource type is a button with its live record count. The chosen type, the search text, and the filters stay in the address, so the view can be shared: `?tab=data&type=message&q=hello&subject[contains]=Al`. See [`frontend/src/pages/IntegrationData.vue`](../../frontend/src/pages/IntegrationData.vue).
+
+The table columns are the first five declared fields of that resource. Filters are built from the declared filterable fields and their types: a string or string list uses `contains`, and a number, boolean, or datetime uses equality. Search is offered only when the resource declares searchable fields. Load more asks for the next cursor page.
+
+Opening a record shows its full JSON as formatted text, never as HTML. Copy puts that JSON on the clipboard. Records cannot be changed from this tab. The page reads `GET /api/integrations/{id}/resources`, `GET /api/integrations/{id}/records/{resource}`, and `GET /api/integrations/{id}/records/{resource}/{external_id}`. See [Stored records](records.md).
