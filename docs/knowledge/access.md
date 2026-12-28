@@ -52,7 +52,7 @@ A signed-in admin may do everything on the management API:
 
 - See the home screen and sign out. See [`frontend/src/views/HomeView.vue`](../../frontend/src/views/HomeView.vue).
 - List connectors and open one connector's form schema. See `GET /api/connectors` in [`backend/app/main.py`](../../backend/app/main.py).
-- Create, list, read, change, pause, and resume integrations, and run a connection test. See [Integrations](integrations.md).
+- Create, list, read, change, pause, resume, and connect integrations, finish an OAuth callback, and run a connection test. See [Integrations](integrations.md).
 - Create, list, open, rotate, and revoke their own API keys. See [API keys](api-keys.md).
 - Read the log of all API calls. See [API call log](call-log.md).
 
@@ -63,7 +63,7 @@ For an API key:
 - Listing connectors needs `read`.
 - Listing or reading integrations needs `read` and reach to those integrations. A key limited to some ids or to one connector slug sees only those.
 - Saving or changing an integration needs `manage`. A key limited to ids cannot create one. A key limited to one connector slug may create an integration for that slug. Changing a saved integration also needs reach to that integration.
-- Testing, pausing, or resuming a saved integration needs `manage` and reach to that integration.
+- Testing, pausing, resuming, or connecting a saved integration needs `manage` and reach to that integration. `GET /api/oauth/callback` needs `manage`.
 - Listing or opening keys needs `read` and `integrations: all`. Creating, rotating, or revoking keys needs `manage` and `integrations: all`. A key cannot grant a permission it does not have.
 - Reading the API call log needs `read` and `integrations: all`.
 - Connector paths need `read` for `GET`, `HEAD`, and `OPTIONS`, and `write` for other methods, plus reach to that connector slug. A key limited to ids passes this slug check. After the slug check, the core loads the integration named in the path. An unknown id, a value that is not an integration id, or an id that belongs to another connector, is 404 `integration_not_found`. A key whose scopes do not cover that integration is 403. A draft or connecting integration is 409 `integration_not_ready`. A paused integration is 409 `integration_paused`. A disconnected integration is 409 `integration_disconnected`. An integration in `error` stays callable. See [`backend/app/connectors/mount.py`](../../backend/app/connectors/mount.py). The stored-record list and read-one paths under `/{slug}-integration/{id}/records/` use the same checks. See [Stored records](records.md).

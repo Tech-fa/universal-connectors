@@ -34,7 +34,7 @@ If an error `message`, `hint` or `details` contains a secret that this request d
 
 | Code | Status | Meaning |
 | --- | --- | --- |
-| `invalid_request` | 400 | A value is well formed but not allowed, such as an expiry in the past. |
+| `invalid_request` | 400 | A value is well formed but not allowed, such as an expiry in the past or an OAuth state that is changed, expired, already used, or from another user. |
 | `invalid_limit` | 400 | `limit` is not from 1 to 500. |
 | `invalid_cursor` | 400 | `cursor` is not one that this list returned. |
 | `https_required` | 400 | An OAuth callback arrived, but `PUBLIC_URL` is not https. |

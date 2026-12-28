@@ -147,3 +147,15 @@ def pause(integration_id: UUID) -> dict[str, Any]:
 def resume(integration_id: UUID) -> dict[str, Any]:
     set_integration_id(str(integration_id))
     return serialize_integration(resume_integration(integration_id))
+
+
+@router.post(
+    "/{integration_id}/connect",
+    dependencies=[Depends(require_integration("manage")), Depends(require_idempotency)],
+)
+def connect_integration(integration_id: UUID, request: Request) -> dict[str, str]:
+    from app.auth.scopes import current_user_id
+    from app.oauth import start_connect
+
+    set_integration_id(str(integration_id))
+    return start_connect(integration_id, current_user_id(request))
