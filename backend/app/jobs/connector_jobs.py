@@ -272,6 +272,29 @@ def start_run(
         return run
 
 
+def progress_counts(
+    integration_id: uuid.UUID | str, resource: str | None
+) -> tuple[int | None, int | None]:
+    """Return done and total from the saved sync position, or nulls when none were saved."""
+
+    if not resource:
+        return None, None
+    position = get_position(integration_id, resource)
+    if not isinstance(position, dict):
+        return None, None
+    done = position.get("done")
+    total = position.get("total")
+    try:
+        done_value = int(done) if done is not None else None
+    except (TypeError, ValueError):
+        done_value = None
+    try:
+        total_value = int(total) if total is not None else None
+    except (TypeError, ValueError):
+        total_value = None
+    return done_value, total_value
+
+
 def get_position(integration_id: uuid.UUID | str, resource: str) -> Any:
     integration_uuid = _as_uuid(integration_id)
     with get_session_factory()() as session:

@@ -12,7 +12,7 @@ The server returns `index.html` for these addresses. Sign-in and first-run setup
 | `/` | Dashboard: integration counts by status, recent errors with the reason and the fix hint, and a list of integrations. |
 | `/connectors` | Catalogue of enabled connectors, each with a Start button. |
 | `/connectors/{slug}/start` | Start an integration. The form is drawn from the connector schema. |
-| `/integrations/{id}` | One integration: status, sync runs, stored data, and a placeholder for API examples. |
+| `/integrations/{id}` | One integration: status and status history, sync runs with counts, errors and hints, stored data, and API calls made to it. |
 | `/integrations/{id}/edit` | Edit an integration. The same schema form is used, with saved secrets shown as set. |
 | `/keys` | API keys: create, list, revoke and rotate. A new key is shown once. |
 | `/activity` | Activity log. |
@@ -31,7 +31,7 @@ On `/keys` a person can create a key, copy it while the one-time window is open,
 
 ## Integration actions
 
-On `/integrations/{id}` a person can pause, resume, sync now, test the connection, reconnect an OAuth account, edit, or delete. Delete asks for confirmation first. After delete is accepted, the app returns to the dashboard. If the integration address is opened while the job is still removing it, the page shows deleting, and pause, resume, sync, test, reconnect, edit and delete are not offered. Sync now starts an incremental run of the connector's first declared resource. After a passing Gmail test, the page shows the connected address and message count. While a backfill is running, and after it finishes, the Status tab and the Sync runs table show progress as done / total. A Pub/Sub warning from that test is shown with its fix hint, and the integration stays usable. After OAuth, the provider returns the browser to `/api/oauth/callback`, which shows Connected or Could not connect. See [Integrations](integrations.md).
+On `/integrations/{id}` a person can pause, resume, sync now, test the connection, reconnect an OAuth account, edit, or delete. Delete asks for confirmation first. After delete is accepted, the app returns to the dashboard. If the integration address is opened while the job is still removing it, the page shows deleting, and pause, resume, sync, test, reconnect, edit and delete are not offered. Sync now starts an incremental run of the connector's first declared resource. After a passing Gmail test, the page shows the connected address and message count. While a backfill is running, and after it finishes, the Status tab and the Sync runs list show progress as done / total. A Pub/Sub warning from that test is shown with its fix hint, and the integration stays usable. After OAuth, the provider returns the browser to `/api/oauth/callback`, which shows Connected or Could not connect. The Status tab lists status changes with the reason and the fix hint. The Sync runs tab lists each run's times, record counts, progress, error and hint. The API tab lists the calls made to this integration. Each of those lists has an Errors only filter. See [Integrations](integrations.md).
 
 ## Data tab
 

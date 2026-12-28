@@ -35,7 +35,7 @@ These API calls work without a session or an API key. See [`backend/app/auth/mid
 - `POST /api/auth/setup` — only while no user exists.
 - `GET /api/oauth/callback` — the provider returns the browser here. The signed `state` is the proof. A signed-in session is not required.
 
-API docs at `/docs`, `/redoc`, and `/openapi.json` are outside `/api`, so they open without a session. See [API documentation](api-docs.md).
+API docs at `/docs`, `/redoc`, `/openapi.json`, `/llms.txt`, and `/docs/agents.md` are outside `/api`, so they open without a session. See [API documentation](api-docs.md).
 
 The server also returns the Vue page without checking the cookie. The Vue router then sends a visitor who is not signed in to setup or sign-in. See [`frontend/src/router/index.ts`](../../frontend/src/router/index.ts) and [Web app](web.md).
 
@@ -66,7 +66,7 @@ For an API key:
 - Listing connectors needs `read`.
 - Listing or reading integrations needs `read` and reach to those integrations. A key limited to some ids or to one connector slug sees only those.
 - Saving or changing an integration needs `manage`. A key limited to ids cannot create one. A key limited to one connector slug may create an integration for that slug. Changing a saved integration also needs reach to that integration.
-- Testing, pausing, resuming, syncing, connecting, or deleting a saved integration needs `manage` and reach to that integration. Listing sync runs, listing resource types, and reading stored records on `/api/integrations/{id}/records/` need `read` and reach to that integration.
+- Testing, pausing, resuming, syncing, connecting, or deleting a saved integration needs `manage` and reach to that integration. Listing sync runs, activity, resource types, and stored records on `/api/integrations/{id}/records/` need `read` and reach to that integration.
 - API key routes need a signed-in session. A key that calls them is refused with 403. Setup, sign-in, and sign-out also refuse a key.
 - Reading the API call log needs `read` and `integrations: all`.
 - Connector paths need `read` for `GET`, `HEAD`, and `OPTIONS`, and `write` for other methods, plus reach to that connector slug. A key limited to ids passes this slug check. After the slug check, the core loads the integration named in the path. An unknown id, a value that is not an integration id, or an id that belongs to another connector, is 404 `integration_not_found`. A key whose scopes do not cover that integration is 403. A draft or connecting integration is 409 `integration_not_ready`. A paused integration is 409 `integration_paused`. A disconnected integration is 409 `integration_disconnected`. An integration being deleted is 409 `integration_deleting`. An integration in `error` stays callable. See [`backend/app/connectors/mount.py`](../../backend/app/connectors/mount.py). The stored-record list and read-one paths under `/{slug}-integration/{id}/records/` use the same checks. See [Stored records](records.md).

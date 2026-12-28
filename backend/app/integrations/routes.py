@@ -20,6 +20,7 @@ from app.connectors.connection import ConnectionTestResult
 from app.db import get_session_factory
 from app.endpoint_docs import endpoint_docs
 from app.idempotency import require_idempotency
+from app.integrations.activity import router as activity_router
 from app.integrations.delete import refuse_if_deleting, request_delete
 from app.integrations.models import Integration
 from app.integrations.status import STATUSES, pause_integration, resume_integration
@@ -31,12 +32,13 @@ from app.integrations.store import (
     test_saved_integration,
     update_integration,
 )
-from app.jobs.connector_jobs import start_sync
+from app.jobs.connector_jobs import progress_counts, start_sync
 from app.jobs.models import RUN_FAILED, RUN_QUEUED, RUN_RUNNING, RUN_SUCCEEDED, SyncRun
 from app.logging import set_integration_id
 from app.pagination import ListPage, PageOf, PageParams, paginate
 
 router = APIRouter(prefix="/integrations", tags=["Integrations"])
+router.include_router(activity_router)
 
 
 def integrations_query(
@@ -340,7 +342,7 @@ def create_integration(body: IntegrationSaveRequest, request: Request) -> dict[s
 
 
 def serialize_sync_run(run: SyncRun) -> dict[str, Any]:
-    progress = _run_progress(run)
+    progress = progress_counts(run.integration_id, run.resource)
     return {
         "id": str(run.id),
         "job_type": run.job_type,
@@ -358,27 +360,6 @@ def serialize_sync_run(run: SyncRun) -> dict[str, Any]:
         "progress_done": progress[0],
         "progress_total": progress[1],
     }
-
-
-def _run_progress(run: SyncRun) -> tuple[int | None, int | None]:
-    if not run.resource:
-        return None, None
-    from app.jobs.connector_jobs import get_position
-
-    position = get_position(run.integration_id, run.resource)
-    if not isinstance(position, dict):
-        return None, None
-    done = position.get("done")
-    total = position.get("total")
-    try:
-        done_value = int(done) if done is not None else None
-    except (TypeError, ValueError):
-        done_value = None
-    try:
-        total_value = int(total) if total is not None else None
-    except (TypeError, ValueError):
-        total_value = None
-    return done_value, total_value
 
 
 @router.get(

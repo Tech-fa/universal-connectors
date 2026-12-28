@@ -49,7 +49,7 @@ it('pauses, resumes, syncs and deletes after confirmation', async () => {
       if (url.pathname === `/api/integrations/${INTEGRATION_ID}` && method === 'GET') {
         return json(integration(status))
       }
-      if (url.pathname === `/api/integrations/${INTEGRATION_ID}/sync-runs`) {
+      if (url.pathname === `/api/integrations/${INTEGRATION_ID}/activity`) {
         return json({ items: [], next_cursor: null })
       }
       if (url.pathname === '/api/connectors/demo') return json(connector)
@@ -126,7 +126,7 @@ it('loads the session CSRF token before pause when the session answer is slow', 
       if (url.pathname === `/api/integrations/${INTEGRATION_ID}` && method === 'GET') {
         return json(integration(status))
       }
-      if (url.pathname === `/api/integrations/${INTEGRATION_ID}/sync-runs`) {
+      if (url.pathname === `/api/integrations/${INTEGRATION_ID}/activity`) {
         return json({ items: [], next_cursor: null })
       }
       if (url.pathname === '/api/connectors/demo') return json(connector)
@@ -174,29 +174,33 @@ it('shows the Gmail address, message count, and Pub/Sub warning after a passing 
           },
         })
       }
-      if (url.pathname === `/api/integrations/${INTEGRATION_ID}/sync-runs`) {
-        return json({
-          items: [
-            {
-              id: 'run-1',
-              job_type: 'gmail.backfill',
-              resource: 'gmail.message',
-              mode: 'full',
-              status: 'running',
-              attempt: 1,
-              started_at: '2026-12-01T12:00:00Z',
-              ended_at: null,
-              records_added: 12,
-              records_updated: 0,
-              records_deleted: 0,
-              error: null,
-              created_at: '2026-12-01T12:00:00Z',
-              progress_done: 12,
-              progress_total: 50,
-            },
-          ],
-          next_cursor: null,
-        })
+      if (url.pathname === `/api/integrations/${INTEGRATION_ID}/activity`) {
+        if (url.searchParams.get('kind') === 'runs') {
+          return json({
+            items: [
+              {
+                id: 'run-1',
+                job_type: 'gmail.backfill',
+                resource: 'gmail.message',
+                mode: 'full',
+                status: 'running',
+                attempt: 1,
+                started_at: '2026-12-01T12:00:00Z',
+                ended_at: null,
+                records_added: 12,
+                records_updated: 0,
+                records_deleted: 0,
+                error: null,
+                hint: null,
+                created_at: '2026-12-01T12:00:00Z',
+                progress_done: 12,
+                progress_total: 50,
+              },
+            ],
+            next_cursor: null,
+          })
+        }
+        return json({ items: [], next_cursor: null })
       }
       if (url.pathname === '/api/connectors/gmail') {
         return json({ ...connector, slug: 'gmail', name: 'Gmail', oauth: true })

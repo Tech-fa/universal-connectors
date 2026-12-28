@@ -8,6 +8,7 @@ const proxy = {
   '/docs': { target: backendUrl, changeOrigin: true },
   '/redoc': { target: backendUrl, changeOrigin: true },
   '/openapi.json': { target: backendUrl, changeOrigin: true },
+  '/llms.txt': { target: backendUrl, changeOrigin: true },
   '^/[^/]+-integration(?:/.*)?': { target: backendUrl, changeOrigin: true },
 }
 

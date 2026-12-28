@@ -56,6 +56,23 @@ class ResourceType:
 
 
 @dataclass(frozen=True)
+class WorkflowStep:
+    """One call in a connector workflow. ``operation_id`` is the OpenAPI operation id."""
+
+    operation_id: str
+    instruction: str = ""
+
+
+@dataclass(frozen=True)
+class Workflow:
+    """A step-by-step task a connector adds to the agent guide."""
+
+    name: str
+    steps: tuple[WorkflowStep, ...]
+    description: str = ""
+
+
+@dataclass(frozen=True)
 class ConnectorJob:
     """Named job handler owned by a connector.
 
@@ -298,6 +315,11 @@ def declaration_problems(module: Any) -> list[str]:
     if on_delete is not None and not callable(on_delete):
         problems.append("on_delete is invalid")
 
+    try:
+        parse_workflows(getattr(module, "workflows", None))
+    except Exception:  # noqa: BLE001 - declaration check must stay up
+        problems.append("workflows are invalid")
+
     oauth = getattr(module, "oauth", False)
     if oauth not in (None, False, True):
         try:
@@ -309,6 +331,54 @@ def declaration_problems(module: Any) -> list[str]:
                 problems.append("oauth declaration is invalid")
 
     return problems
+
+
+def parse_workflows(value: Any) -> list[Workflow]:
+    """Return the workflows a connector declares, or an empty list when it declares none."""
+
+    if value in (None, (), []):
+        return []
+    if not isinstance(value, (list, tuple)):
+        raise ValueError("workflows must be a list")
+    parsed: list[Workflow] = []
+    for item in value:
+        parsed.append(_parse_workflow(item))
+    return parsed
+
+
+def _parse_workflow(item: Any) -> Workflow:
+    if isinstance(item, Workflow):
+        workflow = item
+    elif isinstance(item, dict):
+        steps = item.get("steps")
+        if not isinstance(steps, (list, tuple)):
+            raise ValueError("workflow steps are invalid")
+        workflow = Workflow(
+            name=str(item.get("name") or ""),
+            description=str(item.get("description") or ""),
+            steps=tuple(_parse_workflow_step(step) for step in steps),
+        )
+    else:
+        raise ValueError("workflow is invalid")
+    if not workflow.name.strip() or not workflow.steps:
+        raise ValueError("workflow is invalid")
+    for step in workflow.steps:
+        if not isinstance(step, WorkflowStep) or not step.operation_id.strip():
+            raise ValueError("workflow step is invalid")
+    return workflow
+
+
+def _parse_workflow_step(item: Any) -> WorkflowStep:
+    if isinstance(item, WorkflowStep):
+        return item
+    if isinstance(item, dict) and item.get("operation_id"):
+        return WorkflowStep(
+            operation_id=str(item["operation_id"]),
+            instruction=str(item.get("instruction") or ""),
+        )
+    if isinstance(item, str) and item.strip():
+        return WorkflowStep(operation_id=item.strip())
+    raise ValueError("workflow step is invalid")
 
 
 def _resource_type_problems(item: Any) -> list[str]:
