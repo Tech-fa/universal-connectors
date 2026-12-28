@@ -230,6 +230,26 @@ def test_changed_since(api: KeyApi) -> None:
     assert set(seen) == {"m-2", "m-3", "m-5"}
 
 
+def test_string_list_eq_and_sort_are_refused(api: KeyApi) -> None:
+    integration_id = api.create_integration("demo")
+    key = api.create_key("all", ("read",))
+    _seed_messages(integration_id)
+
+    contains = _list(api, integration_id, key, **{"labels[contains]": "inbox"})
+    assert contains.status_code == 200, contains.text
+    assert sorted(_ids(contains.json())) == ["m-1", "m-3"]
+
+    for params in (
+        {"labels": "inbox"},
+        {"labels[eq]": "inbox"},
+        {"sort": "labels", "limit": 1},
+        {"sort": "-labels", "limit": 1},
+    ):
+        response = _list(api, integration_id, key, **params)
+        assert response.status_code == 400, (params, response.text)
+        assert response.json()["error"]["code"] == "invalid_request", (params, response.text)
+
+
 def test_unknown_field(api: KeyApi) -> None:
     integration_id = api.create_integration("demo")
     key = api.create_key("all", ("read",))
