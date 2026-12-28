@@ -12,6 +12,7 @@ from starlette.responses import Response
 from app.auth.models import AuthSession, User
 from app.auth.passwords import hash_password, verify_password
 from app.db import get_session_factory
+from app.logging import remember_secret
 from app.settings import Settings, load_settings
 
 SESSION_COOKIE = "uc_session"
@@ -94,6 +95,7 @@ def create_admin(session: Session, email: str, password: str) -> User:
 def bootstrap_admin(settings: Settings) -> None:
     if not settings.ADMIN_EMAIL or not settings.ADMIN_PASSWORD:
         return
+    remember_secret(settings.ADMIN_PASSWORD)
     db = get_session_factory()()
     try:
         lock_first_admin(db)

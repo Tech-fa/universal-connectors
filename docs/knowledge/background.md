@@ -22,7 +22,7 @@ On start, and after a worker error, any job still marked running is put back to 
 
 There are two built-in job types, `test` and `call_log.retention`. `test` copies the payload, optionally sleeps, and sets `ran` to true. See [`backend/app/jobs/handlers.py`](../../backend/app/jobs/handlers.py). An unknown type is marked failed.
 
-If the handler raises, the job is marked failed and the error text is stored. If the result cannot be saved, the job is marked failed with the error type. If the database is down while saving, the worker retries until the database answers or the process is stopping. See [`backend/app/jobs/worker.py`](../../backend/app/jobs/worker.py).
+If the handler raises, the job is marked failed and the error text is stored, with secrets replaced by `[redacted]`. If the result cannot be saved, the job is marked failed with the error type. If the database is down while saving, the worker retries until the database answers or the process is stopping. See [`backend/app/jobs/worker.py`](../../backend/app/jobs/worker.py) and [Logs](logs.md).
 
 `enqueue` writes a queued job. `schedule` in [`backend/app/jobs/queue.py`](../../backend/app/jobs/queue.py) is the same write with a chosen `run_at`. Connector code is meant to call `kit.jobs.enqueue`. `kit.jobs.schedule` is not filled in yet and raises an error. See [`backend/app/kit/jobs.py`](../../backend/app/kit/jobs.py).
 

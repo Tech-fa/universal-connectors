@@ -16,6 +16,7 @@ from app.db import get_session_factory
 from app.errors import ApiError
 from app.integrations.models import Integration
 from app.kit.context import ConnectorIntegration, ProviderClient, set_vault_integration
+from app.logging import set_integration_id
 from app.vault import decrypt_integration_settings
 
 MOUNT_MARK = "connector_mount"
@@ -80,6 +81,7 @@ def _guard_for(slug: str) -> Callable[[Request, str], None]:
         parsed_id = _parse_integration_id(integration_id)
         if parsed_id is None:
             raise ApiError("integration_not_found")
+        set_integration_id(str(parsed_id))
         integration = _load_integration(parsed_id)
         if integration is None or integration.connector_slug != slug:
             raise ApiError("integration_not_found")

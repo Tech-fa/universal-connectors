@@ -8,7 +8,7 @@ Each integration has one random 32-byte data key. Secret values for that integra
 
 The integration id is bound as associated data on both the data key and each secret. Ciphertext copied onto another integration does not decrypt.
 
-Plain text exists only in memory while a request or a connection test uses it.
+Plain text exists only in memory while a request or a connection test uses it. A value decrypted during a request or a job is added to the log filter until that request or job ends, and the same values are removed from error bodies and job errors. See [Logs](logs.md).
 
 ## Where values live
 

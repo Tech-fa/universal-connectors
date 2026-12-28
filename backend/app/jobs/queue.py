@@ -6,6 +6,7 @@ from typing import Any
 
 from app.db import get_session_factory
 from app.jobs.models import STATUS_QUEUED, Job
+from app.logging import note_enqueued_job
 
 
 def utcnow() -> datetime:
@@ -36,6 +37,7 @@ def enqueue(
         session.commit()
         session.refresh(job)
         session.expunge(job)
+        note_enqueued_job(str(job.id))
         return job
     finally:
         session.close()
