@@ -330,3 +330,127 @@ def test_sync_now(api: KeyApi) -> None:
     refused = _sync(api, integration_id, mode="incremental", headers=reader)
     assert refused.status_code == 403, refused.text
     assert refused.json()["error"]["code"] == "scope_missing"
+
+
+def test_full_sync_needs_backfill_job(api: KeyApi) -> None:
+    headers = _manage(api)
+    extra_id = api.create_integration("extra")
+    refused = api.anonymous.post(
+        f"/api/integrations/{extra_id}/sync",
+        json={"resource": "row", "mode": "full"},
+        headers=headers,
+    )
+    assert refused.status_code == 400, refused.text
+    assert refused.json()["error"]["code"] == "invalid_request"
+
+
+def test_lost_run_and_retry_recover(api: KeyApi) -> None:
+    headers = _manage(api)
+    integration_id = api.create_integration("demo")
+    started = _sync(api, integration_id, mode="incremental", headers=headers)
+    assert started.status_code == 202, started.text
+    run_id = started.json()["run_id"]
+    _wait_for_runs(api, integration_id, count=1, status="succeeded")
+
+    with psycopg.connect(api.database_url) as connection:
+        job_id = connection.execute("SELECT job_id FROM sync_runs WHERE id = %s", (run_id,)).fetchone()
+        assert job_id is not None
+        connection.execute(
+            "UPDATE jobs SET status = 'queued', run_at = %s, updated_at = %s WHERE id = %s",
+            (datetime.now(timezone.utc), datetime.now(timezone.utc), job_id[0]),
+        )
+        connection.commit()
+    time.sleep(0.8)
+    with psycopg.connect(api.database_url) as connection:
+        row = connection.execute(
+            "SELECT status, records_added, records_updated FROM sync_runs WHERE id = %s",
+            (run_id,),
+        ).fetchone()
+    assert row is not None
+    assert row[0] == "succeeded"
+    assert row[1] == 2
+    assert row[2] == 0
+
+    orphan_id = uuid.uuid4()
+    with psycopg.connect(api.database_url) as connection:
+        connection.execute(
+            """
+            INSERT INTO sync_runs (
+                id, integration_id, job_type, resource, mode, status, attempt,
+                records_added, records_updated, records_deleted, created_at
+            ) VALUES (%s, %s, 'demo.sync', 'message', 'incremental', 'queued', 1, 0, 0, 0, %s)
+            """,
+            (orphan_id, integration_id, datetime.now(timezone.utc)),
+        )
+        connection.commit()
+    deadline = time.time() + WAIT_SECONDS
+    recovered = None
+    while time.time() < deadline:
+        with psycopg.connect(api.database_url) as connection:
+            recovered = connection.execute(
+                "SELECT status, job_id FROM sync_runs WHERE id = %s",
+                (orphan_id,),
+            ).fetchone()
+        if recovered is not None and recovered[0] == "succeeded" and recovered[1] is not None:
+            break
+        time.sleep(0.1)
+    assert recovered is not None
+    assert recovered[0] == "succeeded"
+    assert recovered[1] is not None
+
+    running_id = uuid.uuid4()
+    with psycopg.connect(api.database_url) as connection:
+        connection.execute(
+            """
+            INSERT INTO sync_runs (
+                id, integration_id, job_type, resource, mode, status, attempt,
+                records_added, records_updated, records_deleted, started_at, created_at
+            ) VALUES (%s, %s, 'demo.sync', 'message', 'incremental', 'running', 1, 0, 0, 0, %s, %s)
+            """,
+            (running_id, integration_id, datetime.now(timezone.utc), datetime.now(timezone.utc)),
+        )
+        connection.commit()
+    deadline = time.time() + WAIT_SECONDS
+    recovered_running = None
+    while time.time() < deadline:
+        with psycopg.connect(api.database_url) as connection:
+            recovered_running = connection.execute(
+                "SELECT status, job_id FROM sync_runs WHERE id = %s",
+                (running_id,),
+            ).fetchone()
+        if recovered_running is not None and recovered_running[0] == "succeeded" and recovered_running[1] is not None:
+            break
+        time.sleep(0.1)
+    assert recovered_running is not None
+    assert recovered_running[0] == "succeeded"
+    assert recovered_running[1] is not None
+
+    from fakes.connectors import demo
+
+    retry_id = api.create_integration("demo")
+    demo.fail_times = 1
+    failed = _sync(api, retry_id, mode="incremental", headers=headers)
+    assert failed.status_code == 202, failed.text
+    _wait_for_runs(api, retry_id, count=1, status="failed")
+    with psycopg.connect(api.database_url) as connection:
+        queued = connection.execute(
+            "SELECT id, job_id FROM sync_runs WHERE integration_id = %s AND status = 'queued'",
+            (retry_id,),
+        ).fetchall()
+        for queued_id, queued_job in queued:
+            connection.execute("DELETE FROM sync_runs WHERE id = %s", (queued_id,))
+            if queued_job is not None:
+                connection.execute("DELETE FROM jobs WHERE id = %s", (queued_job,))
+        connection.commit()
+    demo.fail_times = 0
+    deadline = time.time() + WAIT_SECONDS
+    queued_retry = False
+    while time.time() < deadline:
+        if any(row["status"] == "queued" for row in _runs(api, retry_id)):
+            queued_retry = True
+            break
+        time.sleep(0.1)
+    assert queued_retry, "a lost retry should be queued again"
+    _run_due_jobs_now(api, retry_id)
+    recovered_retry = _wait_for_runs(api, retry_id, count=1, status="succeeded")
+    assert any(row["status"] == "succeeded" for row in recovered_retry)

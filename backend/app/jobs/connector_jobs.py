@@ -9,8 +9,9 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import exists, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, aliased
 
 from app.connectors.base import ConnectorJob, parse_schedule
 from app.connectors.registry import LoadedConnector, enabled_connectors, get_enabled
@@ -25,14 +26,16 @@ from app.jobs.models import (
     RUN_QUEUED,
     RUN_RUNNING,
     RUN_SUCCEEDED,
+    STATUS_QUEUED,
+    STATUS_RUNNING,
     Job,
     SyncRun,
     SyncState,
 )
-from app.jobs.queue import enqueue, utcnow
+from app.jobs.queue import utcnow
 from app.kit.context import set_vault_integration
 from app.kit.errors import RateLimitError
-from app.logging import redact_text, set_integration_id
+from app.logging import note_enqueued_job, redact_text, set_integration_id
 from app.store.records import live_external_ids, soft_delete_many, upsert_many
 from app.store.tracking import begin_tracking, current_tracker, end_tracking
 from app.vault import decrypt_integration_settings
@@ -154,7 +157,7 @@ def start_sync(integration_id: uuid.UUID, resource: str, mode: str) -> SyncRun:
         raise ApiError(
             "invalid_request",
             "This connector has no job for that resource and mode.",
-            hint="Declare a matching backfill or incremental job on the connector.",
+            hint="Declare a matching backfill job for a full resync, or an incremental job for sync now.",
         )
     return start_run(integration.id, job, mode=mode, resource=resource)
 
@@ -202,31 +205,34 @@ def start_run(
             created_at=now,
         )
         session.add(run)
-        session.flush()
-        run_id = run.id
-        session.expunge(run)
-
-    worker_job = enqueue(
-        job.type,
-        {
-            "run_id": str(run_id),
-            "integration_id": str(integration_id),
-            "resource": resource or job.resource,
-            "mode": mode,
-            "attempt": attempt,
-        },
-        run_at=when,
-    )
-    with get_session_factory().begin() as session:
-        stored = session.get(SyncRun, run_id)
-        if stored is not None:
-            stored.job_id = worker_job.id
+        try:
             session.flush()
-            session.refresh(stored)
-            session.expunge(stored)
-            return stored
-    run.job_id = worker_job.id
-    return run
+        except IntegrityError as exc:
+            raise ApiError(
+                "conflict",
+                "This job is already running for the integration.",
+                hint="Wait for the current run to finish, then try again.",
+            ) from exc
+        worker_job = _worker_job(
+            job.type,
+            {
+                "run_id": str(run.id),
+                "integration_id": str(integration_id),
+                "resource": resource or job.resource,
+                "mode": mode,
+                "attempt": attempt,
+            },
+            when,
+            now,
+        )
+        session.add(worker_job)
+        session.flush()
+        run.job_id = worker_job.id
+        session.flush()
+        session.refresh(run)
+        session.expunge(run)
+        note_enqueued_job(str(worker_job.id))
+        return run
 
 
 def get_position(integration_id: uuid.UUID | str, resource: str) -> Any:
@@ -315,6 +321,10 @@ def run_connector_job(job_type: str, payload: dict[str, Any]) -> dict[str, Any] 
     if run_id is None or integration_id is None:
         raise RuntimeError("connector job payload is missing run_id or integration_id")
 
+    finished = _finished_run(run_id)
+    if finished is not None:
+        return {"ok": finished.status == RUN_SUCCEEDED, "already_finished": True}
+
     now = utcnow()
     integration = _load_integration(integration_id)
     set_integration_id(str(integration_id))
@@ -332,7 +342,11 @@ def run_connector_job(job_type: str, payload: dict[str, Any]) -> dict[str, Any] 
         _finish_run(run_id, status=RUN_FAILED, error=f"unknown connector job: {job_type}")
         raise RuntimeError(f"unknown connector job: {job_type}")
 
-    _mark_running(run_id, now)
+    if not _mark_running(run_id, now):
+        finished = _finished_run(run_id)
+        if finished is not None:
+            return {"ok": finished.status == RUN_SUCCEEDED, "already_finished": True}
+        return {"ok": False, "error": "sync run is gone"}
     settings = decrypt_integration_settings(
         integration.id,
         integration.settings,
@@ -418,42 +432,45 @@ def _queue_retry(
     retry_at: datetime,
 ) -> None:
     now = utcnow()
-    with get_session_factory().begin() as session:
-        run = SyncRun(
-            id=uuid.uuid4(),
-            integration_id=integration_id,
-            job_type=job.type,
-            resource=context.resource,
-            mode=context.mode,
-            status=RUN_QUEUED,
-            attempt=attempt,
-            started_at=None,
-            ended_at=None,
-            records_added=0,
-            records_updated=0,
-            records_deleted=0,
-            error=None,
-            job_id=None,
-            created_at=now,
-        )
-        session.add(run)
-        session.flush()
-        run_id = run.id
-    worker_job = enqueue(
-        job.type,
-        {
-            "run_id": str(run_id),
-            "integration_id": str(integration_id),
-            "resource": context.resource,
-            "mode": context.mode,
-            "attempt": attempt,
-        },
-        run_at=retry_at,
-    )
-    with get_session_factory().begin() as session:
-        stored = session.get(SyncRun, run_id)
-        if stored is not None:
-            stored.job_id = worker_job.id
+    try:
+        with get_session_factory().begin() as session:
+            run = SyncRun(
+                id=uuid.uuid4(),
+                integration_id=integration_id,
+                job_type=job.type,
+                resource=context.resource,
+                mode=context.mode,
+                status=RUN_QUEUED,
+                attempt=attempt,
+                started_at=None,
+                ended_at=None,
+                records_added=0,
+                records_updated=0,
+                records_deleted=0,
+                error=None,
+                job_id=None,
+                created_at=now,
+            )
+            session.add(run)
+            session.flush()
+            worker_job = _worker_job(
+                job.type,
+                {
+                    "run_id": str(run.id),
+                    "integration_id": str(integration_id),
+                    "resource": context.resource,
+                    "mode": context.mode,
+                    "attempt": attempt,
+                },
+                retry_at,
+                now,
+            )
+            session.add(worker_job)
+            session.flush()
+            run.job_id = worker_job.id
+            note_enqueued_job(str(worker_job.id))
+    except IntegrityError:
+        return
 
 
 def _after_success(integration_id: uuid.UUID) -> None:
@@ -482,13 +499,14 @@ def _delete_missing(integration_id: uuid.UUID, resource: str, seen: set[str]) ->
         soft_delete_many(integration_id, resource, missing)
 
 
-def _mark_running(run_id: uuid.UUID, now: datetime) -> None:
+def _mark_running(run_id: uuid.UUID, now: datetime) -> bool:
     with get_session_factory().begin() as session:
         run = session.get(SyncRun, run_id)
-        if run is None:
-            return
+        if run is None or run.status in {RUN_SUCCEEDED, RUN_FAILED}:
+            return False
         run.status = RUN_RUNNING
         run.started_at = now
+        return True
 
 
 def _finish_run(
@@ -514,13 +532,18 @@ def _finish_run(
 
 
 def _requeue_run(run_id: uuid.UUID, job_type: str, payload: dict[str, Any], run_at: datetime) -> None:
-    worker_job = enqueue(job_type, payload, run_at=run_at)
+    now = utcnow()
     with get_session_factory().begin() as session:
         run = session.get(SyncRun, run_id)
-        if run is not None:
-            run.status = RUN_QUEUED
-            run.started_at = None
-            run.job_id = worker_job.id
+        if run is None:
+            return
+        worker_job = _worker_job(job_type, payload, run_at, now)
+        session.add(worker_job)
+        session.flush()
+        run.status = RUN_QUEUED
+        run.started_at = None
+        run.job_id = worker_job.id
+        note_enqueued_job(str(worker_job.id))
 
 
 def _pause_jobs(integration_id: uuid.UUID, retry_at: datetime) -> None:
@@ -561,10 +584,7 @@ def _mark_integration_error(integration_id: uuid.UUID, reason: str) -> None:
 def _job_for_sync(connector: LoadedConnector, resource: str, mode: str) -> ConnectorJob | None:
     wanted = "backfill" if mode == "full" else "incremental"
     matching = [job for job in connector.jobs if job.resource == resource and job.kind == wanted]
-    if matching:
-        return matching[0]
-    fallback = [job for job in connector.jobs if job.resource == resource]
-    return fallback[0] if fallback else None
+    return matching[0] if matching else None
 
 
 def _declared_job(connector: LoadedConnector | None, job_type: str) -> ConnectorJob | None:
@@ -632,3 +652,211 @@ def _payload_uuid(value: object) -> uuid.UUID | None:
 
 def _as_uuid(value: uuid.UUID | str) -> uuid.UUID:
     return value if isinstance(value, uuid.UUID) else uuid.UUID(str(value))
+
+
+def _worker_job(job_type: str, payload: dict[str, Any], run_at: datetime, now: datetime) -> Job:
+    return Job(
+        id=uuid.uuid4(),
+        type=job_type,
+        payload=dict(payload),
+        status=STATUS_QUEUED,
+        run_at=run_at,
+        attempts=0,
+        last_error=None,
+        created_at=now,
+        updated_at=now,
+    )
+
+
+def _finished_run(run_id: uuid.UUID) -> SyncRun | None:
+    with get_session_factory()() as session:
+        run = session.get(SyncRun, run_id)
+        if run is None or run.status not in {RUN_SUCCEEDED, RUN_FAILED}:
+            return None
+        session.expunge(run)
+        return run
+
+
+def recover_connector_runs() -> None:
+    """Put lost connector runs back on the queue so unattended syncs can finish."""
+
+    now = utcnow()
+    queued: list[SyncRun] = []
+    running: list[SyncRun] = []
+    failed: list[SyncRun] = []
+    session = get_session_factory()()
+    try:
+        session.connection(execution_options={"isolation_level": "AUTOCOMMIT"})
+        queued = list(session.scalars(select(SyncRun).where(SyncRun.status == RUN_QUEUED)).all())
+        running = list(session.scalars(select(SyncRun).where(SyncRun.status == RUN_RUNNING)).all())
+        later = aliased(SyncRun)
+        failed = list(
+            session.scalars(
+                select(SyncRun).where(
+                    SyncRun.status == RUN_FAILED,
+                    ~exists(
+                        select(later.id).where(
+                            later.integration_id == SyncRun.integration_id,
+                            later.job_type == SyncRun.job_type,
+                            later.created_at > SyncRun.created_at,
+                        )
+                    ),
+                )
+            ).all()
+        )
+        for run in queued + running + failed:
+            session.expunge(run)
+    finally:
+        session.close()
+
+    for run in queued:
+        if _worker_job_is_live(run.job_id):
+            continue
+        _reattach_worker_job(run, now)
+
+    for run in running:
+        if _worker_job_is_live(run.job_id):
+            continue
+        _requeue_lost_running_run(run, now)
+
+    for run in failed:
+        _recover_failed_run(run, now)
+
+
+def _worker_job_is_live(job_id: uuid.UUID | None) -> bool:
+    if job_id is None:
+        return False
+    with get_session_factory()() as session:
+        job = session.get(Job, job_id)
+        return job is not None and job.status in {STATUS_QUEUED, STATUS_RUNNING}
+
+
+def _reattach_worker_job(run: SyncRun, now: datetime) -> None:
+    with get_session_factory().begin() as session:
+        stored = session.get(SyncRun, run.id)
+        if stored is None or stored.status != RUN_QUEUED:
+            return
+        if stored.job_id is not None:
+            job = session.get(Job, stored.job_id)
+            if job is not None and job.status in {STATUS_QUEUED, STATUS_RUNNING}:
+                return
+        worker_job = _worker_job(
+            stored.job_type,
+            {
+                "run_id": str(stored.id),
+                "integration_id": str(stored.integration_id),
+                "resource": stored.resource,
+                "mode": stored.mode,
+                "attempt": stored.attempt,
+            },
+            now,
+            now,
+        )
+        session.add(worker_job)
+        session.flush()
+        stored.job_id = worker_job.id
+        note_enqueued_job(str(worker_job.id))
+
+
+def _requeue_lost_running_run(run: SyncRun, now: datetime) -> None:
+    with get_session_factory().begin() as session:
+        stored = session.get(SyncRun, run.id)
+        if stored is None or stored.status != RUN_RUNNING:
+            return
+        if stored.job_id is not None:
+            job = session.get(Job, stored.job_id)
+            if job is not None and job.status in {STATUS_QUEUED, STATUS_RUNNING}:
+                return
+        stored.status = RUN_QUEUED
+        stored.started_at = None
+        session.flush()
+    _reattach_worker_job(run, now)
+
+
+def _recover_failed_run(run: SyncRun, now: datetime) -> None:
+    with get_session_factory()() as session:
+        if _active_run(session, run.integration_id, run.job_type) is not None:
+            return
+        later = session.scalars(
+            select(SyncRun)
+            .where(
+                SyncRun.integration_id == run.integration_id,
+                SyncRun.job_type == run.job_type,
+                SyncRun.created_at > run.created_at,
+            )
+            .limit(1)
+        ).first()
+        if later is not None:
+            return
+    try:
+        integration = _load_integration(run.integration_id)
+    except ApiError:
+        return
+    if integration.status not in RUNNABLE_STATUSES:
+        return
+    connector = get_enabled(integration.connector_slug)
+    job = _declared_job(connector, run.job_type)
+    if job is None:
+        return
+    paused_until = _paused_until(integration, now)
+    if paused_until is not None:
+        try:
+            start_run(
+                run.integration_id,
+                job,
+                mode=run.mode,
+                resource=run.resource,
+                attempt=run.attempt,
+                run_at=paused_until,
+            )
+        except ApiError:
+            return
+        return
+    if _rate_limited_failure(integration, run):
+        try:
+            start_run(
+                run.integration_id,
+                job,
+                mode=run.mode,
+                resource=run.resource,
+                attempt=run.attempt,
+            )
+        except ApiError:
+            return
+        return
+    if run.attempt < MAX_TRIES:
+        wait = RETRY_WAITS_SECONDS[run.attempt - 1]
+        ended = run.ended_at or now
+        if ended.tzinfo is None:
+            ended = ended.replace(tzinfo=now.tzinfo)
+        retry_at = ended + timedelta(seconds=wait)
+        if retry_at < now:
+            retry_at = now
+        context = ConnectorJobContext(
+            run_id=run.id,
+            integration_id=run.integration_id,
+            connector_slug=integration.connector_slug,
+            job_type=run.job_type,
+            resource=run.resource,
+            mode=run.mode,
+            settings={},
+        )
+        try:
+            _queue_retry(run.integration_id, job, context, run.attempt + 1, retry_at)
+        except IntegrityError:
+            return
+        return
+    if integration.status != "error":
+        _mark_integration_error(run.integration_id, run.error or "The connector job failed.")
+
+
+def _rate_limited_failure(integration: Integration, run: SyncRun) -> bool:
+    paused = integration.jobs_paused_until
+    ended = run.ended_at
+    if paused is None or ended is None:
+        return False
+    if ended.tzinfo is None and paused.tzinfo is not None:
+        ended = ended.replace(tzinfo=paused.tzinfo)
+    if paused.tzinfo is None and ended.tzinfo is not None:
+        paused = paused.replace(tzinfo=ended.tzinfo)
+    return ended <= paused

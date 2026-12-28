@@ -147,8 +147,9 @@ def _loop() -> None:
                 # Nothing is in flight here, so a running row is one this loop lost.
                 requeue_interrupted_jobs()
                 recover = False
-            from app.jobs.connector_jobs import enqueue_due_jobs
+            from app.jobs.connector_jobs import enqueue_due_jobs, recover_connector_runs
 
+            recover_connector_runs()
             enqueue_due_jobs()
             ran = run_once()
         except Exception as exc:  # noqa: BLE001 - the loop must outlive any one failure

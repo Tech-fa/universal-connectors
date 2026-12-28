@@ -19,7 +19,7 @@ The worker looks for a queued job whose `run_at` time has arrived. It takes the 
 
 If no job is due, it waits a quarter of a second and looks again.
 
-On start, and after a worker error, any job still marked running is put back to queued so it can run again. See `requeue_interrupted_jobs` in [`backend/app/jobs/worker.py`](../../backend/app/jobs/worker.py).
+On start, and after a worker error, any job still marked running is put back to queued so it can run again. See `requeue_interrupted_jobs` in [`backend/app/jobs/worker.py`](../../backend/app/jobs/worker.py). Each worker loop also recovers connector runs: a queued or running run whose worker job is gone is given a new job, a failed run with no later try is retried, a rate-limit failure is queued again with the same try number, and after the fifth failure the integration is moved to `error`. A finished run is not executed again. See `recover_connector_runs` in [`backend/app/jobs/connector_jobs.py`](../../backend/app/jobs/connector_jobs.py).
 
 There are three built-in job types, `test`, `call_log.retention` and `idempotency.retention`. `test` copies the payload, optionally sleeps, and sets `ran` to true. See [`backend/app/jobs/handlers.py`](../../backend/app/jobs/handlers.py). An unknown type is marked failed.
 
@@ -37,7 +37,7 @@ A connector declares each job with a kind (`backfill`, `incremental`, or `subscr
 
 The worker queues a scheduled job when its interval has passed since the last finished run, or since the integration was last updated if it has never run. Jobs run for `active` integrations, and for integrations in `error` so they can recover. A paused, draft, connecting, or disconnected integration does not start jobs. Only one run of each job type is queued or running for an integration at a time. See [`backend/app/jobs/connector_jobs.py`](../../backend/app/jobs/connector_jobs.py).
 
-Each try is a row in `sync_runs`: start, end, status, records added, updated and deleted, and the error. A failed try retries with waits of 1, 2, 4 and 8 minutes, at most 5 tries. After the fifth failure the integration moves to `error` with the reason. A provider rate limit (`RateLimitError` with a retry time) pauses that integration's jobs until that time. See [Statuses](statuses.md).
+Each try is a row in `sync_runs`: start, end, status, records added, updated and deleted, and the error. Only one queued or running row of each job type is allowed per integration. A failed try retries with waits of 1, 2, 4 and 8 minutes, at most 5 tries. After the fifth failure the integration moves to `error` with the reason. A provider rate limit (`RateLimitError` with a retry time) pauses that integration's jobs until that time. See [Statuses](statuses.md).
 
 The sync position for an integration and resource lives in `sync_state`. A connector reads and writes it with `kit.jobs.get_position` and `kit.jobs.save_position`, and must save it only after the records for that page are written. `kit.jobs.commit_progress` writes records and the position in one transaction. A full resync marks stored records the job did not see as deleted. See [`backend/app/kit/jobs.py`](../../backend/app/kit/jobs.py) and [Stored records](records.md).
 
