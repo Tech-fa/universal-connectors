@@ -25,13 +25,13 @@ A filter names a declared filterable field.
 - `field=value` means equal.
 - `field[in]=a,b`, `field[gt]=value`, `field[gte]=value`, `field[lt]=value`, `field[lte]=value`, and `field[contains]=value` use the other operators.
 
-`contains` on a string is a case-insensitive substring. `contains` on a string list means the list holds that value.
+`contains` on a string is a case-insensitive substring. On a string list, `contains` is the only allowed operator and means the list holds that value. `field=value` and `field[eq]=value` on a string list are 400 `invalid_request`.
 
-A filter on a field the connector did not declare is 400 `invalid_request`. `details.allowed_fields` is the full list of declared filterable fields.
+A filter on a field the connector did not declare is 400 `invalid_request`. `details.allowed_fields` is the full list of declared filterable fields. An operator that the field type does not allow is also 400 `invalid_request`.
 
 ### Sort, fields, deleted rows, and catch-up
 
-- `sort=field` orders by a declared field, ascending. `sort=-field` is descending. A record that lacks the sort field comes last when the order is ascending and first when it is descending. Cursor paging still returns those records.
+- `sort=field` orders by a declared field, ascending. `sort=-field` is descending. A string list field cannot be used as `sort`; that call is 400 `invalid_request`. A record that lacks the sort field comes last when the order is ascending and first when it is descending. Cursor paging still returns those records.
 - `fields=subject,size` keeps only those keys inside `data`.
 - `include_deleted=true` also returns deleted records.
 - `changed_since` is an ISO-8601 time. The list then returns every record added, updated, or deleted at or after that time, oldest first, so a caller can page through and catch up. A deleted record in that list has `deleted_at` set and `data` left out (`null`).
