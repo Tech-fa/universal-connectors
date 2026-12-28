@@ -25,6 +25,7 @@ A write accepts the header when its route depends on `require_idempotency`. Core
 These management writes accept it:
 
 - `POST /api/integrations`
+- `PATCH /api/integrations/{id}`
 - `POST /api/integrations/{id}/test`
 - `POST /api/keys/{id}/revoke`
 

@@ -16,6 +16,8 @@ Non-secret settings stay in `integrations.settings`. Secret form fields are remo
 
 When settings are saved, fields marked `secret: true` on the connector form are encrypted. The connection test and the connector handler receive those fields decrypted. See [`backend/app/integrations/store.py`](../../backend/app/integrations/store.py) and [`backend/app/connectors/mount.py`](../../backend/app/connectors/mount.py).
 
+Management API answers never include a secret value. Each secret field is `{ "set": true }` or `{ "set": false }`. A string secret of 12 characters or more also shows `last4`. A file secret shows only whether it is set. On change, an omitted or empty secret keeps its stored value, sending back that `{set, last4}` object also keeps it, a new value replaces it, and `null` clears an optional secret. See [Integrations](integrations.md).
+
 A connector reads and writes named secrets for the current integration through `kit.vault`. See [`backend/app/kit/vault.py`](../../backend/app/kit/vault.py).
 
 This works inside a connector route handler. Reading a name that is not stored raises `vault.VaultError`. Named values are not added to the settings the handler receives.

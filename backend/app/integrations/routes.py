@@ -1,0 +1,122 @@
+from __future__ import annotations
+
+from typing import Any
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel, Field
+from sqlalchemy import Select, select
+
+from app.auth.scopes import check_new_integration, current_api_key, require_integration, require_permission
+from app.db import get_session_factory
+from app.idempotency import require_idempotency
+from app.integrations.models import Integration
+from app.integrations.store import (
+    get_integration,
+    save_integration,
+    serialize_integration,
+    test_saved_integration,
+    update_integration,
+)
+from app.logging import set_integration_id
+from app.pagination import ListPage, PageParams, paginate
+
+router = APIRouter(prefix="/integrations")
+
+
+def integrations_query(
+    request: Request,
+    *,
+    connector: str | None = None,
+    status: str | None = None,
+) -> Select[Integration]:
+    query = select(Integration)
+    api_key = current_api_key(request)
+    if api_key is not None:
+        reach = api_key.scopes["integrations"]
+        if isinstance(reach, list):
+            ids = [UUID(item) for item in reach]
+            query = query.where(Integration.id.in_(ids))
+        elif reach != "all":
+            query = query.where(Integration.connector_slug == reach)
+    if connector is not None:
+        query = query.where(Integration.connector_slug == connector)
+    if status is not None:
+        query = query.where(Integration.status == status)
+    return query
+
+
+class IntegrationSaveRequest(BaseModel):
+    connector_slug: str
+    settings: dict[str, Any] = Field(default_factory=dict)
+    name: str | None = None
+
+
+class IntegrationPatchRequest(BaseModel):
+    name: str | None = None
+    settings: dict[str, Any] | None = None
+    connector_slug: str | None = None
+
+
+@router.get("", dependencies=[Depends(require_permission("read"))])
+def list_integrations(
+    request: Request,
+    page: PageParams,
+    connector: str | None = None,
+    status: str | None = None,
+) -> ListPage:
+    """Return the newest matching integrations first. Secrets are hidden."""
+
+    with get_session_factory()() as session:
+        return paginate(
+            session,
+            integrations_query(request, connector=connector, status=status),
+            page,
+            sort=Integration.created_at,
+            row_id=Integration.id,
+            serialize=lambda integration: serialize_integration(integration),
+        )
+
+
+@router.post(
+    "",
+    dependencies=[Depends(require_permission("manage")), Depends(require_idempotency)],
+)
+def create_integration(body: IntegrationSaveRequest, request: Request) -> dict[str, Any]:
+    check_new_integration(request, body.connector_slug)
+    integration, result = save_integration(body.connector_slug, body.settings, name=body.name)
+    request.state.integration_id = integration.id
+    set_integration_id(str(integration.id))
+    return serialize_integration(integration, test=result)
+
+
+@router.get("/{integration_id}", dependencies=[Depends(require_integration("read"))])
+def read_integration(integration_id: UUID) -> dict[str, Any]:
+    set_integration_id(str(integration_id))
+    return serialize_integration(get_integration(integration_id))
+
+
+@router.patch(
+    "/{integration_id}",
+    dependencies=[Depends(require_integration("manage")), Depends(require_idempotency)],
+)
+def change_integration(integration_id: UUID, body: IntegrationPatchRequest) -> dict[str, Any]:
+    set_integration_id(str(integration_id))
+    integration, result = update_integration(
+        integration_id,
+        name=body.name,
+        settings=body.settings,
+        connector_slug=body.connector_slug,
+    )
+    if body.settings is not None:
+        return serialize_integration(integration, test=result)
+    return serialize_integration(integration)
+
+
+@router.post(
+    "/{integration_id}/test",
+    dependencies=[Depends(require_integration("manage")), Depends(require_idempotency)],
+)
+def test_integration(integration_id: UUID) -> dict[str, Any]:
+    set_integration_id(str(integration_id))
+    return test_saved_integration(integration_id)

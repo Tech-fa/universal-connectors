@@ -5,11 +5,9 @@ from contextlib import asynccontextmanager
 from importlib.metadata import version as package_version
 from pathlib import Path
 from typing import Any
-from uuid import UUID
 
 from fastapi import APIRouter, Depends, FastAPI
 from fastapi.responses import FileResponse, JSONResponse
-from pydantic import BaseModel, Field
 from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import Match
@@ -18,23 +16,18 @@ from app.api_keys import router as api_keys_router
 from app.auth import auth_middleware, bootstrap_admin
 from app.auth import router as auth_router
 from app.auth.middleware import INTEGRATION_PATH
-from app.auth.scopes import (
-    check_new_integration,
-    require_connector,
-    require_integration,
-    require_permission,
-)
+from app.auth.scopes import require_connector, require_permission
 from app.call_log import CallLogMiddleware, start_retention
 from app.call_log import router as call_log_router
 from app.connectors.mount import mount_connector_routers
 from app.connectors.registry import catalogue_entry, enabled_connectors, get_enabled, load_registry
 from app.db import configure_engine, database_reachable, dispose_engine, upgrade_to_head
 from app.errors import ApiError, ErrorBody, install_error_handlers
-from app.idempotency import IdempotencyMiddleware, install_idempotency, require_idempotency
+from app.idempotency import IdempotencyMiddleware, install_idempotency
 from app.idempotency import start_retention as start_idempotency_retention
-from app.integrations.store import save_integration, test_saved_integration
+from app.integrations.routes import router as integrations_router
 from app.jobs import start_worker, stop_worker, worker_running
-from app.logging import configure_logging, set_integration_id
+from app.logging import configure_logging
 from app.pagination import ListPage, PageParams, paginate_items
 from app.request_id import RequestIdMiddleware
 from app.security_headers import security_middleware
@@ -85,6 +78,7 @@ api_router = APIRouter(prefix="/api")
 api_router.include_router(auth_router)
 api_router.include_router(api_keys_router)
 api_router.include_router(call_log_router)
+api_router.include_router(integrations_router)
 
 
 @api_router.get("/health")
@@ -117,38 +111,6 @@ def connector_detail(slug: str) -> dict[str, Any]:
     if connector is None:
         raise ApiError("connector_not_found")
     return catalogue_entry(connector)
-
-
-class IntegrationSaveRequest(BaseModel):
-    connector_slug: str
-    settings: dict[str, Any] = Field(default_factory=dict)
-
-
-@api_router.post(
-    "/integrations",
-    dependencies=[Depends(require_permission("manage")), Depends(require_idempotency)],
-)
-def create_integration(body: IntegrationSaveRequest, request: Request) -> dict[str, Any]:
-    check_new_integration(request, body.connector_slug)
-    integration, result = save_integration(body.connector_slug, body.settings)
-    request.state.integration_id = integration.id
-    set_integration_id(str(integration.id))
-    return {
-        "id": str(integration.id),
-        "connector_slug": integration.connector_slug,
-        "settings": integration.settings,
-        "last_test": result,
-        "test": result,
-    }
-
-
-@api_router.post(
-    "/integrations/{integration_id}/test",
-    dependencies=[Depends(require_integration("manage")), Depends(require_idempotency)],
-)
-def test_integration(integration_id: UUID) -> dict[str, Any]:
-    set_integration_id(str(integration_id))
-    return test_saved_integration(integration_id)
 
 
 app.include_router(api_router)
