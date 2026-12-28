@@ -5,7 +5,7 @@ import ApiKeysPage from '../pages/ApiKeysPage.vue'
 import ConnectorsPage from '../pages/ConnectorsPage.vue'
 import DashboardPage from '../pages/DashboardPage.vue'
 import IntegrationDetailPage from '../pages/IntegrationDetailPage.vue'
-import IntegrationFormPage from '../pages/IntegrationFormPage.vue'
+import IntegrationForm from '../pages/IntegrationForm.vue'
 import SetupPage from '../pages/SetupPage.vue'
 import SignInPage from '../pages/SignInPage.vue'
 import { fetchSession } from '../auth'
@@ -25,12 +25,12 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
           {
             path: 'connectors/:slug/start',
             name: 'start-integration',
-            component: IntegrationFormPage,
+            component: IntegrationForm,
           },
           {
             path: 'integrations/:id/edit',
             name: 'edit-integration',
-            component: IntegrationFormPage,
+            component: IntegrationForm,
           },
           {
             path: 'integrations/:id',
