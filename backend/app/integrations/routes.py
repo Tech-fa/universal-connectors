@@ -22,6 +22,7 @@ from app.integrations.store import (
     update_integration,
 )
 from app.jobs.connector_jobs import start_sync
+from app.jobs.models import SyncRun
 from app.logging import set_integration_id
 from app.pagination import ListPage, PageParams, paginate
 
@@ -106,10 +107,45 @@ def create_integration(body: IntegrationSaveRequest, request: Request) -> dict[s
     return serialize_integration(integration, test=result)
 
 
+def serialize_sync_run(run: SyncRun) -> dict[str, Any]:
+    return {
+        "id": str(run.id),
+        "job_type": run.job_type,
+        "resource": run.resource,
+        "mode": run.mode,
+        "status": run.status,
+        "attempt": run.attempt,
+        "started_at": run.started_at.isoformat() if run.started_at else None,
+        "ended_at": run.ended_at.isoformat() if run.ended_at else None,
+        "records_added": run.records_added,
+        "records_updated": run.records_updated,
+        "records_deleted": run.records_deleted,
+        "error": run.error,
+        "created_at": run.created_at.isoformat(),
+    }
+
+
 @router.get("/{integration_id}", dependencies=[Depends(require_integration("read"))])
 def read_integration(integration_id: UUID) -> dict[str, Any]:
     set_integration_id(str(integration_id))
     return serialize_integration(get_integration(integration_id))
+
+
+@router.get("/{integration_id}/sync-runs", dependencies=[Depends(require_integration("read"))])
+def list_sync_runs(integration_id: UUID, page: PageParams) -> ListPage:
+    """Return this integration's sync runs, newest first."""
+
+    set_integration_id(str(integration_id))
+    get_integration(integration_id)
+    with get_session_factory()() as session:
+        return paginate(
+            session,
+            select(SyncRun).where(SyncRun.integration_id == integration_id),
+            page,
+            sort=SyncRun.created_at,
+            row_id=SyncRun.id,
+            serialize=serialize_sync_run,
+        )
 
 
 @router.patch(

@@ -27,5 +27,5 @@ it('fails when a page is refused', async () => {
     'fetch',
     vi.fn(async () => Response.json({}, { status: 401 })),
   )
-  await expect(fetchAll('/api/keys')).rejects.toThrow('401')
+  await expect(fetchAll('/api/keys')).rejects.toThrow('The request failed (401).')
 })

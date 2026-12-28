@@ -1,20 +1,46 @@
 import { createRouter, createWebHistory, type RouterHistory } from 'vue-router'
-import ActivityView from '../views/ActivityView.vue'
-import ApiKeysView from '../views/ApiKeysView.vue'
-import HomeView from '../views/HomeView.vue'
-import SetupView from '../views/SetupView.vue'
-import SignInView from '../views/SignInView.vue'
+import AppLayout from '../layouts/AppLayout.vue'
+import ActivityPage from '../pages/ActivityPage.vue'
+import ApiKeysPage from '../pages/ApiKeysPage.vue'
+import ConnectorsPage from '../pages/ConnectorsPage.vue'
+import DashboardPage from '../pages/DashboardPage.vue'
+import IntegrationDetailPage from '../pages/IntegrationDetailPage.vue'
+import IntegrationFormPage from '../pages/IntegrationFormPage.vue'
+import SetupPage from '../pages/SetupPage.vue'
+import SignInPage from '../pages/SignInPage.vue'
 import { fetchSession } from '../auth'
 
 export function createAppRouter(history: RouterHistory = createWebHistory()) {
   const router = createRouter({
     history,
     routes: [
-      { path: '/', name: 'home', component: HomeView },
-      { path: '/activity', name: 'activity', component: ActivityView },
-      { path: '/keys', name: 'keys', component: ApiKeysView },
-      { path: '/setup', name: 'setup', component: SetupView },
-      { path: '/sign-in', name: 'sign-in', component: SignInView },
+      { path: '/setup', name: 'setup', component: SetupPage },
+      { path: '/sign-in', name: 'sign-in', component: SignInPage },
+      {
+        path: '/',
+        component: AppLayout,
+        children: [
+          { path: '', name: 'dashboard', component: DashboardPage },
+          { path: 'connectors', name: 'connectors', component: ConnectorsPage },
+          {
+            path: 'connectors/:slug/start',
+            name: 'start-integration',
+            component: IntegrationFormPage,
+          },
+          {
+            path: 'integrations/:id/edit',
+            name: 'edit-integration',
+            component: IntegrationFormPage,
+          },
+          {
+            path: 'integrations/:id',
+            name: 'integration',
+            component: IntegrationDetailPage,
+          },
+          { path: 'keys', name: 'keys', component: ApiKeysPage },
+          { path: 'activity', name: 'activity', component: ActivityPage },
+        ],
+      },
     ],
   })
 
@@ -25,13 +51,13 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
       return { name: 'setup' }
     }
     if (!session.setup_required && to.name === 'setup') {
-      return session.signed_in ? { name: 'home' } : { name: 'sign-in' }
+      return session.signed_in ? { name: 'dashboard' } : { name: 'sign-in' }
     }
     if (!session.signed_in && to.name !== 'sign-in' && to.name !== 'setup') {
       return { name: 'sign-in' }
     }
     if (session.signed_in && (to.name === 'sign-in' || to.name === 'setup')) {
-      return { name: 'home' }
+      return { name: 'dashboard' }
     }
     return true
   })

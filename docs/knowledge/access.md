@@ -7,7 +7,7 @@ Universal Connectors has one kind of account: an admin. Every user row is stored
 If no user exists yet, the install needs a first admin.
 
 - If `ADMIN_EMAIL` and `ADMIN_PASSWORD` are both set, the process creates that admin when it starts. See `bootstrap_admin` in [`backend/app/auth/service.py`](../../backend/app/auth/service.py).
-- If those settings are empty, the Vue app sends the visitor to the setup screen. Anyone who can open the app can create the first admin there. See [`frontend/src/views/SetupView.vue`](../../frontend/src/views/SetupView.vue) and `POST /api/auth/setup` in [`backend/app/auth/routes.py`](../../backend/app/auth/routes.py).
+- If those settings are empty, the Vue app sends the visitor to the setup screen. Anyone who can open the app can create the first admin there. See [`frontend/src/pages/SetupPage.vue`](../../frontend/src/pages/SetupPage.vue) and `POST /api/auth/setup` in [`backend/app/auth/routes.py`](../../backend/app/auth/routes.py).
 - Setup locks the users table so two people cannot both become the first admin. A second setup call is refused. See `lock_first_admin` in [`backend/app/auth/service.py`](../../backend/app/auth/service.py).
 - After a user exists, `ADMIN_EMAIL` and `ADMIN_PASSWORD` do nothing. They do not reset the password.
 
@@ -15,7 +15,7 @@ Email is stored in lowercase with surrounding spaces removed. The password is st
 
 ## Sign-in
 
-A person signs in with email and password on the sign-in screen. See [`frontend/src/views/SignInView.vue`](../../frontend/src/views/SignInView.vue).
+A person signs in with email and password on the sign-in screen. See [`frontend/src/pages/SignInPage.vue`](../../frontend/src/pages/SignInPage.vue).
 
 A successful sign-in sets a cookie named `uc_session`. The cookie is marked HttpOnly and SameSite=Lax. It is marked Secure only when `PUBLIC_URL` starts with `https`. See [`backend/app/auth/service.py`](../../backend/app/auth/service.py).
 
@@ -37,7 +37,7 @@ These API calls work without a session or an API key. See [`backend/app/auth/mid
 
 API docs at `/docs`, `/redoc`, and `/openapi.json` are outside `/api`, so they open without a session. See [`backend/app/main.py`](../../backend/app/main.py).
 
-The server also returns the Vue page without checking the cookie. The Vue router then sends a visitor who is not signed in to setup or sign-in. See [`frontend/src/router/index.ts`](../../frontend/src/router/index.ts).
+The server also returns the Vue page without checking the cookie. The Vue router then sends a visitor who is not signed in to setup or sign-in. See [`frontend/src/router/index.ts`](../../frontend/src/router/index.ts) and [Web app](web.md).
 
 ## What needs a session or an API key
 
@@ -53,7 +53,7 @@ The calls that need a session, and refuse an API key, are listed in `needs_sessi
 
 A signed-in admin may do everything on the management API:
 
-- See the home screen and sign out. See [`frontend/src/views/HomeView.vue`](../../frontend/src/views/HomeView.vue).
+- See the dashboard, catalogue, integrations, API keys and activity log, and sign out. See [Web app](web.md).
 - List connectors and open one connector's form schema. See `GET /api/connectors` in [`backend/app/main.py`](../../backend/app/main.py).
 - Create, list, read, change, pause, resume, sync, connect, and delete integrations, and run a connection test. See [Integrations](integrations.md).
 - Create, list, open, rotate, and revoke their own API keys. See [API keys](api-keys.md).
@@ -66,7 +66,7 @@ For an API key:
 - Listing connectors needs `read`.
 - Listing or reading integrations needs `read` and reach to those integrations. A key limited to some ids or to one connector slug sees only those.
 - Saving or changing an integration needs `manage`. A key limited to ids cannot create one. A key limited to one connector slug may create an integration for that slug. Changing a saved integration also needs reach to that integration.
-- Testing, pausing, resuming, syncing, connecting, or deleting a saved integration needs `manage` and reach to that integration.
+- Testing, pausing, resuming, syncing, connecting, or deleting a saved integration needs `manage` and reach to that integration. Listing sync runs needs `read` and reach to that integration.
 - API key routes need a signed-in session. A key that calls them is refused with 403. Setup, sign-in, and sign-out also refuse a key.
 - Reading the API call log needs `read` and `integrations: all`.
 - Connector paths need `read` for `GET`, `HEAD`, and `OPTIONS`, and `write` for other methods, plus reach to that connector slug. A key limited to ids passes this slug check. After the slug check, the core loads the integration named in the path. An unknown id, a value that is not an integration id, or an id that belongs to another connector, is 404 `integration_not_found`. A key whose scopes do not cover that integration is 403. A draft or connecting integration is 409 `integration_not_ready`. A paused integration is 409 `integration_paused`. A disconnected integration is 409 `integration_disconnected`. An integration being deleted is 409 `integration_deleting`. An integration in `error` stays callable. See [`backend/app/connectors/mount.py`](../../backend/app/connectors/mount.py). The stored-record list and read-one paths under `/{slug}-integration/{id}/records/` use the same checks. See [Stored records](records.md).

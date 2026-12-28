@@ -50,4 +50,4 @@ No connector asks for access today. A future connector would ask only for the fi
 
 On start, each listed package is imported. If import fails, the declaration is incomplete, or two connectors share a slug, that connector is disabled and the others still load. See [`backend/app/connectors/registry.py`](../../backend/app/connectors/registry.py).
 
-A signed-in admin, or an API key with `read`, can list enabled connectors and open one connector's form schema. The list is in order of name and pages like every [list](api-responses.md#lists). See [`backend/app/main.py`](../../backend/app/main.py).
+A signed-in admin, or an API key with `read`, can list enabled connectors and open one connector's form schema. The list is in order of name and pages like every [list](api-responses.md#lists). Each catalogue entry includes `resources`, the declared resource names, and `oauth`, whether the connector uses OAuth. See [`backend/app/main.py`](../../backend/app/main.py) and [`backend/app/connectors/registry.py`](../../backend/app/connectors/registry.py). The web catalogue is at `/connectors`. See [Web app](web.md).

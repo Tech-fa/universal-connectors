@@ -45,7 +45,20 @@ it('shows the calls and sends the key, integration and status filters', async ()
         })
       }
       logUrls.push(url)
-      if (url.searchParams.get('status') === 'abc') return Response.json({}, { status: 422 })
+      if (url.searchParams.get('status') === 'abc') {
+        return Response.json(
+          {
+            error: {
+              code: 'validation_failed',
+              message: 'The request is not valid.',
+              hint: 'Enter a status from 100 to 599.',
+              details: null,
+              request_id: 'req-422',
+            },
+          },
+          { status: 422 },
+        )
+      }
       return Response.json({ items: url.searchParams.has('status') ? [CALLS[0]] : CALLS })
     }),
   )
@@ -75,5 +88,6 @@ it('shows the calls and sends the key, integration and status filters', async ()
   await wrapper.get('input[name="status"]').setValue('abc')
   await wrapper.get('form').trigger('submit')
   await flushPromises()
-  expect(wrapper.get('[role="alert"]').text()).toContain('status from 100 to 599')
+  expect(wrapper.get('[role="alert"]').text()).toContain('The request is not valid.')
+  expect(wrapper.get('[role="alert"]').text()).toContain('Enter a status from 100 to 599.')
 })

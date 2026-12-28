@@ -7,14 +7,14 @@ from datetime import datetime, timezone
 from typing import Any
 
 from jsonschema import Draft202012Validator
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.exc import DataError
 
 from app.connectors.connection import run_connection_test
 from app.connectors.registry import LoadedConnector, get_enabled
 from app.db import get_session_factory
 from app.errors import ApiError
-from app.integrations.models import Integration
+from app.integrations.models import Integration, IntegrationStatusHistory
 from app.integrations.status import apply_submit_status, set_status
 from app.logging import set_integration_id
 from app.vault import (
@@ -171,6 +171,20 @@ def get_integration(integration_id: uuid.UUID) -> Integration:
         return integration
 
 
+def _latest_fix_hint(integration_id: uuid.UUID) -> str | None:
+    with get_session_factory()() as session:
+        row = session.scalars(
+            select(IntegrationStatusHistory)
+            .where(IntegrationStatusHistory.integration_id == integration_id)
+            .order_by(
+                IntegrationStatusHistory.changed_at.desc(),
+                IntegrationStatusHistory.id.desc(),
+            )
+            .limit(1)
+        ).first()
+        return None if row is None else row.fix_hint
+
+
 def serialize_integration(
     integration: Integration,
     *,
@@ -188,6 +202,7 @@ def serialize_integration(
         "updated_at": integration.updated_at.isoformat(),
         "last_sync_at": integration.last_sync_at.isoformat() if integration.last_sync_at else None,
         "last_error": integration.last_error,
+        "last_error_hint": _latest_fix_hint(integration.id) if integration.last_error else None,
         "last_test": integration.last_test if test is None else test,
     }
     if test is not None:
