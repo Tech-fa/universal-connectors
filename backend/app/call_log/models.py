@@ -7,9 +7,9 @@ from sqlalchemy import DateTime, Index, Integer, String, Text, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
+from app.request_id import MAX_REQUEST_ID_LENGTH
 
 MAX_METHOD_LENGTH = 16
-MAX_REQUEST_ID_LENGTH = 128
 
 
 class ApiCall(Base):

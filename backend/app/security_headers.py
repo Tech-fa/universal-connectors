@@ -6,8 +6,9 @@ from urllib.parse import urlparse
 
 from starlette.middleware.base import RequestResponseEndpoint
 from starlette.requests import Request
-from starlette.responses import JSONResponse, Response
+from starlette.responses import Response
 
+from app.errors import ApiError, error_response
 from app.settings import Settings, load_settings
 
 APP_CSP = (
@@ -125,19 +126,10 @@ def _apply_cors_headers(response: Response, origin: str) -> None:
     response.headers["Access-Control-Allow-Headers"] = CORS_ALLOW_HEADERS
 
 
-def oauth_https_error(settings: Settings) -> JSONResponse:
-    return JSONResponse(
-        {
-            "detail": (
-                f"OAuth callbacks need an https PUBLIC_URL. PUBLIC_URL is {settings.PUBLIC_URL}."
-            ),
-            "hint": (
-                "Set PUBLIC_URL to an https URL, for example https://connectors.example. "
-                "TLS is terminated by the reverse proxy. "
-                "http is accepted only for localhost."
-            ),
-        },
-        status_code=400,
+def oauth_https_error(settings: Settings) -> ApiError:
+    return ApiError(
+        "https_required",
+        f"OAuth callbacks need an https PUBLIC_URL. PUBLIC_URL is {settings.PUBLIC_URL}.",
     )
 
 
@@ -149,7 +141,7 @@ async def security_middleware(request: Request, call_next: RequestResponseEndpoi
     allowed_origin = _cors_origin_allowed(origin, settings)
 
     if is_oauth_callback_path(path) and not oauth_https_allowed(settings):
-        response: Response = oauth_https_error(settings)
+        response: Response = error_response(request, oauth_https_error(settings))
         if allowed_origin and origin is not None:
             _apply_cors_headers(response, origin)
         apply_security_headers(response, path, settings)

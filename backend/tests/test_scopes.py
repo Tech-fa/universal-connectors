@@ -23,12 +23,12 @@ def connector_api(api: KeyApi) -> TestClient:
     """Connector and management routes that do not exist yet, guarded as later ones will be."""
 
     from app.auth import auth_middleware
-    from app.auth.errors import ApiAuthError, api_auth_error_handler
     from app.auth.scopes import require_integration
+    from app.errors import install_error_handlers
 
     app = FastAPI()
     app.middleware("http")(auth_middleware)
-    app.add_exception_handler(ApiAuthError, api_auth_error_handler)  # type: ignore[arg-type]  # Starlette types exc as Exception
+    install_error_handlers(app)
 
     def answer(integration_id: uuid.UUID) -> dict[str, str]:
         return {"id": str(integration_id)}

@@ -64,7 +64,7 @@ def test_broken_connector_disabled(postgres_database: str) -> None:
             listing = client.get("/api/connectors")
             assert listing.status_code == 200
             payload = listing.json()
-            connectors = payload["connectors"] if isinstance(payload, dict) else payload
+            connectors = payload["items"]
             enabled_slugs = {item["slug"] for item in connectors}
             assert "demo" in enabled_slugs
             assert "broken" not in enabled_slugs

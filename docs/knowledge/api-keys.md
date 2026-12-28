@@ -2,7 +2,7 @@
 
 A signed-in admin can create keys meant for agents and scripts. The keys screen is at `/keys`. See [`frontend/src/views/ApiKeysView.vue`](../../frontend/src/views/ApiKeysView.vue) and [`backend/app/api_keys/routes.py`](../../backend/app/api_keys/routes.py).
 
-Each admin sees only their own keys. See [`backend/app/api_keys/service.py`](../../backend/app/api_keys/service.py).
+Each admin sees only their own keys. `GET /api/keys` pages like every [list](api-responses.md#lists); the keys screen reads all pages. See [`backend/app/api_keys/service.py`](../../backend/app/api_keys/service.py).
 
 An API key with `read` and `integrations: all` can list and open that admin's keys. A key with `manage` and `integrations: all` can also create, rotate, and revoke them, but it cannot grant a permission it does not have. See [`backend/app/api_keys/routes.py`](../../backend/app/api_keys/routes.py) and [`backend/app/auth/scopes.py`](../../backend/app/auth/scopes.py).
 

@@ -4,7 +4,7 @@ An integration is one saved set of settings for one connector. A new integration
 
 A signed-in admin, or an API key with `manage` and reach to that connector, saves settings with `POST /api/integrations`. The body names the connector and the settings object. A key limited to integration ids cannot create a new integration. See [`backend/app/main.py`](../../backend/app/main.py), [`backend/app/auth/scopes.py`](../../backend/app/auth/scopes.py), and [`backend/app/integrations/store.py`](../../backend/app/integrations/store.py).
 
-If the connector is not enabled, the save is refused with "Connector not found".
+If the connector is not enabled, the save is refused with 404 `connector_not_found`. Settings that the database cannot store are refused with 422 `validation_failed`.
 
 Fields marked secret on the connector form are encrypted before they are stored. Each integration has its own random data key. That data key is itself encrypted with the first key in `MASTER_KEYS`. The integration id is bound as associated data, so ciphertext copied onto another integration does not decrypt. Non-secret settings stay as JSON on the integration row. Connector handlers and the connection test receive the decrypted secret values in memory. See [`backend/app/integrations/store.py`](../../backend/app/integrations/store.py), [`backend/app/connectors/mount.py`](../../backend/app/connectors/mount.py), [`backend/app/vault.py`](../../backend/app/vault.py), and [`backend/app/kit/vault.py`](../../backend/app/kit/vault.py).
 

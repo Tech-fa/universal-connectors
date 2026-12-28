@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
+import { fetchAll } from '../lists'
 
 type ApiCall = {
   id: string
@@ -34,9 +35,7 @@ function keyLabel(id: string | null): string {
 
 async function loadKeys() {
   try {
-    const response = await fetch('/api/keys', { credentials: 'include' })
-    if (!response.ok) throw new Error()
-    keys.value = ((await response.json()) as { keys: KeyOption[] }).keys
+    keys.value = await fetchAll<KeyOption>('/api/keys')
   } catch {
     error.value = 'Could not load the API keys for the filter.'
   }
@@ -56,7 +55,7 @@ async function loadCalls() {
       return
     }
     if (!response.ok) throw new Error()
-    calls.value = ((await response.json()) as { calls: ApiCall[] }).calls
+    calls.value = ((await response.json()) as { items: ApiCall[] }).items
     loaded.value = true
   } catch {
     error.value = 'Could not load the activity log.'

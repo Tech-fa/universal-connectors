@@ -12,17 +12,20 @@ How the product behaves is in [docs/knowledge/](docs/knowledge/README.md).
 - `backend/app/cli.py` — `connectors serve` (default port 8000), `connectors migrate`, and `connectors rotate-keys`.
 - `backend/app/vault.py` — envelope encryption for integration secrets. The kit exposes it as `vault`.
 - `backend/app/db.py` — SQLAlchemy 2 engine and session bound to `DATABASE_URL`.
+- `backend/app/errors.py` — `ApiError`, the documented error-code list `ERROR_CODES`, and the handlers that give every error one JSON shape.
+- `backend/app/request_id.py` — the outermost middleware. It sets `request.state.request_id` and the `X-Request-Id` response header.
+- `backend/app/pagination.py` — `PageParams`, `paginate` (database query) and `paginate_items` (list in memory) for every list endpoint.
 - `backend/app/settings.py` — settings from the process environment and `.env`. Process environment wins.
 - `backend/app/auth/` — first-admin setup, sign-in, sessions, CSRF, sign-in rate limit, API key authentication (`api_keys.py`), and scopes (`scopes.py`). `middleware.py` authenticates every `/api` and `/{slug}-integration` request by API key or, for `/api` only, by web session. Every new route must also declare its scope with a dependency from `scopes.py`: `require_permission`, `require_integration` or `require_connector`.
 - `backend/app/api_keys/` — create, list, revoke, and rotate API keys.
-- `backend/app/call_log/` — `api_call_log` table, the outermost middleware that records each API call and sets `request.state.request_id`, the daily retention job, and `GET /api/call-log`.
+- `backend/app/call_log/` — `api_call_log` table, the middleware that records each API call, the daily retention job, and `GET /api/call-log`.
 - `backend/app/security_headers.py` — security headers, CORS, trusted proxies, and the OAuth-callback HTTPS check.
 - `backend/app/jobs/` — `jobs` table, `enqueue`/`schedule` helpers, handler registry, and the worker thread started by `connectors serve`.
 - `backend/app/connectors/` — `base.py` has the declaration types and the form schema export; `registry.py` loads connectors and disables broken ones. To add a connector, add its package `connectors/<slug>/` and one line in `CONNECTORS`. Test fakes are in `backend/tests/fakes/connectors/`.
 - `backend/app/kit/` — the only core module a connector may import, besides its own package: `store`, `vault`, `jobs`, `http` (retries 429 and 5xx), `errors`, `oauth`, and the declaration helpers. `backend/tests/test_connector_isolation.py` fails on any other `app` import or on importing another connector.
 - `backend/app/integrations/` — `integrations` table and `save_integration`, which runs the connector's connection test after every save. `connectors/connection.py` has the test runner and result shape. `POST /api/integrations/{id}/test` runs it on demand.
 - `backend/alembic/` — Alembic environment and revisions. Applied on serve start.
-- `backend/tests/` — routing, SPA fallback, Vite proxy, frontend build, Docker image, migrations, health, auth, API keys, API key auth, scopes, call log, connectors, required stack. `conftest.py` blocks connections to outside hosts, so mock them.
+- `backend/tests/` — routing, SPA fallback, Vite proxy, frontend build, Docker image, migrations, health, auth, API keys, API key auth, scopes, errors, pagination, call log, connectors, required stack. `conftest.py` blocks connections to outside hosts, so mock them.
 - `frontend/` — Vue 3, TypeScript, Vite, Vue Router history mode.
 - `frontend/tests/` — Vitest tests.
 - `Dockerfile` — builds the Vue app, installs the backend, runs `connectors serve`.
@@ -76,6 +79,8 @@ The project suite starts `postgres:16` with Docker. To run the database tests wi
 - Cookie-authenticated writes to `/api` need the `X-CSRF-Token` header.
 - API keys are sent as `Authorization: Bearer` or `X-API-Key`. Connector paths accept a key only, not a web session.
 - Every new `/api` or `/{slug}-integration` route must declare its scope with `require_permission`, `require_integration`, or `require_connector`.
+- Raise `ApiError` with a code from `ERROR_CODES` for every refused call. A new code also needs a row in `docs/knowledge/api-responses.md`; a test compares the two.
+- Every list endpoint takes `page: PageParams` and returns `paginate` or `paginate_items`: `{items, next_cursor}`.
 - Public API routes: `GET /api/health`, `GET /api/auth/session`, `POST /api/auth/sign-in`, `POST /api/auth/setup`.
 
 ## Knowledge

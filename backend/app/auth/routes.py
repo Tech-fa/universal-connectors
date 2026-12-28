@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, Field
 
 from app.auth.models import User
@@ -21,6 +21,7 @@ from app.auth.service import (
     user_count,
 )
 from app.db import get_session_factory
+from app.errors import ApiError
 
 router = APIRouter(prefix="/auth")
 
@@ -60,7 +61,7 @@ def setup(body: Credentials, response: Response) -> dict[str, object]:
     try:
         lock_first_admin(db)
         if user_count(db) > 0:
-            raise HTTPException(status_code=409, detail="Setup is already complete")
+            raise ApiError("setup_already_complete")
         user = create_admin(db, body.email, body.password)
         auth_session = create_session_for_user(db, user)
         db.commit()
@@ -69,9 +70,6 @@ def setup(body: Credentials, response: Response) -> dict[str, object]:
             "email": user.email,
             "csrf_token": auth_session.csrf_token,
         }
-    except HTTPException:
-        db.rollback()
-        raise
     except Exception:
         db.rollback()
         raise
@@ -84,26 +82,27 @@ def sign_in(body: Credentials, request: Request, response: Response) -> dict[str
     email = normalize_email(body.email)
     ip = client_ip(request)
     if is_rate_limited(email, ip):
-        raise HTTPException(status_code=429, detail="Too many sign-in attempts")
+        raise ApiError(
+            "rate_limited",
+            "Too many failed sign-in attempts.",
+            hint="Wait 15 minutes, then sign in again.",
+        )
 
     user = authenticate(email, body.password)
     if user is None:
         record_failure(email, ip)
-        raise HTTPException(status_code=401, detail="Invalid email or password")
+        raise ApiError("invalid_credentials")
 
     clear_failures(email, ip)
     db = get_session_factory()()
     try:
         stored = find_user_by_email(db, email)
         if stored is None:
-            raise HTTPException(status_code=401, detail="Invalid email or password")
+            raise ApiError("invalid_credentials")
         auth_session = create_session_for_user(db, stored)
         db.commit()
         set_session_cookie(response, auth_session.token)
         return {"email": stored.email, "csrf_token": auth_session.csrf_token}
-    except HTTPException:
-        db.rollback()
-        raise
     except Exception:
         db.rollback()
         raise

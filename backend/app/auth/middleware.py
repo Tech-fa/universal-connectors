@@ -6,11 +6,12 @@ import re
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import RequestResponseEndpoint
 from starlette.requests import Request
-from starlette.responses import JSONResponse, Response
+from starlette.responses import Response
 
 from app.auth.api_keys import authenticate_api_key, presented_key
-from app.auth.errors import ApiAuthError, error_response, invalid_api_key
+from app.auth.errors import ApiAuthError, invalid_api_key
 from app.auth.service import CSRF_HEADER, load_session
+from app.errors import ApiError, error_response
 
 INTEGRATION_PATH = re.compile(r"^/[^/]+-integration(?:/|$)")
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
@@ -45,19 +46,19 @@ async def auth_middleware(request: Request, call_next: RequestResponseEndpoint) 
             request.state.api_key = await run_in_threadpool(authenticate_api_key, full_key)
         except ApiAuthError as exc:
             request.state.api_key_id = exc.api_key_id
-            return error_response(exc)
+            return error_response(request, exc)
         request.state.api_key_id = request.state.api_key.id
         return await call_next(request)
 
     # The web session is for the management API only. Connector endpoints need a key.
     auth_session = None if is_connector_path else load_session(request)
     if auth_session is None:
-        return error_response(invalid_api_key())
+        return error_response(request, invalid_api_key())
 
     if request.method not in SAFE_METHODS:
         provided = request.headers.get(CSRF_HEADER, "")
         if not provided or not hmac.compare_digest(provided, auth_session.csrf_token):
-            return JSONResponse({"detail": "CSRF token missing or invalid"}, status_code=403)
+            return error_response(request, ApiError("invalid_csrf_token"))
 
     request.state.auth_session = auth_session
     return await call_next(request)

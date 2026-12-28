@@ -9,9 +9,7 @@ from sqlalchemy import select
 from app.auth.scopes import check_all_integrations, check_permission
 from app.call_log.models import ApiCall
 from app.db import get_session_factory
-
-DEFAULT_LIMIT = 100
-MAX_LIMIT = 500
+from app.pagination import ListPage, PageParams, paginate
 
 
 def _check_scope(request: Request) -> None:
@@ -39,14 +37,14 @@ def serialize_call(call: ApiCall) -> dict[str, Any]:
 
 @router.get("")
 def list_calls(
+    page: PageParams,
     key_id: UUID | None = None,
     integration_id: UUID | None = None,
     status: Annotated[int | None, Query(ge=100, le=599)] = None,
-    limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT,
-) -> dict[str, list[dict[str, Any]]]:
+) -> ListPage:
     """Return the newest matching calls first."""
 
-    query = select(ApiCall).order_by(ApiCall.time.desc(), ApiCall.id.desc()).limit(limit)
+    query = select(ApiCall)
     if key_id is not None:
         query = query.where(ApiCall.key_id == key_id)
     if integration_id is not None:
@@ -54,4 +52,6 @@ def list_calls(
     if status is not None:
         query = query.where(ApiCall.status == status)
     with get_session_factory()() as session:
-        return {"calls": [serialize_call(call) for call in session.scalars(query)]}
+        return paginate(
+            session, query, page, sort=ApiCall.time, row_id=ApiCall.id, serialize=serialize_call
+        )

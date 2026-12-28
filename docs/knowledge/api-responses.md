@@ -1,0 +1,85 @@
+# Errors, request ids and paging
+
+These rules are the same for the management API under `/api` and for connector paths `/{slug}-integration/`.
+
+## Errors
+
+Every error has the same JSON body. See [`backend/app/errors.py`](../../backend/app/errors.py).
+
+```json
+{
+  "error": {
+    "code": "scope_missing",
+    "message": "The API key is missing the scope manage.",
+    "hint": "Use an API key that has the scope in details.missing_scope, or ask an admin to create one.",
+    "details": { "missing_scope": "manage" },
+    "request_id": "0b0f5c1e-6b8e-4a53-9d43-3f1f6a2b7c8d"
+  }
+}
+```
+
+- `code` is a fixed word from the list below. A program should decide by this field.
+- `message` says what went wrong.
+- `hint` says what to do next.
+- `details` holds more data when the code has any, otherwise `null`. For `validation_failed` it is a list of `{field, message}`. For `scope_missing` it is `{missing_scope}`.
+- `request_id` is the id of the call.
+
+When the server fails in a way nobody planned for, the answer is `internal_error`. It never shows the text of the exception, because that text can hold a secret. The process logs the exception.
+
+`GET /api/health` is the one exception. When the database is down it answers 503 with its usual fields, not with an error body. See [Statuses](statuses.md).
+
+### Codes
+
+| Code | Status | Meaning |
+| --- | --- | --- |
+| `invalid_request` | 400 | A value is well formed but not allowed, such as an expiry in the past. |
+| `invalid_limit` | 400 | `limit` is not from 1 to 500. |
+| `invalid_cursor` | 400 | `cursor` is not one that this list returned. |
+| `https_required` | 400 | An OAuth callback arrived, but `PUBLIC_URL` is not https. |
+| `unauthorized` | 401 | A connector refused the call as not authenticated. |
+| `invalid_api_key` | 401 | No API key was sent, or it is unknown. Also a missing web session. |
+| `expired_api_key` | 401 | The API key is past its expiry. |
+| `revoked_api_key` | 401 | The API key was revoked, or its rotation grace period ended. |
+| `invalid_credentials` | 401 | Wrong email or password at sign-in. |
+| `forbidden` | 403 | A connector refused the call as not allowed. |
+| `invalid_csrf_token` | 403 | A write with a web session has no valid `X-CSRF-Token`. |
+| `scope_missing` | 403 | The API key lacks a scope. |
+| `not_found` | 404 | No such path. |
+| `api_key_not_found` | 404 | No API key of this admin has this id. |
+| `connector_not_found` | 404 | No enabled connector has this slug. |
+| `integration_not_found` | 404 | No integration has this id, or it belongs to another connector. |
+| `method_not_allowed` | 405 | The path exists, but not with this HTTP method. |
+| `conflict` | 409 | A connector refused the call because of the current state. |
+| `integration_paused` | 409 | The integration is paused. |
+| `integration_disconnected` | 409 | The integration is disconnected. |
+| `setup_already_complete` | 409 | The first admin already exists. |
+| `validation_failed` | 422 | Fields are missing or have the wrong type. |
+| `rate_limited` | 429 | Too many calls, such as failed sign-ins. |
+| `internal_error` | 500 | The server failed. |
+| `service_unavailable` | 503 | The service is not ready, such as when the web app was not built. |
+
+When a connector raises a plain HTTP error, the status stays as the connector set it, and the code is the general one for that status. Another 4xx status gets `invalid_request`, and another 5xx status gets `internal_error`.
+
+## Request ids
+
+Every response has an `X-Request-Id` header, also for the web app and the API docs. An error body repeats the id as `request_id`, and the [API call log](call-log.md) stores it.
+
+A caller may choose the id by sending `X-Request-Id`. A new id is made if that header is missing, is longer than 128 characters, has characters other than letters, digits, `.`, `_`, `:` and `-`, or holds an API key. See [`backend/app/request_id.py`](../../backend/app/request_id.py).
+
+## Lists
+
+Every list endpoint pages the same way. See [`backend/app/pagination.py`](../../backend/app/pagination.py).
+
+- `limit` is the number of items per page, 1 to 500. The default is 50.
+- `cursor` is the `next_cursor` of the page before. Leave it out for the first page.
+- The answer is `{ "items": [...], "next_cursor": "..." }`. `next_cursor` is `null` on the last page.
+
+A limit out of range or a bad cursor is refused with 400. A limit that is not a whole number is 422 `validation_failed`.
+
+A cursor marks the last item that was sent. Items added or removed between two calls do not make the next page repeat or skip others. Send the same filters with every page.
+
+| List | Order |
+| --- | --- |
+| `GET /api/keys` | Newest first. |
+| `GET /api/call-log` | Newest first. |
+| `GET /api/connectors` | By name. |

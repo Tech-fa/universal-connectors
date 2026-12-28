@@ -10,18 +10,18 @@ from fastapi import Depends, FastAPI
 from starlette.requests import Request
 from starlette.routing import BaseRoute
 
-from app.auth.errors import ApiAuthError
 from app.auth.scopes import check_integration, require_connector
 from app.connectors.registry import enabled_connectors
 from app.db import get_session_factory
+from app.errors import ApiError
 from app.integrations.models import Integration
 from app.kit.context import ConnectorIntegration, ProviderClient, set_vault_integration
 from app.vault import decrypt_integration_settings
 
 MOUNT_MARK = "connector_mount"
 BLOCKED_STATUSES = {
-    "paused": ("integration_paused", "The integration is paused."),
-    "disconnected": ("integration_disconnected", "The integration is disconnected."),
+    "paused": "integration_paused",
+    "disconnected": "integration_disconnected",
 }
 
 
@@ -79,15 +79,14 @@ def _guard_for(slug: str) -> Callable[[Request, str], None]:
         require_connector(request, slug)
         parsed_id = _parse_integration_id(integration_id)
         if parsed_id is None:
-            raise ApiAuthError(404, "integration_not_found", "Integration not found.")
+            raise ApiError("integration_not_found")
         integration = _load_integration(parsed_id)
         if integration is None or integration.connector_slug != slug:
-            raise ApiAuthError(404, "integration_not_found", "Integration not found.")
+            raise ApiError("integration_not_found")
         check_integration(request, parsed_id)
         blocked = BLOCKED_STATUSES.get(integration.status)
         if blocked is not None:
-            code, message = blocked
-            raise ApiAuthError(409, code, message)
+            raise ApiError(blocked)
         request.state.connector_integration = ConnectorIntegration(
             id=integration.id,
             connector_slug=integration.connector_slug,

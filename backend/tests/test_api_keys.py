@@ -151,7 +151,7 @@ def test_key_not_shown_again(keys_client: TestClient) -> None:
     listed = keys_client.get("/api/keys")
     assert listed.status_code == 200, listed.text
     listed_body = listed.json()
-    items = listed_body["keys"] if isinstance(listed_body, dict) else listed_body
+    items = listed_body["items"]
     assert items
     listed_text = listed.text
     assert created["prefix"] in listed_text
@@ -183,7 +183,7 @@ def test_list_fields(keys_client: TestClient) -> None:
     listed = keys_client.get("/api/keys")
     assert listed.status_code == 200, listed.text
     payload = listed.json()
-    items = payload["keys"] if isinstance(payload, dict) else payload
+    items = payload["items"]
     assert len(items) == 1
     item = items[0]
     _assert_list_fields(item)
@@ -206,7 +206,7 @@ def test_revoke_and_rotate(keys_client: TestClient) -> None:
     revoked_body = revoked.json()
     assert revoked_body["status"] == "revoked"
     listed = keys_client.get("/api/keys").json()
-    items = listed["keys"] if isinstance(listed, dict) else listed
+    items = listed["items"]
     match = next(item for item in items if item["id"] == first["id"])
     assert match["status"] == "revoked"
 
@@ -254,7 +254,7 @@ def test_revoke_and_rotate(keys_client: TestClient) -> None:
     old_during_grace = keys_client.get(f"/api/keys/{third['id']}").json()
     assert old_during_grace["status"] == "active"
     listed_after = keys_client.get("/api/keys").json()
-    listed_items = listed_after["keys"] if isinstance(listed_after, dict) else listed_after
+    listed_items = listed_after["items"]
     old_listed = next(item for item in listed_items if item["id"] == third["id"])
     assert old_listed["status"] == "active"
     new_listed = next(item for item in listed_items if item["id"] == grace_body["id"])
@@ -301,7 +301,7 @@ def test_create_rejects_bad_input(keys_client: TestClient, overrides: dict[str, 
     payload = {"name": "bad", "scopes": DEFAULT_SCOPES, **overrides}
     response = keys_client.post("/api/keys", json=payload, headers=_csrf(keys_client))
     assert response.status_code == 400, response.text
-    assert keys_client.get("/api/keys").json()["keys"] == []
+    assert keys_client.get("/api/keys").json()["items"] == []
 
 
 def test_old_key_stops_when_grace_ends_and_grace_is_never_extended(
@@ -325,7 +325,7 @@ def test_expired_key_cannot_be_rotated(keys_client: TestClient) -> None:
     _set_column(keys_client, key["id"], "expires_at", past)
     assert keys_client.get(f"/api/keys/{key['id']}").json()["status"] == "expired"
     assert _rotate(keys_client, key["id"], 1).status_code == 400
-    assert len(keys_client.get("/api/keys").json()["keys"]) == 1
+    assert len(keys_client.get("/api/keys").json()["items"]) == 1
 
 
 def test_second_revoke_keeps_the_first_time(keys_client: TestClient) -> None:

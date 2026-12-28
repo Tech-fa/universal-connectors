@@ -12,7 +12,7 @@ Every call to `/api` and to `/{slug}-integration/` leaves one row in the `api_ca
 | `method`, `path` | The path has no query string. It is cut after 2048 characters. |
 | `status` | The HTTP status that was sent. |
 | `duration_ms` | Milliseconds until the response was complete. |
-| `request_id` | The `X-Request-Id` header the caller sent. If it is missing, longer than 128 characters, or has characters other than letters, digits, `.`, `_`, `:` and `-`, a new id is made. |
+| `request_id` | The id sent back in the `X-Request-Id` header. See [Request ids](api-responses.md#request-ids). |
 
 A row never holds a request or response body, a query string, or a header other than `X-Request-Id`. If an API key was typed into the path, the path shows `ck_[redacted]` in its place. If one was sent as the request id, a new id is used.
 
@@ -22,7 +22,7 @@ The row is written after the response is sent. If it cannot be written, the call
 
 A signed-in admin opens the activity log at `/activity`. It shows the 100 newest calls and filters them by key, integration id, and status. See [`frontend/src/views/ActivityView.vue`](../../frontend/src/views/ActivityView.vue).
 
-`GET /api/call-log` returns the same rows, newest first. It takes `key_id`, `integration_id`, `status`, and `limit` (1 to 500, default 100). Filters given together must all match. There is no paging. See [`backend/app/call_log/routes.py`](../../backend/app/call_log/routes.py).
+`GET /api/call-log` returns the same rows, newest first. It takes the filters `key_id`, `integration_id`, and `status`. Filters given together must all match. It pages with `limit` and `cursor` like every [list](api-responses.md#lists). See [`backend/app/call_log/routes.py`](../../backend/app/call_log/routes.py).
 
 The log covers every key and integration, so an API key needs `read` and `integrations: all` to read it.
 

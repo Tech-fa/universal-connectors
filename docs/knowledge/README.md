@@ -10,6 +10,7 @@ These pages describe the product as the code works now. They are written for a p
 - [Integrations](integrations.md) — saving connector settings and running a connection test.
 - [Secrets](secrets.md) — how integration secrets are encrypted, and how master keys rotate.
 - [API keys](api-keys.md) — creating, listing, rotating, and revoking keys.
+- [Errors, request ids and paging](api-responses.md) — the one error shape, the list of error codes, `X-Request-Id`, and how lists page.
 - [API call log](call-log.md) — what is recorded for each API call, who can read it, and how long it is kept.
 
 The app sends no email. There is no mail server setting and no code that sends a message.

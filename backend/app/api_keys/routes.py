@@ -1,17 +1,17 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, NoReturn
+from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
+from app.api_keys.models import ApiKey
 from app.api_keys.service import (
-    ApiKeyError,
+    api_keys_query,
     create_api_key,
     get_api_key,
-    list_api_keys,
     normalize_scopes,
     revoke_api_key,
     rotate_api_key,
@@ -19,6 +19,7 @@ from app.api_keys.service import (
 )
 from app.auth.scopes import check_all_integrations, check_permission, current_user_id
 from app.db import get_session_factory
+from app.pagination import ListPage, PageParams, paginate
 
 
 def _check_scope(request: Request) -> None:
@@ -47,18 +48,19 @@ def _check_grant(request: Request, permissions: list[str]) -> None:
         check_permission(request, permission)
 
 
-def _raise(exc: ApiKeyError) -> NoReturn:
-    raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
-
-
 @router.get("")
-def list_keys(request: Request) -> dict[str, list[dict[str, Any]]]:
-    db = get_session_factory()()
-    try:
-        keys = list_api_keys(db, current_user_id(request))
-        return {"keys": [serialize_key(api_key) for api_key in keys]}
-    finally:
-        db.close()
+def list_keys(request: Request, page: PageParams) -> ListPage:
+    """Return the caller's newest keys first."""
+
+    with get_session_factory()() as db:
+        return paginate(
+            db,
+            api_keys_query(current_user_id(request)),
+            page,
+            sort=ApiKey.created_at,
+            row_id=ApiKey.id,
+            serialize=serialize_key,
+        )
 
 
 @router.post("", status_code=201)
@@ -76,12 +78,6 @@ def create_key(body: CreateKeyRequest, request: Request) -> dict[str, Any]:
         db.commit()
         db.refresh(api_key)
         return serialize_key(api_key, full_key=full_key)
-    except ApiKeyError as exc:
-        db.rollback()
-        _raise(exc)
-    except HTTPException:
-        db.rollback()
-        raise
     except Exception:
         db.rollback()
         raise
@@ -95,8 +91,6 @@ def get_key(key_id: UUID, request: Request) -> dict[str, Any]:
     try:
         api_key = get_api_key(db, current_user_id(request), key_id)
         return serialize_key(api_key)
-    except ApiKeyError as exc:
-        _raise(exc)
     finally:
         db.close()
 
@@ -109,12 +103,6 @@ def revoke_key(key_id: UUID, request: Request) -> dict[str, Any]:
         db.commit()
         db.refresh(api_key)
         return serialize_key(api_key)
-    except ApiKeyError as exc:
-        db.rollback()
-        _raise(exc)
-    except HTTPException:
-        db.rollback()
-        raise
     except Exception:
         db.rollback()
         raise
@@ -134,12 +122,6 @@ def rotate_key(key_id: UUID, body: RotateKeyRequest, request: Request) -> dict[s
         db.commit()
         db.refresh(new_key)
         return serialize_key(new_key, full_key=full_key)
-    except ApiKeyError as exc:
-        db.rollback()
-        _raise(exc)
-    except HTTPException:
-        db.rollback()
-        raise
     except Exception:
         db.rollback()
         raise

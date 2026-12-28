@@ -50,7 +50,7 @@ def test_catalogue(catalogue_client: TestClient) -> None:
     listing = catalogue_client.get("/api/connectors")
     assert listing.status_code == 200
     payload = listing.json()
-    connectors = payload["connectors"] if isinstance(payload, dict) else payload
+    connectors = payload["items"]
     slugs = {item["slug"] for item in connectors}
     assert "demo" in slugs
     demo_item = next(item for item in connectors if item["slug"] == "demo")
