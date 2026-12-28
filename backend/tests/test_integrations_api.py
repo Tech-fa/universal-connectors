@@ -222,6 +222,16 @@ def test_secret_update(api: KeyApi) -> None:
     assert _answers_contain(LONG_SECRET, kept.json(), omitted.json(), replaced.json()) == 0
     assert _answers_contain(NEW_SECRET, kept.json(), omitted.json(), replaced.json()) == 0
 
+    echoed = api.anonymous.patch(
+        f"/api/integrations/{integration_id}",
+        json={"settings": replaced.json()["settings"]},
+        headers=headers,
+    )
+    assert echoed.status_code == 200, echoed.text
+    assert decrypt_secret(uuid.UUID(integration_id), "api_token") == NEW_SECRET
+    assert echoed.json()["settings"]["api_token"] == {"set": True, "last4": NEW_SECRET[-4:]}
+    assert seen[-1]["api_token"] == NEW_SECRET
+
     loaded.form_schema["properties"]["mapping_file"]["x-ui"]["secret"] = True
     with_file = api.anonymous.patch(
         f"/api/integrations/{integration_id}",

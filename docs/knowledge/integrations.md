@@ -14,7 +14,7 @@ Fields marked secret on the connector form are encrypted before they are stored.
 
 No API answer contains a secret value. A secret field is returned as `{ "set": true }` or `{ "set": false }`. When the secret is a string of 12 characters or more, the answer also includes `last4`, the last four characters. A file secret shows only whether it is set. See [Secrets](secrets.md).
 
-On change, a secret field that is left out or sent empty keeps its current value. A new value replaces it. Sending `null` clears an optional secret. Changing settings re-runs the connection test and returns its result.
+On change, a secret field that is left out or sent empty keeps its current value. Sending back the `{set, last4}` object from a read also keeps the current value. A new value replaces it. Sending `null` clears an optional secret. Changing settings re-runs the connection test and returns its result.
 
 A migration encrypts secret fields that were already saved as plain JSON. See [`backend/alembic/versions/0008_integration_secrets.py`](../../backend/alembic/versions/0008_integration_secrets.py). A later migration adds the name, last sync time and last error. See [`backend/alembic/versions/0011_integration_fields.py`](../../backend/alembic/versions/0011_integration_fields.py).
 

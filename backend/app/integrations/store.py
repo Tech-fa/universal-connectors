@@ -212,7 +212,7 @@ def secret_fields(connector_slug: str) -> dict[str, str]:
 
 
 def merge_settings(integration: Integration, incoming: dict[str, Any]) -> dict[str, Any]:
-    """Keep omitted or empty secrets; a new value replaces; null clears."""
+    """Keep omitted, empty, or masked secrets; a new value replaces; null clears."""
 
     current = decrypt_integration_settings(
         integration.id,
@@ -227,11 +227,25 @@ def merge_settings(integration: Integration, incoming: dict[str, Any]) -> dict[s
             continue
         if value is None:
             merged.pop(key, None)
-        elif value == "":
+        elif value == "" or _is_secret_mask(value):
             continue
         else:
             merged[key] = value
     return merged
+
+
+def _is_secret_mask(value: Any) -> bool:
+    """True when the caller sent back the public {set, last4} object."""
+
+    if not isinstance(value, dict) or "set" not in value:
+        return False
+    if set(value) - {"set", "last4"}:
+        return False
+    if not isinstance(value["set"], bool):
+        return False
+    if "last4" in value and not isinstance(value["last4"], str):
+        return False
+    return True
 
 
 def test_saved_integration(integration_id: uuid.UUID) -> dict[str, Any]:
