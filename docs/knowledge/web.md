@@ -12,7 +12,7 @@ The server returns `index.html` for these addresses. Sign-in and first-run setup
 | `/` | Dashboard: integration counts by status, recent errors with the reason and the fix hint, and a list of integrations. |
 | `/connectors` | Catalogue of enabled connectors, each with a Start button. |
 | `/connectors/{slug}/start` | Start an integration. The connector form is filled in on a later change. |
-| `/integrations/{id}` | One integration: status, sync runs, and placeholders for stored data and API examples. |
+| `/integrations/{id}` | One integration: status and status history, sync runs with counts, errors and hints, API calls made to it, and a placeholder for stored data. |
 | `/integrations/{id}/edit` | Edit an integration. The form is filled in on a later change. |
 | `/keys` | API keys. |
 | `/activity` | Activity log. |
@@ -23,4 +23,4 @@ Every page shows a loading message, an empty message, or the API error `message`
 
 ## Integration actions
 
-On `/integrations/{id}` a person can pause, resume, sync now, test the connection, reconnect an OAuth account, edit, or delete. Delete asks for confirmation first. After delete is accepted, the app returns to the dashboard. If the integration address is opened while the job is still removing it, the page shows deleting, and pause, resume, sync, test, reconnect, edit and delete are not offered. Sync now starts an incremental run of the connector's first declared resource. After OAuth, the provider returns the browser to `/api/oauth/callback`, which shows Connected or Could not connect. See [Integrations](integrations.md).
+On `/integrations/{id}` a person can pause, resume, sync now, test the connection, reconnect an OAuth account, edit, or delete. Delete asks for confirmation first. After delete is accepted, the app returns to the dashboard. If the integration address is opened while the job is still removing it, the page shows deleting, and pause, resume, sync, test, reconnect, edit and delete are not offered. Sync now starts an incremental run of the connector's first declared resource. After OAuth, the provider returns the browser to `/api/oauth/callback`, which shows Connected or Could not connect. The Status tab lists status changes with the reason and the fix hint. The Sync runs tab lists each run's times, record counts, error and hint. The API tab lists the calls made to this integration. Each of those lists has an Errors only filter. See [Integrations](integrations.md).

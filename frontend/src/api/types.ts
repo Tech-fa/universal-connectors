@@ -58,7 +58,29 @@ export type SyncRun = {
   records_updated: number
   records_deleted: number
   error: string | null
+  hint?: string | null
   created_at: string
+}
+
+export type StatusChange = {
+  id: string
+  old_status: string | null
+  new_status: string
+  reason: string
+  fix_hint: string | null
+  changed_at: string
+}
+
+export type ApiCall = {
+  id: string
+  time: string
+  key_id: string | null
+  integration_id: string | null
+  method: string
+  path: string
+  status: number
+  duration_ms: number
+  request_id: string
 }
 
 export type SessionState = {

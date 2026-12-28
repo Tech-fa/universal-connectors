@@ -11,6 +11,7 @@ from sqlalchemy import Select, select
 from app.auth.scopes import check_new_integration, current_api_key, require_integration, require_permission
 from app.db import get_session_factory
 from app.idempotency import require_idempotency
+from app.integrations.activity import router as activity_router
 from app.integrations.delete import refuse_if_deleting, request_delete
 from app.integrations.models import Integration
 from app.integrations.status import pause_integration, resume_integration
@@ -27,6 +28,7 @@ from app.logging import set_integration_id
 from app.pagination import ListPage, PageParams, paginate
 
 router = APIRouter(prefix="/integrations")
+router.include_router(activity_router)
 
 
 def integrations_query(

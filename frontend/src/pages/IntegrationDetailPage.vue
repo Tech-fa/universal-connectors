@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ApiError from '../components/ApiError.vue'
+import IntegrationActivity from '../components/IntegrationActivity.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import { ApiRequestError, asApiError } from '../api/client'
 import { statusLook } from '../status'
@@ -26,8 +27,8 @@ const tab = ref<TabId>('status')
 const actionError = ref<ApiRequestError | null>(null)
 const pending = ref(false)
 const confirmDelete = ref(false)
-const runsLoading = ref(false)
 const notice = ref('')
+const activityRefresh = ref(0)
 
 const integration = computed(() => integrations.current)
 const deleting = computed(() => integration.value?.status === 'deleting')
@@ -55,9 +56,7 @@ async function load() {
   await integrations.loadOne(id)
   if (integrations.current) {
     await connectors.loadOne(integrations.current.connector_slug)
-    runsLoading.value = true
-    await integrations.loadRuns(id)
-    runsLoading.value = false
+    activityRefresh.value += 1
   }
   const oauth = route.query.oauth
   if (oauth === 'connected') notice.value = 'The account is connected.'
@@ -84,6 +83,7 @@ async function runAction(work: () => Promise<void>) {
     actionError.value = asApiError(caught)
   } finally {
     pending.value = false
+    activityRefresh.value += 1
   }
 }
 
@@ -239,41 +239,12 @@ function formatWhen(value: string | null): string {
             <span v-if="problem.hint" class="hint"> {{ problem.hint }}</span>
           </p>
         </div>
+        <h2>Status history</h2>
+        <IntegrationActivity :integration-id="integration.id" kind="status" :refresh="activityRefresh" />
       </div>
 
       <div v-show="tab === 'runs'" id="panel-runs" role="tabpanel" aria-labelledby="tab-runs">
-        <p v-if="runsLoading" role="status">Loading sync runs…</p>
-        <p v-else-if="integrations.runs.length === 0">No sync runs yet.</p>
-        <div v-else class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Started</th>
-                <th>Resource</th>
-                <th>Mode</th>
-                <th>Status</th>
-                <th>Attempt</th>
-                <th>Added</th>
-                <th>Updated</th>
-                <th>Deleted</th>
-                <th>Error</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="run in integrations.runs" :key="run.id">
-                <td>{{ formatWhen(run.started_at ?? run.created_at) }}</td>
-                <td>{{ run.resource ?? '—' }}</td>
-                <td>{{ run.mode }}</td>
-                <td><StatusBadge :status="run.status" /></td>
-                <td>{{ run.attempt }}</td>
-                <td>{{ run.records_added }}</td>
-                <td>{{ run.records_updated }}</td>
-                <td>{{ run.records_deleted }}</td>
-                <td>{{ run.error ?? '—' }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        <IntegrationActivity :integration-id="integration.id" kind="runs" :refresh="activityRefresh" />
       </div>
 
       <div v-show="tab === 'data'" id="panel-data" role="tabpanel" aria-labelledby="tab-data">
@@ -281,7 +252,7 @@ function formatWhen(value: string | null): string {
       </div>
 
       <div v-show="tab === 'api'" id="panel-api" role="tabpanel" aria-labelledby="tab-api">
-        <p>Copy-ready API examples for this integration will be shown here.</p>
+        <IntegrationActivity :integration-id="integration.id" kind="calls" :refresh="activityRefresh" />
       </div>
     </template>
   </section>
