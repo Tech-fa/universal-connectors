@@ -138,6 +138,15 @@ function stubBrowser(options?: { contactCursor?: string | null }) {
       if (url.pathname === `/api/integrations/${INTEGRATION_ID}/records/contact/c-1`) {
         return json(contactRows[0])
       }
+      if (url.pathname === `/api/integrations/${INTEGRATION_ID}/records/contact/c-3`) {
+        return json(
+          record(
+            'c-3',
+            { id: 'c-3', title: 'Cara', email: 'cara@example.com', notes: '', active: true, score: 2 },
+            'contact',
+          ),
+        )
+      }
       if (url.pathname === `/api/integrations/${INTEGRATION_ID}/records/message/m-1`) {
         return json(messageRows[0])
       }
@@ -240,6 +249,58 @@ it('loads the next page and searches when the resource supports it', async () =>
   await flushPromises()
   expect(wrapper.get('[data-records]').text()).toContain('Cara')
   expect(calls.some((call) => call.search.includes('cursor=page-2'))).toBe(true)
+
+  const open = wrapper.findAll('button').find((button) => button.text() === 'Open c-3')
+  expect(open).toBeTruthy()
+  await open!.trigger('click')
+  await flushPromises()
+  await flushPromises()
+  expect(wrapper.get('[data-records]').text()).toContain('Cara')
+  expect(wrapper.get('[data-record-json]').text()).toContain('"title": "Cara"')
+})
+
+it('clears the previous type while the next list loads', async () => {
+  let releaseContact: (() => void) | undefined
+  const contactGate = new Promise<void>((resolve) => {
+    releaseContact = resolve
+  })
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), 'http://localhost')
+      if (url.pathname === '/api/auth/session') return json(signedInSession)
+      if (url.pathname === `/api/integrations/${INTEGRATION_ID}`) return json(integration)
+      if (url.pathname === `/api/integrations/${INTEGRATION_ID}/sync-runs`) {
+        return json({ items: [], next_cursor: null })
+      }
+      if (url.pathname === '/api/connectors/demo') return json(connector)
+      if (url.pathname === `/api/integrations/${INTEGRATION_ID}/resources`) return json(resources)
+      if (url.pathname === `/api/integrations/${INTEGRATION_ID}/records/message`) {
+        return json({ items: messageRows, next_cursor: null })
+      }
+      if (url.pathname === `/api/integrations/${INTEGRATION_ID}/records/contact`) {
+        await contactGate
+        return json({ items: contactRows, next_cursor: null })
+      }
+      return json({ error: { code: 'not_found', message: 'No such path.', hint: 'Check the path.' } }, 404)
+    }),
+  )
+
+  const { wrapper } = await openDataTab()
+  expect(wrapper.get('[data-records]').text()).toContain('Hello')
+
+  const contact = wrapper.findAll('button').find((button) => button.text().includes('contact'))
+  await contact!.trigger('click')
+  await flushPromises()
+  expect(wrapper.text()).toContain('Loading records…')
+  expect(wrapper.find('[data-records]').exists()).toBe(false)
+  expect(wrapper.text()).not.toContain('Hello')
+
+  releaseContact!()
+  await flushPromises()
+  await flushPromises()
+  expect(wrapper.get('[data-records]').text()).toContain('Ann')
+  expect(wrapper.get('[data-records]').text()).not.toContain('Hello')
 })
 
 it('restores the type and filters from the address', async () => {

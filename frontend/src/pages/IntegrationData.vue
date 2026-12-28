@@ -21,6 +21,9 @@ const copied = ref(false)
 const draftSearch = ref('')
 const draftFilters = ref<Record<string, string>>({})
 const filterForm = ref<HTMLFormElement | null>(null)
+let recordsRequest = 0
+let openedRequest = 0
+let loadedListKey = ''
 
 const selectedType = computed(() => {
   const fromAddress = queryText('type')
@@ -49,6 +52,14 @@ function cellText(record: StoredRecord, field: string): string {
   if (value === null || value === undefined) return '—'
   if (typeof value === 'object') return JSON.stringify(value)
   return String(value)
+}
+
+function listAddressKey(): string {
+  const parts = [selectedType.value, current.value?.searchable ? queryText('q') : '']
+  for (const field of current.value?.filterable_fields ?? []) {
+    parts.push(`${filterKey(field)}=${queryText(filterKey(field))}`)
+  }
+  return parts.join('\n')
 }
 
 function addressQuery(extra: Record<string, string> = {}): Record<string, string> {
@@ -93,10 +104,16 @@ async function loadResources() {
 }
 
 async function loadRecords(cursor: string | null = null) {
+  const requestId = ++recordsRequest
+  if (!cursor) loadedListKey = listAddressKey()
   if (!selectedType.value) {
     records.value = []
     nextCursor.value = null
     return
+  }
+  if (!cursor) {
+    records.value = []
+    nextCursor.value = null
   }
   loadingRecords.value = true
   error.value = null
@@ -114,18 +131,21 @@ async function loadRecords(cursor: string | null = null) {
     const page = await apiGet<Page<StoredRecord>>(
       `/api/integrations/${props.integrationId}/records/${selectedType.value}${suffix}`,
     )
+    if (requestId !== recordsRequest) return
     records.value = cursor ? [...records.value, ...page.items] : page.items
     nextCursor.value = page.next_cursor
   } catch (caught) {
+    if (requestId !== recordsRequest) return
     error.value = asApiError(caught)
     if (!cursor) records.value = []
     nextCursor.value = null
   } finally {
-    loadingRecords.value = false
+    if (requestId === recordsRequest) loadingRecords.value = false
   }
 }
 
 async function loadOpened() {
+  const requestId = ++openedRequest
   const externalId = queryText('record')
   if (!externalId || !selectedType.value) {
     opened.value = null
@@ -133,11 +153,14 @@ async function loadOpened() {
     return
   }
   try {
-    opened.value = await apiGet<StoredRecord>(
+    const record = await apiGet<StoredRecord>(
       `/api/integrations/${props.integrationId}/records/${selectedType.value}/${externalId}`,
     )
+    if (requestId !== openedRequest) return
+    opened.value = record
     copied.value = false
   } catch (caught) {
+    if (requestId !== openedRequest) return
     error.value = asApiError(caught)
     opened.value = null
   }
@@ -205,7 +228,7 @@ watch(
     }
     draftFilters.value = nextDrafts
     draftSearch.value = queryText('q')
-    await loadRecords()
+    if (listAddressKey() !== loadedListKey) await loadRecords()
     await loadOpened()
   },
 )
