@@ -337,6 +337,20 @@ describe('schema form', () => {
     expect(wrapper.text()).not.toContain('{"kind":"map"}')
   })
 
+  it('shows a saved JSON file without the JSON itself', async () => {
+    const wrapper = mountForm({
+      modelValue: {
+        account_name: 'acme',
+        api_token: { set: true, last4: 'alue' },
+        region: 'us',
+        mapping_file: '{"kind":"map"}',
+      },
+    })
+    await openStep(wrapper, 'Options')
+    expect(wrapper.get('#file-name-mapping_file').text()).toBe('Saved file')
+    expect(wrapper.text()).not.toContain('{"kind":"map"}')
+  })
+
   it('shows the OAuth redirect address with Copy and a Connect button', async () => {
     const writeText = vi.fn(async () => undefined)
     vi.stubGlobal('navigator', { clipboard: { writeText } })
@@ -501,6 +515,36 @@ describe('integration form page', () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
     const { wrapper, router } = await mountApp('/connectors/demo/start')
     await wrapper.get('#field-account_name').setValue('changed')
+    await router.push('/connectors')
+    await flushPromises()
+    expect(confirm).toHaveBeenCalled()
+    expect(router.currentRoute.value.path).toBe('/connectors/demo/start')
+  })
+
+  it('asks before leaving after a name change, even if a schema field is put back', async () => {
+    const connector = {
+      slug: 'demo',
+      name: 'Demo',
+      description: 'Fake connector used by tests.',
+      icon: 'demo',
+      form_schema: demoSchema,
+      resources: ['message'],
+      oauth: false,
+    }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input), 'http://localhost')
+        if (url.pathname === '/api/auth/session') return json(signedInSession)
+        if (url.pathname === '/api/connectors/demo') return json(connector)
+        return json({ error: { code: 'not_found', message: 'No such path.', hint: '' } }, 404)
+      }),
+    )
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    const { wrapper, router } = await mountApp('/connectors/demo/start')
+    await wrapper.get('input[name="integration-name"]').setValue('Renamed demo')
+    await wrapper.get('#field-account_name').setValue('changed')
+    await wrapper.get('#field-account_name').setValue('')
     await router.push('/connectors')
     await flushPromises()
     expect(confirm).toHaveBeenCalled()

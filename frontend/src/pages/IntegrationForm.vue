@@ -15,7 +15,8 @@ const integrations = useIntegrationsStore()
 
 const loading = ref(true)
 const pending = ref(false)
-const dirty = ref(false)
+const formDirty = ref(false)
+const savedName = ref('')
 const notice = ref('')
 const actionError = ref<ApiRequestError | null>(null)
 const fieldErrors = ref<Record<string, string>>({})
@@ -23,6 +24,7 @@ const values = ref<Record<string, unknown>>({})
 const name = ref('')
 const savedId = ref<string | null>(null)
 const formRef = ref<{ markClean: () => void } | null>(null)
+const dirty = computed(() => formDirty.value || name.value !== savedName.value)
 
 const editing = computed(() => Boolean(route.params.id) || Boolean(savedId.value))
 const title = computed(() => (editing.value ? 'Edit integration' : 'Start integration'))
@@ -48,7 +50,7 @@ async function load() {
   actionError.value = null
   fieldErrors.value = {}
   notice.value = ''
-  dirty.value = false
+  formDirty.value = false
   savedId.value = route.params.id ? String(route.params.id) : null
   if (route.params.id) {
     await integrations.loadOne(String(route.params.id))
@@ -63,6 +65,7 @@ async function load() {
     values.value = {}
     name.value = connectors.current?.name ?? ''
   }
+  savedName.value = name.value
   loading.value = false
 }
 
@@ -133,7 +136,8 @@ async function persist(draft: boolean, settings: Record<string, unknown>) {
     savedId.value = saved.id
     values.value = { ...(saved.settings ?? {}) }
     name.value = saved.name
-    dirty.value = false
+    savedName.value = saved.name
+    formDirty.value = false
     formRef.value?.markClean()
     applyTestProblems(saved.last_test)
     if (saved.test && saved.test.ok === false) applyTestProblems(saved.test)
@@ -150,7 +154,7 @@ async function persist(draft: boolean, settings: Record<string, unknown>) {
 async function onSave(payload: { draft: boolean; settings: Record<string, unknown> }) {
   const saved = await persist(payload.draft, payload.settings)
   if (saved && !route.params.id) {
-    dirty.value = false
+    formDirty.value = false
     await router.replace(`/integrations/${saved.id}/edit`)
   }
 }
@@ -184,7 +188,7 @@ async function onConnect(payload: { settings: Record<string, unknown> }) {
       </p>
       <label>
         Name
-        <input v-model="name" name="integration-name" maxlength="255" @input="dirty = true" />
+        <input v-model="name" name="integration-name" maxlength="255" />
       </label>
       <SchemaForm
         ref="formRef"
@@ -198,7 +202,7 @@ async function onConnect(payload: { settings: Record<string, unknown> }) {
         :allow-draft="allowDraft"
         @save="onSave"
         @connect="onConnect"
-        @dirty="dirty = $event"
+        @dirty="formDirty = $event"
       />
     </template>
     <p v-if="!loading && !connectors.current && !connectors.error && !integrations.error">

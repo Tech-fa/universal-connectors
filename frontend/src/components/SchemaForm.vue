@@ -255,6 +255,13 @@ async function copyRedirect(): Promise<void> {
   }
 }
 
+function savedFileLabel(field: FormField): string {
+  if (fileNames[field.name]) return fileNames[field.name]
+  const value = values[field.name]
+  if (field.type === 'json-file' && typeof value === 'string' && value !== '') return 'Saved file'
+  return ''
+}
+
 function inputValue(field: FormField): string {
   const value = values[field.name]
   if (value === null || value === undefined) return ''
@@ -383,8 +390,8 @@ defineExpose({ markClean: markBaseline })
             @input="field.type === 'number' ? onNumber(field, $event) : onText(field, $event)"
           />
         </label>
-        <p v-if="field.type === 'json-file' && fileNames[field.name]" :id="`file-name-${field.name}`">
-          {{ fileNames[field.name] }}
+        <p v-if="savedFileLabel(field)" :id="`file-name-${field.name}`">
+          {{ savedFileLabel(field) }}
         </p>
         <button
           v-if="field.secret && replacing[field.name] && secrets[field.name]?.set"
