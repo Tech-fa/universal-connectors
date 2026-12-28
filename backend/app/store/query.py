@@ -33,7 +33,7 @@ OPERATORS_FOR_TYPE = {
     "number": frozenset({"eq", "in", "gt", "gte", "lt", "lte"}),
     "boolean": frozenset({"eq", "in"}),
     "datetime": frozenset({"eq", "in", "gt", "gte", "lt", "lte"}),
-    "string list": frozenset({"eq", "contains"}),
+    "string list": frozenset({"contains"}),
 }
 TRUE_VALUES = frozenset({"true", "1", "yes"})
 FALSE_VALUES = frozenset({"false", "0", "no"})
@@ -128,6 +128,7 @@ def parse_record_query(params: QueryParams, resource: ResourceType) -> RecordQue
         sort_path = sort[1:] if sort.startswith("-") else sort
         if sort_path not in allowed and sort_path not in {"updated_at", "created_at", "id"}:
             raise _unknown_field(sort_path, allowed)
+        _refuse_string_list_sort(sort_path, allowed)
 
     return RecordQuery(
         filters=tuple(filters),
@@ -147,6 +148,7 @@ def list_records(
     page: Page,
 ) -> ListPage:
     resource = resource_for(connector_slug, resource_type)
+    _check_query(resource, query)
     statement = _filtered_select(integration_id, resource, query)
     sort_sql, descending, sort_type = _sort_plan(resource, query)
     with get_session_factory()() as session:
@@ -380,6 +382,29 @@ def _decode_record_cursor(cursor: str, sort_type: type) -> tuple[Any, uuid.UUID]
         raise ApiError("invalid_cursor") from exc
 
 
+def _check_query(resource: ResourceType, query: RecordQuery) -> None:
+    allowed = _allowed_fields(resource)
+    for item in query.filters:
+        field = allowed.get(item.path)
+        if field is None:
+            raise _unknown_field(item.path, allowed)
+        if item.operator not in OPERATORS_FOR_TYPE[field]:
+            raise ApiError(
+                "invalid_request",
+                f"Operator {item.operator} is not allowed on {item.path}.",
+            )
+    if query.sort is not None:
+        sort_path = query.sort[1:] if query.sort.startswith("-") else query.sort
+        if sort_path not in allowed and sort_path not in {"updated_at", "created_at", "id"}:
+            raise _unknown_field(sort_path, allowed)
+        _refuse_string_list_sort(sort_path, allowed)
+
+
+def _refuse_string_list_sort(sort_path: str, allowed: dict[str, str]) -> None:
+    if allowed.get(sort_path) == "string list":
+        raise ApiError("invalid_request", f"Cannot sort by {sort_path}.")
+
+
 def _allowed_fields(resource: ResourceType) -> dict[str, str]:
     return {field.path: field.type for field in resource.filterable_fields}
 
@@ -402,7 +427,7 @@ def _unknown_field(path: str, allowed: dict[str, str]) -> ApiError:
 
 def _coerce(raw: str, field_type: str, path: str) -> Any:
     try:
-        if field_type == "string" or field_type == "string list":
+        if field_type == "string":
             return raw
         if field_type == "number":
             return Decimal(raw)
