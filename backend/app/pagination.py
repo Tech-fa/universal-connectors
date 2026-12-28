@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 from typing import Annotated, Any, TypedDict
 
 from fastapi import Depends, Query
+from pydantic import BaseModel, Field
 from sqlalchemy import Select, literal, tuple_
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
@@ -30,23 +31,38 @@ class ListPage(TypedDict):
     next_cursor: str | None
 
 
+class PageOf[T](BaseModel):
+    """``ListPage`` for the API description."""
+
+    items: list[T] = Field(description="The items of this page. Empty when nothing matches.")
+    next_cursor: str | None = Field(
+        description="Send this as `cursor` to get the next page. Null on the last page.",
+        examples=["WyIyMDI2LTAxLTAyVDAzOjA0OjA1KzAwOjAwIiwgIjdjOWU2Njc5Il0"],
+    )
+
+
 @dataclass(frozen=True)
 class Page:
     limit: int
     cursor: str | None
 
 
-def _page_params(
+def page_params(
     # The range is checked below and only described here, because it is answered with 400, not 422.
     limit: Annotated[
         int,
         Query(
             description=f"Items per page, 1 to {MAX_LIMIT}.",
             json_schema_extra={"minimum": 1, "maximum": MAX_LIMIT},
+            examples=[DEFAULT_LIMIT],
         ),
     ] = DEFAULT_LIMIT,
     cursor: Annotated[
-        str | None, Query(description="next_cursor from the previous page. Leave out for the first page.")
+        str | None,
+        Query(
+            description="`next_cursor` from the previous page. Leave out for the first page.",
+            examples=["WyIyMDI2LTAxLTAyVDAzOjA0OjA1KzAwOjAwIiwgIjdjOWU2Njc5Il0"],
+        ),
     ] = None,
 ) -> Page:
     if not 1 <= limit <= MAX_LIMIT:
@@ -54,7 +70,7 @@ def _page_params(
     return Page(limit, cursor)
 
 
-PageParams = Annotated[Page, Depends(_page_params)]
+PageParams = Annotated[Page, Depends(page_params)]
 
 
 def encode_cursor(value: Any, item_id: Any) -> str:

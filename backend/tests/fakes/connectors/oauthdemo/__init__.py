@@ -6,9 +6,17 @@ import threading
 from typing import Any
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from app.kit import ConnectorJob, OAuthConfig, ResourceType, get_connector_settings, ui_field, vault
+from app.kit import (
+    ConnectorJob,
+    OAuthConfig,
+    ResourceType,
+    endpoint_docs,
+    get_connector_settings,
+    ui_field,
+    vault,
+)
 from app.kit import http as kit_http
 from app.kit import oauth as kit_oauth
 
@@ -30,13 +38,41 @@ def reset_delete_fakes() -> None:
     job_entered = None
 
 
-@router.get("/ping")
+class PingOut(BaseModel):
+    status: str = Field(description="Always `ok`.", examples=["ok"])
+    token_set: str = Field(description="`true` when an access token is stored.", examples=["true"])
+    client_id: str = Field(description="The OAuth client id of the integration.", examples=["made-up-client"])
+
+
+class AccessTokenOut(BaseModel):
+    access_token: str = Field(description="The current access token.", examples=["made-up-token"])
+
+
+@router.get(
+    "/ping",
+    **endpoint_docs(
+        summary="Ping the OAuth demo provider",
+        what="Answers `ok` when the integration has an access token.",
+        when="Use it to check that the account is connected.",
+        side_effects="None.",
+        response=PingOut,
+    ),
+)
 def ping(settings: dict[str, Any] = Depends(get_connector_settings)) -> dict[str, str]:
     token = kit_oauth.access_token()
     return {"status": "ok", "token_set": "true" if token else "false", "client_id": str(settings.get("client_id", ""))}
 
 
-@router.get("/token")
+@router.get(
+    "/token",
+    **endpoint_docs(
+        summary="Read the access token",
+        what="Returns the current access token of the integration.",
+        when="Use it in tests of the token refresh.",
+        side_effects="None.",
+        response=AccessTokenOut,
+    ),
+)
 def read_token() -> dict[str, str]:
     return {"access_token": kit_oauth.access_token()}
 
@@ -114,7 +150,7 @@ resource_types = [
         schema={
             "type": "object",
             "required": ["id"],
-            "properties": {"id": {"type": "string"}},
+            "properties": {"id": {"type": "string", "description": "The id of the item.", "examples": ["i-1"]}},
         },
     ),
 ]

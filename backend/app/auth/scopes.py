@@ -11,9 +11,11 @@ A missing scope is named ``read``, ``write``, ``manage``, ``integration:<id>``,
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Literal
+from dataclasses import dataclass
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
+from fastapi import Path
 from starlette.requests import Request
 
 from app.api_keys.models import ApiKey
@@ -22,7 +24,39 @@ from app.db import get_session_factory
 from app.integrations.models import Integration
 
 Permission = Literal["read", "write", "manage"]
+Reach = Literal["any", "integration", "all"]
 READ_METHODS = {"GET", "HEAD", "OPTIONS"}
+SCOPE_RULE = "scope_rule"
+
+IntegrationId = Annotated[
+    UUID,
+    Path(
+        description="The `id` of the integration, from `GET /api/integrations`.",
+        examples=["7c9e6679-7425-40de-944b-e07fc1f90ae7"],
+    ),
+]
+
+
+@dataclass(frozen=True)
+class ScopeRule:
+    """What a route dependency checks. The API description reads it from the dependency."""
+
+    read: Permission
+    write: Permission
+    reach: Reach = "any"
+
+    def permission(self, method: str) -> Permission:
+        return self.read if method in READ_METHODS else self.write
+
+
+def declare_scope[F: Callable[..., Any]](dependency: F, rule: ScopeRule) -> F:
+    setattr(dependency, SCOPE_RULE, rule)
+    return dependency
+
+
+def scope_rule_of(dependency: Callable[..., Any]) -> ScopeRule | None:
+    rule: ScopeRule | None = getattr(dependency, SCOPE_RULE, None)
+    return rule
 
 
 def current_api_key(request: Request) -> ApiKey | None:
@@ -89,17 +123,34 @@ def require_permission(permission: Permission) -> Callable[[Request], None]:
     def dependency(request: Request) -> None:
         check_permission(request, permission)
 
-    return dependency
+    return declare_scope(dependency, ScopeRule(permission, permission))
+
+
+def require_all_integrations(
+    permission: Permission, *, write: Permission | None = None
+) -> Callable[[Request], None]:
+    """Route dependency for calls about the whole account. ``write`` is for methods that change something."""
+
+    rule = ScopeRule(permission, write or permission, "all")
+
+    def dependency(request: Request) -> None:
+        check_permission(request, rule.permission(request.method))
+        check_all_integrations(request)
+
+    return declare_scope(dependency, rule)
 
 
 def require_integration(permission: Permission) -> Callable[[Request, UUID], None]:
     """Route dependency for paths with ``{integration_id}``: permission first, then reach."""
 
-    def dependency(request: Request, integration_id: UUID) -> None:
+    def dependency(request: Request, integration_id: IntegrationId) -> None:
         check_permission(request, permission)
         check_integration(request, integration_id)
 
-    return dependency
+    return declare_scope(dependency, ScopeRule(permission, permission, "integration"))
+
+
+CONNECTOR_SCOPE = ScopeRule("read", "write", "integration")
 
 
 def require_connector(request: Request, slug: str) -> None:
@@ -108,7 +159,7 @@ def require_connector(request: Request, slug: str) -> None:
     A key limited to ids passes here; ``require_integration`` checks the id where a route has one.
     """
 
-    check_permission(request, "read" if request.method in READ_METHODS else "write")
+    check_permission(request, CONNECTOR_SCOPE.permission(request.method))
     api_key = current_api_key(request)
     if api_key is None:
         return

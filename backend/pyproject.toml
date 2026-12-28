@@ -27,6 +27,7 @@ dev = [
   "pytest",
   "httpx",
   "mypy>=2.5,<3",
+  "openapi-spec-validator",
   "packaging",
   "ruff>=0.17,<0.18",
   "types-jsonschema",
@@ -39,7 +40,7 @@ connectors = "app.cli:main"
 include = ["app*"]
 
 [tool.setuptools.package-data]
-app = ["static/**/*", "static/.gitkeep"]
+app = ["static/**/*", "static/.gitkeep", "api_docs/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

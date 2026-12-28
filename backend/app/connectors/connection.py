@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from copy import deepcopy
 from typing import Any, TypedDict
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.connectors.registry import LoadedConnector, get_enabled
 
@@ -33,14 +33,22 @@ ConnectionTestResultDict = ConnectionTestOk | ConnectionTestFailed
 
 
 class ConnectionProblem(BaseModel):
-    field: str = ""
-    message: str
-    hint: str
+    field: str = Field(
+        "",
+        description="The settings field that causes the problem. Empty when it is not about one field.",
+        examples=["api_token"],
+    )
+    message: str = Field(description="What went wrong.", examples=["The provider rejected the token."])
+    hint: str = Field(description="What to do next.", examples=["Create a new token and save it."])
 
 
 class ConnectionTestResult(BaseModel):
-    ok: bool
-    problems: list[ConnectionProblem] = Field(default_factory=list)
+    model_config = ConfigDict(json_schema_extra={"examples": [{"ok": True}]})
+
+    ok: bool = Field(description="True when the provider accepted the settings.", examples=[True])
+    problems: list[ConnectionProblem] = Field(
+        default_factory=list, description="What to correct. Left out when `ok` is true."
+    )
 
     def as_dict(self) -> dict[str, Any]:
         if self.ok:

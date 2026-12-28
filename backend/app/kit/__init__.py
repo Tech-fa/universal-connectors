@@ -1,6 +1,7 @@
 """Connector kit: the only core surface connectors may import."""
 
 from app.connectors.base import ConnectorJob, FilterableField, OAuthConfig, ResourceType, ui_field
+from app.endpoint_docs import endpoint_docs
 from app.kit import errors, http, idempotency, jobs, oauth, store, vault
 from app.kit.context import (
     ConnectorIntegration,
@@ -20,6 +21,7 @@ __all__ = [
     "OAuthConfig",
     "ProviderClient",
     "ResourceType",
+    "endpoint_docs",
     "errors",
     "get_connector_integration",
     "get_connector_settings",
