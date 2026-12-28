@@ -342,6 +342,26 @@ td {
   margin: 1rem 0;
 }
 
+.resource-types {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 1rem 0;
+}
+
+.record-view {
+  margin-top: 1.5rem;
+}
+
+.record-view pre {
+  overflow: auto;
+  padding: 0.75rem;
+  border: 1px solid var(--line-soft);
+  background: var(--surface);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 .muted {
   color: var(--muted);
   margin-left: 0.5rem;
