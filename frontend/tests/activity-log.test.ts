@@ -39,11 +39,14 @@ it('shows the calls and sends the key, integration and status filters', async ()
     vi.fn(async (input: string) => {
       const url = new URL(input, 'http://localhost')
       if (url.pathname === '/api/keys') {
-        return Response.json({ keys: [{ id: 'key-1', name: 'ci-bot', prefix: 'abcd1234' }] })
+        return Response.json({
+          items: [{ id: 'key-1', name: 'ci-bot', prefix: 'abcd1234' }],
+          next_cursor: null,
+        })
       }
       logUrls.push(url)
       if (url.searchParams.get('status') === 'abc') return Response.json({}, { status: 422 })
-      return Response.json({ calls: url.searchParams.has('status') ? [CALLS[0]] : CALLS })
+      return Response.json({ items: url.searchParams.has('status') ? [CALLS[0]] : CALLS })
     }),
   )
 

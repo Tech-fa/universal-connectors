@@ -12,17 +12,9 @@ from sqlalchemy.exc import DataError
 from app.connectors.connection import run_connection_test
 from app.connectors.registry import get_enabled
 from app.db import get_session_factory
+from app.errors import ApiError
 from app.integrations.models import Integration
 from app.vault import decrypt_integration_settings, store_form_secrets
-
-
-class IntegrationSaveError(Exception):
-    """Raised when settings cannot be saved."""
-
-    def __init__(self, status_code: int, detail: str) -> None:
-        self.status_code = status_code
-        self.detail = detail
-        super().__init__(detail)
 
 
 def save_integration(
@@ -34,7 +26,7 @@ def save_integration(
     """Save settings, then run the connector connection test."""
 
     if get_enabled(connector_slug) is None:
-        raise IntegrationSaveError(404, "Connector not found")
+        raise ApiError("connector_not_found")
 
     now = datetime.now(timezone.utc)
     session = get_session_factory()()
@@ -54,7 +46,7 @@ def save_integration(
         else:
             existing = session.get(Integration, integration_id)
             if existing is None:
-                raise IntegrationSaveError(404, "Integration not found")
+                raise ApiError("integration_not_found")
             integration = existing
             integration.connector_slug = connector_slug
             integration.updated_at = now
@@ -69,7 +61,8 @@ def save_integration(
     except DataError as exc:
         # Postgres refuses some JSON values, such as a NUL character in a string.
         session.rollback()
-        raise IntegrationSaveError(422, "Settings contain a value that cannot be stored") from exc
+        problem = {"field": "settings", "message": "Settings contain a value that cannot be stored"}
+        raise ApiError("validation_failed", details=[problem]) from exc
     except Exception:
         session.rollback()
         raise
@@ -87,7 +80,7 @@ def test_saved_integration(integration_id: uuid.UUID) -> dict[str, Any]:
     with get_session_factory()() as session:
         integration = session.get(Integration, integration_id)
     if integration is None:
-        raise IntegrationSaveError(404, "Integration not found")
+        raise ApiError("integration_not_found")
     return _test_and_store(integration)
 
 

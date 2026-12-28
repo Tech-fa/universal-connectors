@@ -1,29 +1,30 @@
 from __future__ import annotations
 
 import hashlib
+import re
 import secrets
 import string
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import Select, select
 from sqlalchemy.orm import Session
 
 from app.api_keys.models import ApiKey
+from app.errors import ApiError
 
 PREFIX_LENGTH = 8
 SECRET_LENGTH = 32
 MAX_NAME_LENGTH = 255
 URLSAFE_ALPHABET = string.ascii_letters + string.digits + "-_"
 ALLOWED_PERMISSIONS = {"read", "write", "manage"}
-
-
-class ApiKeyError(Exception):
-    def __init__(self, status_code: int, detail: str) -> None:
-        super().__init__(detail)
-        self.status_code = status_code
-        self.detail = detail
+# Finds a key that ended up in other text by mistake. A whole key is found anywhere, a part of one
+# only at the start of a word, so that "callback_42" or "stock_items" is left alone.
+KEY_IN_TEXT = re.compile(
+    rf"ck_[A-Za-z0-9_-]{{{PREFIX_LENGTH}}}_[A-Za-z0-9_-]{{{SECRET_LENGTH},}}"
+    r"|(?<![A-Za-z0-9])ck_[A-Za-z0-9_-]+"
+)
 
 
 def utcnow() -> datetime:
@@ -48,12 +49,12 @@ def generate_key_material() -> tuple[str, str, str]:
 def _reject_nul(value: str, field: str) -> None:
     # Postgres text and JSONB cannot store NUL.
     if "\x00" in value:
-        raise ApiKeyError(400, f"{field} contains an invalid character")
+        raise ApiError("invalid_request", f"{field} contains an invalid character")
 
 
 def normalize_scopes(scopes: Any) -> dict[str, Any]:
     if not isinstance(scopes, dict):
-        raise ApiKeyError(400, "scopes must be an object")
+        raise ApiError("invalid_request", "scopes must be an object")
     integrations = scopes.get("integrations")
     permissions = scopes.get("permissions")
     if integrations == "all":
@@ -65,14 +66,14 @@ def normalize_scopes(scopes: Any) -> dict[str, Any]:
     elif isinstance(integrations, str) and integrations.strip() and integrations.strip() != "all":
         normalized_integrations = integrations.strip()
     else:
-        raise ApiKeyError(400, "integrations must be all, a list of ids, or a connector slug")
+        raise ApiError("invalid_request", "integrations must be all, a list of ids, or a connector slug")
     _reject_nul("".join(normalized_integrations), "integrations")
     if not isinstance(permissions, list) or not permissions:
-        raise ApiKeyError(400, "permissions must include read, write, or manage")
+        raise ApiError("invalid_request", "permissions must include read, write, or manage")
     normalized_permissions: list[str] = []
     for permission in permissions:
         if not isinstance(permission, str) or permission not in ALLOWED_PERMISSIONS:
-            raise ApiKeyError(400, "permissions must be read, write, or manage")
+            raise ApiError("invalid_request", "permissions must be read, write, or manage")
         if permission not in normalized_permissions:
             normalized_permissions.append(permission)
     return {"integrations": normalized_integrations, "permissions": normalized_permissions}
@@ -111,7 +112,7 @@ def _unique_material(session: Session) -> tuple[str, str, str]:
         existing = session.scalar(select(ApiKey.id).where(ApiKey.prefix == prefix))
         if existing is None:
             return full_key, prefix, key_hash
-    raise ApiKeyError(500, "Could not allocate a unique key prefix")
+    raise RuntimeError("Could not allocate a unique key prefix")
 
 
 def create_api_key(
@@ -124,15 +125,15 @@ def create_api_key(
 ) -> tuple[ApiKey, str]:
     cleaned_name = name.strip()
     if not cleaned_name:
-        raise ApiKeyError(400, "name is required")
+        raise ApiError("invalid_request", "name is required")
     if len(cleaned_name) > MAX_NAME_LENGTH:
-        raise ApiKeyError(400, f"name must be at most {MAX_NAME_LENGTH} characters")
+        raise ApiError("invalid_request", f"name must be at most {MAX_NAME_LENGTH} characters")
     _reject_nul(cleaned_name, "name")
     normalized = normalize_scopes(scopes)
     if expires_at is not None and expires_at.tzinfo is None:
         expires_at = expires_at.replace(tzinfo=timezone.utc)
     if expires_at is not None and expires_at <= utcnow():
-        raise ApiKeyError(400, "expires_at must be in the future")
+        raise ApiError("invalid_request", "expires_at must be in the future")
     full_key, prefix, key_hash = _unique_material(session)
     api_key = ApiKey(
         user_id=user_id,
@@ -148,12 +149,8 @@ def create_api_key(
     return api_key, full_key
 
 
-def list_api_keys(session: Session, user_id: uuid.UUID) -> list[ApiKey]:
-    return list(
-        session.scalars(
-            select(ApiKey).where(ApiKey.user_id == user_id).order_by(ApiKey.created_at.desc())
-        )
-    )
+def api_keys_query(user_id: uuid.UUID) -> Select[ApiKey]:
+    return select(ApiKey).where(ApiKey.user_id == user_id)
 
 
 def get_api_key(
@@ -161,7 +158,7 @@ def get_api_key(
 ) -> ApiKey:
     api_key = session.get(ApiKey, key_id, with_for_update=for_update)
     if api_key is None or api_key.user_id != user_id:
-        raise ApiKeyError(404, "Not Found")
+        raise ApiError("api_key_not_found")
     return api_key
 
 
@@ -181,14 +178,18 @@ def rotate_api_key(
     grace_days: int,
 ) -> tuple[ApiKey, ApiKey, str]:
     if not isinstance(grace_days, int) or isinstance(grace_days, bool):
-        raise ApiKeyError(400, "grace_days must be an integer from 0 to 7")
+        raise ApiError("invalid_request", "grace_days must be an integer from 0 to 7")
     if grace_days < 0 or grace_days > 7:
-        raise ApiKeyError(400, "grace_days must be between 0 and 7")
+        raise ApiError("invalid_request", "grace_days must be between 0 and 7")
     old_key = get_api_key(session, user_id, key_id, for_update=True)
     status = key_status(old_key)
     if status != "active":
         # The new key copies the expiry, so rotating an expired key would create a dead one.
-        raise ApiKeyError(400, f"Cannot rotate a key that is {status}")
+        raise ApiError(
+            "invalid_request",
+            f"Cannot rotate a key that is {status}",
+            hint="Create a new API key instead.",
+        )
     now = utcnow()
     if grace_days == 0:
         old_key.revoked_at = now

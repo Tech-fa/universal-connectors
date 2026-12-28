@@ -62,9 +62,11 @@ def test_vite_proxies_api_docs_and_connector_paths() -> None:
         assert vite_index.status_code == 200
         assert 'id="app"' in vite_index.text
 
+        # An error body holds the request id, so both calls send the same one.
+        headers = {"X-Request-Id": "proxied-and-direct"}
         for path in ("/api", "/docs", "/demo-integration/abc/ping"):
-            proxied = httpx.get(f"http://127.0.0.1:{vite_port}{path}", timeout=5.0)
-            direct = httpx.get(f"http://127.0.0.1:{backend_port}{path}", timeout=5.0)
+            proxied = httpx.get(f"http://127.0.0.1:{vite_port}{path}", headers=headers, timeout=5.0)
+            direct = httpx.get(f"http://127.0.0.1:{backend_port}{path}", headers=headers, timeout=5.0)
             assert proxied.status_code == direct.status_code
             assert proxied.text == direct.text
             assert proxied.text != vite_index.text

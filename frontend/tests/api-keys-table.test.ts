@@ -46,7 +46,8 @@ describe('API keys table', () => {
         }
         if (url.includes('/api/keys')) {
           return jsonResponse({
-            keys: [
+            next_cursor: null,
+            items: [
               {
                 id: 'key-1',
                 name: 'ci-bot',
@@ -60,7 +61,7 @@ describe('API keys table', () => {
             ],
           })
         }
-        return jsonResponse({ detail: 'Not Found' }, 404)
+        return jsonResponse({}, 404)
       }),
     )
 

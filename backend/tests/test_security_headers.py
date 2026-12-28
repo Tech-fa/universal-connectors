@@ -136,7 +136,7 @@ def test_https_needed(security_env: dict[str, str]) -> None:
         body = response.text
         assert "PUBLIC_URL" in body
         payload = response.json()
-        hint = payload.get("hint") or payload.get("detail")
+        hint = payload["error"]["hint"]
         assert hint
         combined = body.lower()
         assert "https" in combined

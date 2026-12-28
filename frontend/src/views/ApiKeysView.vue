@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { fetchSession, postJson } from '../auth'
+import { fetchAll } from '../lists'
 
 type Scopes = {
   integrations: 'all' | string | string[]
@@ -53,8 +54,8 @@ function graceIsValid(id: string): boolean {
 
 async function failure(response: Response, fallback: string): Promise<string> {
   try {
-    const { detail } = (await response.json()) as { detail?: unknown }
-    return typeof detail === 'string' ? `${fallback} ${detail}.` : fallback
+    const { error } = (await response.json()) as { error: { message: string } }
+    return `${fallback} ${error.message.replace(/\.?$/, '.')}`
   } catch {
     return fallback
   }
@@ -96,13 +97,8 @@ function formatScopes(scopes: Scopes): string {
 }
 
 async function loadKeys() {
-  const response = await fetch('/api/keys', { credentials: 'include' })
-  if (!response.ok) {
-    throw new Error('Could not load API keys.')
-  }
-  const payload = (await response.json()) as { keys: ApiKey[] }
-  keys.value = payload.keys
-  for (const key of payload.keys) {
+  keys.value = await fetchAll<ApiKey>('/api/keys')
+  for (const key of keys.value) {
     if (rotateGrace.value[key.id] === undefined) {
       rotateGrace.value[key.id] = 1
     }

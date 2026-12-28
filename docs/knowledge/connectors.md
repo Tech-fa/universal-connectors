@@ -35,7 +35,7 @@ When a connector is added, the intended split is:
 - It may enqueue jobs through `kit.jobs`.
 - It may store named secrets such as OAuth tokens through `kit.vault`.
 - Record storage (`kit.store`) is not implemented yet.
-- Its router is served at `/{slug}-integration/{integration_id}/`. Those paths need a valid API key. Before the handler runs, the core loads the integration, answers 404 `integration_not_found` when the id is unknown, is not an integration id, or belongs to another connector, 403 when the key scopes do not cover it, and 409 `integration_paused` or `integration_disconnected` when it cannot be used. The handler then receives the integration, its settings, and a provider client. A web session does not open these paths. See [`backend/app/connectors/mount.py`](../../backend/app/connectors/mount.py), [`backend/app/auth/middleware.py`](../../backend/app/auth/middleware.py), and [`backend/app/auth/scopes.py`](../../backend/app/auth/scopes.py).
+- Its router is served at `/{slug}-integration/{integration_id}/`. Those paths need a valid API key. Before the handler runs, the core loads the integration, answers 404 `integration_not_found` when the id is unknown, is not an integration id, or belongs to another connector, 403 when the key scopes do not cover it, and 409 `integration_paused` or `integration_disconnected` when it cannot be used. The handler then receives the integration, its settings, and a provider client. A web session does not open these paths. An error the handler raises is sent in the common [error shape](api-responses.md#errors). See [`backend/app/connectors/mount.py`](../../backend/app/connectors/mount.py), [`backend/app/auth/middleware.py`](../../backend/app/auth/middleware.py), and [`backend/app/auth/scopes.py`](../../backend/app/auth/scopes.py).
 
 ## Access a connector would ask for
 
@@ -45,4 +45,4 @@ No connector asks for access today. A future connector would ask only for the fi
 
 On start, each listed package is imported. If import fails, the declaration is incomplete, or two connectors share a slug, that connector is disabled and the others still load. See [`backend/app/connectors/registry.py`](../../backend/app/connectors/registry.py).
 
-A signed-in admin, or an API key with `read`, can list enabled connectors and open one connector's form schema. See [`backend/app/main.py`](../../backend/app/main.py).
+A signed-in admin, or an API key with `read`, can list enabled connectors and open one connector's form schema. The list is in order of name and pages like every [list](api-responses.md#lists). See [`backend/app/main.py`](../../backend/app/main.py).

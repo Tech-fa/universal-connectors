@@ -7,16 +7,16 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException
+from fastapi import APIRouter, Depends, FastAPI
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 from starlette.requests import Request
 from starlette.responses import Response
+from starlette.routing import Match
 
 from app.api_keys import router as api_keys_router
 from app.auth import auth_middleware, bootstrap_admin
 from app.auth import router as auth_router
-from app.auth.errors import ApiAuthError, api_auth_error_handler
 from app.auth.middleware import INTEGRATION_PATH
 from app.auth.scopes import (
     check_new_integration,
@@ -29,8 +29,11 @@ from app.call_log import router as call_log_router
 from app.connectors.mount import mount_connector_routers
 from app.connectors.registry import catalogue_entry, enabled_connectors, get_enabled, load_registry
 from app.db import configure_engine, database_reachable, dispose_engine, upgrade_to_head
-from app.integrations.store import IntegrationSaveError, save_integration, test_saved_integration
+from app.errors import ApiError, ErrorBody, install_error_handlers
+from app.integrations.store import save_integration, test_saved_integration
 from app.jobs import start_worker, stop_worker, worker_running
+from app.pagination import ListPage, PageParams, paginate_items
+from app.request_id import RequestIdMiddleware
 from app.security_headers import security_middleware
 from app.settings import load_settings
 from app.store.schemas import sync_resource_schemas
@@ -59,11 +62,17 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         dispose_engine()
 
 
-app = FastAPI(title="Universal Connectors", lifespan=lifespan)
+app = FastAPI(
+    title="Universal Connectors",
+    lifespan=lifespan,
+    responses={"default": {"model": ErrorBody, "description": "Any error"}},
+)
 app.middleware("http")(auth_middleware)
 app.middleware("http")(security_middleware)
-app.add_middleware(CallLogMiddleware)  # last, so it is the outermost
-app.add_exception_handler(ApiAuthError, api_auth_error_handler)  # type: ignore[arg-type]  # Starlette types exc as Exception
+# The last one added is the outermost.
+app.add_middleware(CallLogMiddleware)
+app.add_middleware(RequestIdMiddleware)
+install_error_handlers(app)
 api_router = APIRouter(prefix="/api")
 api_router.include_router(auth_router)
 api_router.include_router(api_keys_router)
@@ -83,15 +92,22 @@ def health() -> JSONResponse:
 
 
 @api_router.get("/connectors", dependencies=[Depends(require_permission("read"))])
-def list_connectors() -> dict[str, list[dict[str, Any]]]:
-    return {"connectors": [catalogue_entry(connector) for connector in enabled_connectors()]}
+def list_connectors(page: PageParams) -> ListPage:
+    """Return the enabled connectors by name."""
+
+    return paginate_items(
+        enabled_connectors(),
+        page,
+        key=lambda connector: (connector.name, connector.slug),
+        serialize=catalogue_entry,
+    )
 
 
 @api_router.get("/connectors/{slug}", dependencies=[Depends(require_permission("read"))])
 def connector_detail(slug: str) -> dict[str, Any]:
     connector = get_enabled(slug)
     if connector is None:
-        raise HTTPException(status_code=404, detail="Not Found")
+        raise ApiError("connector_not_found")
     return catalogue_entry(connector)
 
 
@@ -103,10 +119,7 @@ class IntegrationSaveRequest(BaseModel):
 @api_router.post("/integrations", dependencies=[Depends(require_permission("manage"))])
 def create_integration(body: IntegrationSaveRequest, request: Request) -> dict[str, Any]:
     check_new_integration(request, body.connector_slug)
-    try:
-        integration, result = save_integration(body.connector_slug, body.settings)
-    except IntegrationSaveError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    integration, result = save_integration(body.connector_slug, body.settings)
     request.state.integration_id = integration.id
     return {
         "id": str(integration.id),
@@ -122,13 +135,30 @@ def create_integration(body: IntegrationSaveRequest, request: Request) -> dict[s
     dependencies=[Depends(require_integration("manage"))],
 )
 def test_integration(integration_id: UUID) -> dict[str, Any]:
-    try:
-        return test_saved_integration(integration_id)
-    except IntegrationSaveError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    return test_saved_integration(integration_id)
 
 
 app.include_router(api_router)
+
+
+@app.api_route(
+    "/api/{path:path}",
+    methods=["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"],
+    include_in_schema=False,
+)
+async def unknown_api_path(path: str, request: Request) -> None:
+    """Answer 405 when the path exists with another method, otherwise 404.
+
+    Without this route, a POST to an unknown path would match only the GET route of the Vue app
+    and be answered with 405.
+    """
+
+    for route in app.router.routes:
+        if getattr(route, "name", None) == "spa_fallback":
+            continue
+        if route.matches(request.scope)[0] is Match.PARTIAL:
+            raise ApiError("method_not_allowed")
+    raise ApiError("not_found")
 
 
 def is_reserved_path(path: str) -> bool:
@@ -155,9 +185,8 @@ def safe_static_file(relative_path: str) -> Path | None:
 
 def spa_index() -> FileResponse:
     if not INDEX_FILE.is_file():
-        raise HTTPException(
-            status_code=503,
-            detail="Frontend build is missing. Run npm run build in frontend/.",
+        raise ApiError(
+            "service_unavailable", "Frontend build is missing.", hint="Run npm run build in frontend/."
         )
     return FileResponse(INDEX_FILE, media_type="text/html")
 
@@ -174,8 +203,8 @@ def spa_index() -> FileResponse:
     include_in_schema=False,
     dependencies=[Depends(require_connector)],
 )
-async def connector_endpoint(slug: str, path: str = "") -> JSONResponse:
-    return JSONResponse({"detail": "Not Found"}, status_code=404)
+async def connector_endpoint(slug: str, path: str = "") -> None:
+    raise ApiError("not_found")
 
 
 @app.get("/", include_in_schema=False)
@@ -187,7 +216,7 @@ async def spa_root() -> FileResponse:
 async def spa_fallback(full_path: str, request: Request) -> Response:
     path = request.url.path
     if is_reserved_path(path):
-        return JSONResponse({"detail": "Not Found"}, status_code=404)
+        raise ApiError("not_found")
 
     static_file = safe_static_file(full_path)
     if static_file is not None:

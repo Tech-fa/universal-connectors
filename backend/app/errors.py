@@ -1,0 +1,254 @@
+"""The one JSON shape of every API error, and the list of error codes.
+
+Raise ``ApiError`` with a code from ``ERROR_CODES``. A new code needs a line there and in
+``docs/knowledge/api-responses.md``. Callers branch on codes, so an existing one never changes.
+"""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import Mapping
+from dataclasses import dataclass
+from http import HTTPStatus
+from typing import Any
+
+from fastapi import FastAPI
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
+from pydantic import BaseModel
+from starlette.exceptions import HTTPException
+from starlette.requests import Request
+from starlette.responses import JSONResponse, Response
+
+REQUEST_ID_HEADER = "X-Request-Id"
+
+
+@dataclass(frozen=True)
+class ErrorCode:
+    status: int
+    message: str  # used when the error has no message of its own
+    hint: str  # what the caller does next, unless the error gives a more exact hint
+
+
+ERROR_CODES: dict[str, ErrorCode] = {
+    "invalid_request": ErrorCode(
+        400, "The request is not valid.", "Correct the request as the message says, then send it again."
+    ),
+    "invalid_limit": ErrorCode(
+        400, "The limit is out of range.", "Send a limit from 1 to 500, or leave it out to get 50 items."
+    ),
+    "invalid_cursor": ErrorCode(
+        400,
+        "The cursor is not valid.",
+        "Send next_cursor from the previous page unchanged, or leave cursor out to start at the first page.",
+    ),
+    "https_required": ErrorCode(
+        400,
+        "OAuth callbacks need an https PUBLIC_URL.",
+        "Set PUBLIC_URL to an https URL, for example https://connectors.example. "
+        "TLS is terminated by the reverse proxy. http is accepted only for localhost.",
+    ),
+    "unauthorized": ErrorCode(
+        401, "The call is not authenticated.", "Send valid credentials, then try again."
+    ),
+    "invalid_api_key": ErrorCode(
+        401,
+        "The API key is missing or not valid.",
+        "Send a valid API key as 'Authorization: Bearer <key>' or in the X-API-Key header.",
+    ),
+    "expired_api_key": ErrorCode(
+        401, "The API key has expired.", "Ask an admin to create a new API key, and use that one."
+    ),
+    "revoked_api_key": ErrorCode(
+        401, "The API key was revoked.", "Ask an admin for the replacement key, and use that one."
+    ),
+    "invalid_credentials": ErrorCode(
+        401, "The email or password is not correct.", "Check the email and password, then sign in again."
+    ),
+    "forbidden": ErrorCode(
+        403, "The call is not allowed.", "Do not repeat the call. Ask an admin for access."
+    ),
+    "invalid_csrf_token": ErrorCode(
+        403,
+        "The CSRF token is missing or not valid.",
+        "Send csrf_token from GET /api/auth/session in the X-CSRF-Token header.",
+    ),
+    "scope_missing": ErrorCode(
+        403,
+        "The API key is missing a scope.",
+        "Use an API key that has the scope in details.missing_scope, or ask an admin to create one.",
+    ),
+    "not_found": ErrorCode(
+        404, "There is nothing at this path.", "Check the path against the API description at /openapi.json."
+    ),
+    "api_key_not_found": ErrorCode(
+        404, "API key not found.", "Get the ids of your API keys from GET /api/keys."
+    ),
+    "connector_not_found": ErrorCode(
+        404, "Connector not found.", "Get the slugs of the enabled connectors from GET /api/connectors."
+    ),
+    "integration_not_found": ErrorCode(
+        404,
+        "Integration not found.",
+        "Check the integration id, and that the integration belongs to the connector in the path.",
+    ),
+    "method_not_allowed": ErrorCode(
+        405,
+        "This path does not accept this HTTP method.",
+        "See /openapi.json for the methods of this path.",
+    ),
+    "conflict": ErrorCode(
+        409,
+        "The call does not fit the current state.",
+        "Read the current state, then decide whether the call is still needed.",
+    ),
+    "integration_paused": ErrorCode(
+        409, "The integration is paused.", "Ask an admin to resume the integration, then try again."
+    ),
+    "integration_disconnected": ErrorCode(
+        409,
+        "The integration is disconnected.",
+        "Ask an admin to connect the integration again, then try again.",
+    ),
+    "setup_already_complete": ErrorCode(
+        409, "Setup is already complete.", "Sign in with the existing admin account."
+    ),
+    "validation_failed": ErrorCode(
+        422,
+        "The request has fields that are missing or not valid.",
+        "Correct each field listed in details, then send the request again.",
+    ),
+    "rate_limited": ErrorCode(429, "Too many calls.", "Wait, then try again."),
+    "internal_error": ErrorCode(
+        500,
+        "The server could not complete the call.",
+        "Try again later. If it fails again, give request_id to the admin of this install.",
+    ),
+    "service_unavailable": ErrorCode(
+        503, "The service is not available now.", "Wait, then try again."
+    ),
+}
+
+# For HTTPException, which has a status but no code. Other statuses become invalid_request (4xx)
+# or internal_error (5xx).
+_CODE_FOR_STATUS = {
+    401: "unauthorized",
+    403: "forbidden",
+    404: "not_found",
+    405: "method_not_allowed",
+    409: "conflict",
+    429: "rate_limited",
+    503: "service_unavailable",
+}
+_STATUS_PHRASES = {status.phrase for status in HTTPStatus}
+
+
+class ErrorDetail(BaseModel):
+    code: str
+    message: str
+    hint: str
+    details: Any
+    request_id: str
+
+
+class ErrorBody(BaseModel):
+    """The body of every error, for the API description."""
+
+    error: ErrorDetail
+
+
+class ApiError(Exception):
+    """An error for the caller. The status belongs to the code."""
+
+    def __init__(
+        self,
+        code: str,
+        message: str | None = None,
+        *,
+        hint: str | None = None,
+        details: Any = None,
+        headers: Mapping[str, str] | None = None,
+    ) -> None:
+        known = ERROR_CODES[code]
+        self.code = code
+        self.status_code = known.status
+        self.message = message or known.message
+        self.hint = hint or known.hint
+        self.details = details
+        self.headers = headers
+        super().__init__(self.message)
+
+
+def current_request_id(request: Request) -> str:
+    """Return the id that ``RequestIdMiddleware`` gave this request."""
+
+    request_id: str | None = getattr(request.state, "request_id", None)
+    if request_id is None:  # an app without the middleware
+        request_id = request.state.request_id = str(uuid.uuid4())
+    return request_id
+
+
+def error_response(request: Request, exc: ApiError, *, status_code: int | None = None) -> JSONResponse:
+    request_id = current_request_id(request)
+    error = {
+        "code": exc.code,
+        "message": exc.message,
+        "hint": exc.hint,
+        "details": exc.details,
+        "request_id": request_id,
+    }
+    # The middleware sets the header too, but the answer to an unhandled exception does not pass it.
+    headers = {**(exc.headers or {}), REQUEST_ID_HEADER: request_id}
+    return JSONResponse({"error": error}, status_code=status_code or exc.status_code, headers=headers)
+
+
+async def _handle_api_error(request: Request, exc: ApiError) -> Response:
+    return error_response(request, exc)
+
+
+async def _handle_http_exception(request: Request, exc: HTTPException) -> Response:
+    if exc.status_code < 400:
+        return Response(status_code=exc.status_code, headers=exc.headers)
+    code = _CODE_FOR_STATUS.get(
+        exc.status_code, "internal_error" if exc.status_code >= 500 else "invalid_request"
+    )
+    detail: Any = exc.detail  # FastAPI's subclass allows any JSON value, not only text
+    if not isinstance(detail, str):
+        error = ApiError(code, details=jsonable_encoder(detail), headers=exc.headers)
+    elif detail in _STATUS_PHRASES:  # "Not Found" says less than the message of the code
+        error = ApiError(code, headers=exc.headers)
+    else:
+        error = ApiError(code, detail, headers=exc.headers)
+    return error_response(request, error, status_code=exc.status_code)
+
+
+def _field_name(location: tuple[int | str, ...]) -> str:
+    """Drop the leading "body", "query" or "path": ("body", "scopes", 0) becomes "scopes.0"."""
+
+    return ".".join(str(part) for part in location[1:] or location)
+
+
+async def _handle_validation_error(request: Request, exc: RequestValidationError) -> Response:
+    # Only the location and message: "input" and "ctx" can hold a secret that the caller sent.
+    details = [
+        {
+            # The location of broken JSON is a character position, not a field.
+            "field": "body" if error["type"] == "json_invalid" else _field_name(error["loc"]),
+            "message": error["msg"],
+        }
+        for error in exc.errors()
+    ]
+    return error_response(request, ApiError("validation_failed", details=details))
+
+
+async def _handle_unexpected(request: Request, _exc: Exception) -> Response:
+    # The exception text can hold a secret. The server logs the exception itself.
+    return error_response(request, ApiError("internal_error"))
+
+
+def install_error_handlers(app: FastAPI) -> None:
+    # Starlette types every handler's exception as Exception.
+    app.add_exception_handler(ApiError, _handle_api_error)  # type: ignore[arg-type]
+    app.add_exception_handler(HTTPException, _handle_http_exception)  # type: ignore[arg-type]
+    app.add_exception_handler(RequestValidationError, _handle_validation_error)  # type: ignore[arg-type]
+    app.add_exception_handler(Exception, _handle_unexpected)
