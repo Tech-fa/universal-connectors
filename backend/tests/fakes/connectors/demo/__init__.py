@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import logging
 import threading
 import time
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict
 
 from app.kit import (
@@ -22,6 +23,9 @@ from app.kit import (
     ui_field,
     vault,
 )
+from app.kit import jobs as kit_jobs
+
+logger = logging.getLogger("demo")
 
 router = APIRouter()
 ping_calls: list[dict[str, Any]] = []
@@ -77,6 +81,27 @@ def vault_round_trip() -> dict[str, str]:
 async def vault_round_trip_async() -> dict[str, str]:
     vault.set("oauth_access_token", "async-handler-token")
     return {"token": vault.get("oauth_access_token")}
+
+
+@router.get("/start-job")
+def start_job() -> dict[str, str]:
+    logger.info("connector request starting a job")
+    job = kit_jobs.enqueue("test", {"source": "uc45"})
+    logger.info("connector request queued the job")
+    return {"job_id": str(job.id)}
+
+
+@router.get("/leak")
+def leak(
+    request: Request,
+    settings: dict[str, Any] = Depends(get_connector_settings),
+) -> None:
+    secret = settings["api_token"]
+    logger.error("connector used secret %s headers %s", secret, dict(request.headers))
+    raise HTTPException(
+        400,
+        f"provider rejected {secret} auth {request.headers.get('authorization', '')}",
+    )
 
 
 class DemoForm(BaseModel):

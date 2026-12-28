@@ -14,6 +14,7 @@ from app.connectors.registry import get_enabled
 from app.db import get_session_factory
 from app.errors import ApiError
 from app.integrations.models import Integration
+from app.logging import set_integration_id
 from app.vault import decrypt_integration_settings, store_form_secrets
 
 
@@ -69,6 +70,7 @@ def save_integration(
     finally:
         session.close()
 
+    set_integration_id(str(integration.id))
     result = _test_and_store(integration)
     integration.last_test = result
     return integration, result
@@ -81,6 +83,7 @@ def test_saved_integration(integration_id: uuid.UUID) -> dict[str, Any]:
         integration = session.get(Integration, integration_id)
     if integration is None:
         raise ApiError("integration_not_found")
+    set_integration_id(str(integration.id))
     return _test_and_store(integration)
 
 

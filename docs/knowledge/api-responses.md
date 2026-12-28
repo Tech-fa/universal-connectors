@@ -26,6 +26,8 @@ Every error has the same JSON body. See [`backend/app/errors.py`](../../backend/
 
 When the server fails in a way nobody planned for, the answer is `internal_error`. It never shows the text of the exception, because that text can hold a secret. The process logs the exception.
 
+If an error `message`, `hint` or `details` contains a secret that this request decrypted, or an `Authorization`, `X-API-Key` or `Cookie` value that this request received, that value is replaced with `[redacted]`. A hint that only names those headers is left as written. See [Logs](logs.md).
+
 `GET /api/health` is the one exception. When the database is down it answers 503 with its usual fields, not with an error body. See [Statuses](statuses.md).
 
 ### Codes

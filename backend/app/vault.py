@@ -17,6 +17,7 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from app.db import Base, get_session_factory
+from app.logging import remember_secret
 from app.settings import get_settings
 
 logger = logging.getLogger(__name__)
@@ -313,7 +314,9 @@ def _decrypt_row(session: Session, row: IntegrationSecret) -> Any:
         plain = _open(data_key, row.ciphertext, _aad(row.integration_id))
     except (InvalidTag, ValueError) as exc:
         raise VaultError("Secret could not be decrypted for this integration") from exc
-    return _decode_secret(plain)
+    value = _decode_secret(plain)
+    remember_secret(value)
+    return value
 
 
 def _data_key_for_session(session: Session, integration_id: uuid.UUID) -> bytes:

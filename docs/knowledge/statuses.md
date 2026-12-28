@@ -9,7 +9,7 @@ A job row uses one of four statuses. See [`backend/app/jobs/models.py`](../../ba
 | `queued` | Waiting until `run_at`. Also used when a running job is recovered after a crash or worker error. |
 | `running` | The worker has claimed it. |
 | `succeeded` | The handler finished. The result is stored on the job when the handler returned a payload. |
-| `failed` | The handler raised, the type is unknown, or the result could not be stored. `last_error` holds the reason. |
+| `failed` | The handler raised, the type is unknown, or the result could not be stored. `last_error` holds the reason, with secrets replaced by `[redacted]`. |
 
 ## API keys
 

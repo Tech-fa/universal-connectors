@@ -15,6 +15,7 @@ How the product behaves is in [docs/knowledge/](docs/knowledge/README.md).
 - `backend/app/errors.py` — `ApiError`, the documented error-code list `ERROR_CODES`, and the handlers that give every error one JSON shape.
 - `backend/app/idempotency.py` — `Idempotency-Key` store, the `require_idempotency` dependency, and the daily clean-up of rows older than 24 hours. The kit exposes the dependency as `require_idempotency`.
 - `backend/app/request_id.py` — the outermost middleware. It sets `request.state.request_id` and the `X-Request-Id` response header.
+- `backend/app/logging.py` — JSON logs on stdout, request/integration/job ids, and the secret redaction filter.
 - `backend/app/pagination.py` — `PageParams`, `paginate` (database query) and `paginate_items` (list in memory) for every list endpoint.
 - `backend/app/settings.py` — settings from the process environment and `.env`. Process environment wins.
 - `backend/app/auth/` — first-admin setup, sign-in, sessions, CSRF, sign-in rate limit, API key authentication (`api_keys.py`), and scopes (`scopes.py`). `middleware.py` authenticates every `/api` and `/{slug}-integration` request by API key or, for `/api` only, by web session. Every new route must also declare its scope with a dependency from `scopes.py`: `require_permission`, `require_integration` or `require_connector`.

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hmac
 from collections.abc import Iterator
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -105,3 +106,23 @@ def test_session_and_key_together(api: KeyApi) -> None:
 def test_public_endpoints_need_no_key(api: KeyApi) -> None:
     assert api.anonymous.get("/api/health").status_code == 200
     assert api.anonymous.get("/api/auth/session").status_code == 200
+
+
+def test_constant_time(api: KeyApi, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.api_keys.service import hash_key
+
+    calls: list[tuple[Any, Any]] = []
+    real = hmac.compare_digest
+
+    def spy(left: Any, right: Any) -> bool:
+        calls.append((left, right))
+        return bool(real(left, right))
+
+    monkeypatch.setattr(hmac, "compare_digest", spy)
+    key = api.create_key()
+    calls.clear()
+    response = api.anonymous.get(MANAGEMENT, headers=bearer(key))
+    assert response.status_code == 200, response.text
+    assert len(calls) == 1
+    assert calls[0][0] == hash_key(key["key"])
+    assert calls[0][1] != "0" * 64

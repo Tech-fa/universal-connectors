@@ -13,6 +13,7 @@ These pages describe the product as the code works now. They are written for a p
 - [Errors, request ids and paging](api-responses.md) — the one error shape, the list of error codes, `X-Request-Id`, and how lists page.
 - [Idempotency-Key](idempotency.md) — how a retried write with the same key returns the first answer.
 - [API call log](call-log.md) — what is recorded for each API call, who can read it, and how long it is kept.
+- [Logs](logs.md) — JSON log lines, request, integration and job ids, and secret redaction.
 
 The app sends no email. There is no mail server setting and no code that sends a message.
 

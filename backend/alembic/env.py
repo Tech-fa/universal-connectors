@@ -19,6 +19,13 @@ config = context.config
 if config.config_file_name is not None:
     # Migrations run inside the server process: keep uvicorn's loggers enabled.
     fileConfig(config.config_file_name, disable_existing_loggers=False)
+    from app.logging import configure_logging
+    from app.settings import get_settings
+
+    try:
+        configure_logging(get_settings().LOG_LEVEL)
+    except Exception:
+        configure_logging("INFO")
 
 target_metadata = Base.metadata
 
