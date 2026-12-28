@@ -128,15 +128,22 @@ label {
 
 input,
 select,
+textarea,
 button {
   font: inherit;
 }
 
 input,
-select {
+select,
+textarea {
   padding: 0.45rem 0.55rem;
   border: 1px solid var(--line);
   background: var(--surface);
+}
+
+textarea {
+  min-height: 6rem;
+  resize: vertical;
 }
 
 button,
@@ -171,9 +178,41 @@ button:disabled {
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,
-select:focus-visible {
+select:focus-visible,
+textarea:focus-visible {
   outline: 2px solid var(--status-connecting);
   outline-offset: 2px;
+}
+
+.schema-form {
+  max-width: 40rem;
+}
+
+.schema-field {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.schema-label {
+  margin: 0;
+}
+
+.secret-set {
+  margin: 0;
+}
+
+.help-text p,
+.help-text ul {
+  margin: 0.25rem 0 0;
+}
+
+.help-text ul {
+  padding-left: 1.2rem;
+}
+
+.redirect-row {
+  display: grid;
+  gap: 0.5rem;
 }
 
 .error {

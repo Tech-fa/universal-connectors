@@ -39,4 +39,4 @@ These writes return a secret, so they refuse the header with 400 `invalid_reques
 - `POST /api/keys`
 - `POST /api/keys/{id}/rotate`
 
-The test fake connector has `POST /demo-integration/{integration_id}/send`, which accepts the header. This install ships no connector of its own. See [Connectors](connectors.md).
+The test fake connector has `POST /demo-integration/{integration_id}/send`, which accepts the header. This install ships the Gmail connector. See [Connectors](connectors.md).
