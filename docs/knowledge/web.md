@@ -1,6 +1,6 @@
 # Web app
 
-A signed-in person uses the Vue app to see integrations, start a connector, manage API keys, and read the activity log. Vue Router uses history mode, so a reload of an address opens the same page. Pinia holds session, connector and integration state. See [`frontend/src/router/index.ts`](../../frontend/src/router/index.ts), [`frontend/src/layouts/AppLayout.vue`](../../frontend/src/layouts/AppLayout.vue), and [`frontend/src/main.ts`](../../frontend/src/main.ts).
+A signed-in person uses the Vue app to see integrations, start a connector, manage API keys, and read the activity log. Vue Router uses history mode, so a reload of an address opens the same page. Pinia holds session, connector, integration and API key state. See [`frontend/src/router/index.ts`](../../frontend/src/router/index.ts), [`frontend/src/layouts/AppLayout.vue`](../../frontend/src/layouts/AppLayout.vue), and [`frontend/src/main.ts`](../../frontend/src/main.ts).
 
 The server returns `index.html` for these addresses. Sign-in and first-run setup sit outside the signed-in layout. See [Who may do what](access.md).
 
@@ -14,12 +14,16 @@ The server returns `index.html` for these addresses. Sign-in and first-run setup
 | `/connectors/{slug}/start` | Start an integration. The form is drawn from the connector schema. |
 | `/integrations/{id}` | One integration: status, sync runs, and placeholders for stored data and API examples. |
 | `/integrations/{id}/edit` | Edit an integration. The same schema form is used, with saved secrets shown as set. |
-| `/keys` | API keys. |
+| `/keys` | API keys: create, list, revoke and rotate. A new key is shown once. |
 | `/activity` | Activity log. |
 
 The signed-in menu has Dashboard, Connectors, API keys and Activity. Integrations are opened from the dashboard or the catalogue.
 
 Every page shows a loading message, an empty message, or the API error `message` and `hint`. Status text and colour come from [`frontend/src/status.ts`](../../frontend/src/status.ts). The layout works at 390px wide: the menu opens from a Menu button. Controls are buttons, links and fields, so they work with the keyboard.
+
+## API keys page
+
+On `/keys` a person can create a key, copy it while the one-time window is open, revoke a key after confirming, or rotate a key after choosing how many days the old key keeps working. The one-time window stays until **I have saved it**. See [API keys](api-keys.md).
 
 ## Integration form
 

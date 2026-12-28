@@ -1,3 +1,4 @@
+import { createPinia } from 'pinia'
 import { createApp, nextTick } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import ApiKeysView from '../src/views/ApiKeysView.vue'
@@ -61,6 +62,9 @@ describe('API keys table', () => {
             ],
           })
         }
+        if (url.includes('/api/integrations') || url.includes('/api/connectors')) {
+          return jsonResponse({ items: [], next_cursor: null })
+        }
         return jsonResponse({}, 404)
       }),
     )
@@ -68,6 +72,7 @@ describe('API keys table', () => {
     const root = document.createElement('div')
     document.body.appendChild(root)
     const app = createApp(ApiKeysView)
+    app.use(createPinia())
     app.mount(root)
     const table = await waitForTable(root)
     expect(table).not.toBeNull()
@@ -93,17 +98,22 @@ describe('API keys table', () => {
     expect(headers.some((header) => header.includes('expir'))).toBe(true)
     expect(headers.some((header) => header.includes('status'))).toBe(true)
 
-    // Emptying the grace field must not rotate with grace 0, which revokes the old key at once.
-    const grace = table.querySelector<HTMLInputElement>('input[type="number"]')!
     const rotate = [...table.querySelectorAll('button')].find(
       (button) => button.textContent?.trim() === 'Rotate',
     )!
-    expect(rotate.disabled).toBe(false)
+    rotate.click()
+    await flushUi()
+    const grace = root.querySelector<HTMLInputElement>('input[name="grace-days"]')!
+    const confirm = [...root.querySelectorAll('button')].find(
+      (button) => button.textContent?.trim() === 'Rotate key',
+    )!
+    expect(grace.value).toBe('1')
+    expect(confirm.disabled).toBe(false)
     for (const [value, disabled] of [['', true], ['8', true], ['1.5', true], ['0', false]] as const) {
       grace.value = value
       grace.dispatchEvent(new Event('input'))
       await flushUi()
-      expect(rotate.disabled, `grace "${value}"`).toBe(disabled)
+      expect(confirm.disabled, `grace "${value}"`).toBe(disabled)
     }
 
     app.unmount()

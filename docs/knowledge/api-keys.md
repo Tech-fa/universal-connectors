@@ -1,6 +1,6 @@
 # API keys
 
-A signed-in admin can create keys meant for agents and scripts. The keys screen is at `/keys`. See [`frontend/src/pages/ApiKeysPage.vue`](../../frontend/src/pages/ApiKeysPage.vue) and [`backend/app/api_keys/routes.py`](../../backend/app/api_keys/routes.py).
+A signed-in admin can create keys meant for agents and scripts. The keys screen is at `/keys`. See [`frontend/src/pages/ApiKeys.vue`](../../frontend/src/pages/ApiKeys.vue) and [`backend/app/api_keys/routes.py`](../../backend/app/api_keys/routes.py).
 
 Each admin sees only their own keys. `GET /api/keys` pages like every [list](api-responses.md#lists); the keys screen reads all pages. See [`backend/app/api_keys/service.py`](../../backend/app/api_keys/service.py).
 
@@ -8,15 +8,15 @@ API keys are created, listed, opened, rotated, and revoked only by a signed-in a
 
 ## Creating a key
 
-The admin chooses a name, optional expiry, which integrations the key is for, and at least one of read, write, or manage.
+The admin chooses a name, optional expiry, which integrations the key is for, and at least one of read, write, or manage. Read is selected by default. The page describes each permission in plain words.
 
 Integrations may be `all`, a list of ids, or one connector slug. See `normalize_scopes` in [`backend/app/api_keys/service.py`](../../backend/app/api_keys/service.py).
 
-The full key looks like `ck_` plus a prefix and a secret. It is shown once, on create or rotate. After that only the prefix is stored in a readable form. The secret is stored as a SHA-256 hash. See [`backend/app/api_keys/service.py`](../../backend/app/api_keys/service.py).
+The full key looks like `ck_` plus a prefix and a secret. It is shown once, on create or rotate, in a window with Copy and a warning. That window closes only with **I have saved it**. While it is open, the rest of the page cannot create, revoke, or rotate another key. After it closes, or after a reload, the full key is gone from the page and from the keys store. After that only the prefix is stored in a readable form. The secret is stored as a SHA-256 hash. See [`backend/app/api_keys/service.py`](../../backend/app/api_keys/service.py) and [`frontend/src/stores/apiKeys.ts`](../../frontend/src/stores/apiKeys.ts).
 
 ## Rotate and revoke
 
-Rotate makes a new key with the same name, scopes, and expiry. The old key can stay usable for 0 to 7 grace days. Zero revokes the old key at once. Rotating again can shorten a grace period; it cannot lengthen it. An expired or revoked key cannot be rotated. See `rotate_api_key` in [`backend/app/api_keys/service.py`](../../backend/app/api_keys/service.py).
+The page asks before revoke or rotate. Rotate asks how many days the old key keeps working. That choice is 0 to 7 days and starts at 1. Rotate makes a new key with the same name, scopes, and expiry. The old key can stay usable for 0 to 7 grace days. Zero revokes the old key at once. Rotating again can shorten a grace period; it cannot lengthen it. An expired or revoked key cannot be rotated. See `rotate_api_key` in [`backend/app/api_keys/service.py`](../../backend/app/api_keys/service.py).
 
 Create and rotate return the full key once, so they refuse `Idempotency-Key` with 400 `invalid_request`. Revoke accepts the header. See [Idempotency-Key](idempotency.md).
 
