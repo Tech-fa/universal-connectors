@@ -9,7 +9,7 @@ from fastapi import APIRouter
 from app.kit import ConnectorJob, OAuthConfig, ResourceType, vault
 from app.kit.vault import VaultError
 
-from .connection import requested_scopes, test_connection
+from .connection_test import requested_scopes, test_connection
 from .form import GmailForm
 
 AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth"
@@ -17,6 +17,7 @@ TOKEN_URL = "https://oauth2.googleapis.com/token"
 REVOKE_URL = "https://oauth2.googleapis.com/revoke"
 TOKENINFO_URL = "https://oauth2.googleapis.com/tokeninfo"
 GMAIL_API_BASE = "https://gmail.googleapis.com"
+PUBSUB_API_BASE = "https://pubsub.googleapis.com"
 
 router = APIRouter()
 
@@ -37,12 +38,13 @@ def oauth_scopes(settings: dict[str, Any]) -> tuple[str, ...]:
 def point_at(base_url: str) -> None:
     """Aim this connector at a running fake Google server."""
 
-    global AUTHORIZE_URL, TOKEN_URL, REVOKE_URL, TOKENINFO_URL, GMAIL_API_BASE, oauth
+    global AUTHORIZE_URL, TOKEN_URL, REVOKE_URL, TOKENINFO_URL, GMAIL_API_BASE, PUBSUB_API_BASE, oauth
     AUTHORIZE_URL = f"{base_url}/authorize"
     TOKEN_URL = f"{base_url}/token"
     REVOKE_URL = f"{base_url}/revoke"
     TOKENINFO_URL = f"{base_url}/tokeninfo"
     GMAIL_API_BASE = base_url
+    PUBSUB_API_BASE = base_url
     oauth = _oauth_config()
 
 

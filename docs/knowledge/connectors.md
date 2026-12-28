@@ -31,7 +31,7 @@ A connector may import only [`backend/app/kit/`](../../backend/app/kit/__init__.
 
 ## What a connector would read and write
 
-Gmail reads the connected profile after sign-in. It declares no jobs yet, so mail sync is not built.
+Gmail reads the connected profile after sign-in. All Gmail calls go through one client that counts quota units per account, puts interactive calls ahead of syncs, retries 429 and quota errors, and maps Google errors onto the common error shape. It declares no jobs yet, so mail sync is not built.
 
 When a connector is added, the intended split is:
 
@@ -45,7 +45,7 @@ When a connector is added, the intended split is:
 
 ## Access a connector asks for
 
-Gmail asks for a name, a Google OAuth client ID, a client secret, access (read only, or read and write), labels to sync, backfill, a polling interval, and optional Pub/Sub fields. Only the client ID and client secret are required to start. The form schema includes the OAuth redirect URL to paste into Google Cloud Console. Read only requests `gmail.readonly`. Read and write requests `gmail.modify` and `gmail.send`. Connect uses `access_type=offline` and `prompt=consent`. After Google sign-in, the connection test reads the Gmail profile, stores the connected address, refuses a different address on the same integration, and fails if a requested scope was not granted. A refused reconnect keeps the first address and the first account's tokens, and `last_error` names both addresses or the missing scope. `GET /gmail-integration/{id}/account` returns the stored address. Mail sync is not built yet. See [`backend/app/connectors/gmail/`](../../backend/app/connectors/gmail/).
+Gmail asks for a name, a Google OAuth client ID, a client secret, access (read only, or read and write), labels to sync, backfill, a polling interval, and optional Pub/Sub fields. Only the client ID and client secret are required to start. The form schema includes the OAuth redirect URL to paste into Google Cloud Console. Read only requests `gmail.readonly`. Read and write requests `gmail.modify` and `gmail.send`. Connect uses `access_type=offline` and `prompt=consent`. After Google sign-in, the connection test reads the Gmail profile through the Gmail client, stores the connected address, returns the address and message count, refuses a different address on the same integration, and fails if a requested scope was not granted. When Pub/Sub fields are filled in, the test also checks the topic, the subscription, and that `gmail-api-push@system.gserviceaccount.com` may publish to the topic. A failed Pub/Sub check does not fail the integration: the result stays `ok` and carries a warning with a fix hint, and the connector polls. A refused reconnect keeps the first address and the first account's tokens, and `last_error` names both addresses or the missing scope. `GET /gmail-integration/{id}/account` returns the stored address. Mail sync is not built yet. See [`backend/app/connectors/gmail/`](../../backend/app/connectors/gmail/) and [`backend/app/connectors/gmail/README.md`](../../backend/app/connectors/gmail/README.md).
 
 The demo fake used in tests asks for an account name, an API token, and a region. Optional fields are notes, page size, enabled, labels, start date, and a mapping file. It does not call a third-party account. Its jobs copy fake provider messages into the record store and save a sync position. See [`backend/tests/fakes/connectors/demo/__init__.py`](../../backend/tests/fakes/connectors/demo/__init__.py).
 

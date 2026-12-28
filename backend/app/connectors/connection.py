@@ -43,7 +43,7 @@ class ConnectionProblem(BaseModel):
 
 
 class ConnectionTestResult(BaseModel):
-    model_config = ConfigDict(json_schema_extra={"examples": [{"ok": True}]})
+    model_config = ConfigDict(extra="allow", json_schema_extra={"examples": [{"ok": True}]})
 
     ok: bool = Field(description="True when the provider accepted the settings.", examples=[True])
     problems: list[ConnectionProblem] = Field(
@@ -51,8 +51,10 @@ class ConnectionTestResult(BaseModel):
     )
 
     def as_dict(self) -> dict[str, Any]:
+        payload = self.model_dump(exclude_none=True)
         if self.ok:
-            return {"ok": True}
+            payload.pop("problems", None)
+            return payload
         return {
             "ok": False,
             "problems": [problem.model_dump() for problem in self.problems],
@@ -81,7 +83,12 @@ def normalize_connection_result(
         )
 
     if payload.get("ok") is True:
-        return ConnectionTestResult(ok=True)
+        extra = {
+            key: value
+            for key, value in payload.items()
+            if key not in {"ok", "problems"} and _safe_success_value(key, value)
+        }
+        return ConnectionTestResult(ok=True, **extra)
 
     problems = _normalize_problems(payload.get("problems"), allowed_fields)
     if not problems:
@@ -144,6 +151,16 @@ def _normalize_problems(raw_problems: Any, allowed_fields: set[str]) -> list[Con
             )
         )
     return problems
+
+
+def _safe_success_value(key: str, value: Any) -> bool:
+    if key in {"email", "address"}:
+        return isinstance(value, str)
+    if key in {"messages_total", "messagesTotal"}:
+        return isinstance(value, int)
+    if key == "warnings":
+        return isinstance(value, list)
+    return False
 
 
 def _failed(*, field: str, message: str, hint: str) -> ConnectionTestResult:
