@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Any
+from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Path
 from starlette.requests import Request
 from starlette.routing import BaseRoute
 
-from app.auth.scopes import check_integration, require_connector
+from app.auth.scopes import CONNECTOR_SCOPE, check_integration, declare_scope, require_connector
 from app.connectors.registry import enabled_connectors
 from app.db import get_session_factory
 from app.errors import ApiError
@@ -36,6 +36,7 @@ def mount_connector_routers(app: FastAPI) -> None:
     unmount_connector_routers(app)
     insert_at = _fallback_index(app)
     mounted: list[BaseRoute] = []
+    lifespan = app.router.lifespan_context
     for connector in enabled_connectors():
         before = len(app.router.routes)
         prefix = f"/{connector.slug}-integration/{{integration_id}}"
@@ -44,13 +45,13 @@ def mount_connector_routers(app: FastAPI) -> None:
             records_router,
             prefix=prefix,
             dependencies=dependencies,
-            include_in_schema=False,
+            tags=[connector.name],
         )
         app.include_router(
             connector.router,
             prefix=prefix,
             dependencies=dependencies,
-            include_in_schema=False,
+            tags=[connector.name],
         )
         added = list(app.router.routes[before:])
         del app.router.routes[before:]
@@ -59,6 +60,9 @@ def mount_connector_routers(app: FastAPI) -> None:
         mounted.extend(added)
     for offset, route in enumerate(mounted):
         app.router.routes.insert(insert_at + offset, route)
+    # include_router wraps the lifespan once more on every call, and unmounting does not undo it.
+    app.router.lifespan_context = lifespan
+    app.openapi_schema = None  # the API description lists the routes that are mounted now
 
 
 def unmount_connector_routers(app: FastAPI) -> None:
@@ -87,8 +91,19 @@ def _fallback_index(app: FastAPI) -> int:
     return len(app.router.routes)
 
 
+# Text, not a UUID: a value that is not an id is answered with integration_not_found.
+IntegrationPathId = Annotated[
+    str,
+    Path(
+        description="The `id` of an integration of this connector, from `GET /api/integrations`.",
+        examples=["7c9e6679-7425-40de-944b-e07fc1f90ae7"],
+        json_schema_extra={"format": "uuid"},
+    ),
+]
+
+
 def _guard_for(slug: str) -> Callable[[Request, str], None]:
-    def guard(request: Request, integration_id: str) -> None:
+    def guard(request: Request, integration_id: IntegrationPathId) -> None:
         require_connector(request, slug)
         parsed_id = _parse_integration_id(integration_id)
         if parsed_id is None:
@@ -122,7 +137,7 @@ def _guard_for(slug: str) -> Callable[[Request, str], None]:
         )
         request.state.provider_client = ProviderClient(integration_id=integration.id)
 
-    return guard
+    return declare_scope(guard, CONNECTOR_SCOPE)
 
 
 async def _bind_vault(request: Request) -> None:

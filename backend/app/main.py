@@ -4,10 +4,12 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from importlib.metadata import version as package_version
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, FastAPI
+from fastapi import APIRouter, Depends, FastAPI, Query
+from fastapi import Path as FastAPIPath
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from pydantic import BaseModel, Field
 from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import Match
@@ -22,6 +24,7 @@ from app.call_log import router as call_log_router
 from app.connectors.mount import mount_connector_routers
 from app.connectors.registry import catalogue_entry, enabled_connectors, get_enabled, load_registry
 from app.db import configure_engine, database_reachable, dispose_engine, upgrade_to_head
+from app.endpoint_docs import endpoint_docs
 from app.errors import ApiError, ErrorBody, install_error_handlers
 from app.idempotency import IdempotencyMiddleware, install_idempotency
 from app.idempotency import start_retention as start_idempotency_retention
@@ -29,7 +32,9 @@ from app.integrations import delete as _integration_delete  # noqa: F401  # regi
 from app.integrations.routes import router as integrations_router
 from app.jobs import start_worker, stop_worker, worker_running
 from app.logging import configure_logging
-from app.pagination import ListPage, PageParams, paginate_items
+from app.oauth import CONNECTED_PAGE
+from app.openapi import install_api_docs
+from app.pagination import ListPage, PageOf, PageParams, paginate_items
 from app.request_id import RequestIdMiddleware
 from app.security_headers import security_middleware
 from app.settings import load_settings
@@ -65,8 +70,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(
     title="Universal Connectors",
     lifespan=lifespan,
+    docs_url=None,  # install_api_docs serves both pages without a CDN
+    redoc_url=None,
     responses={"default": {"model": ErrorBody, "description": "Any error"}},
 )
+install_api_docs(app)
 app.add_middleware(IdempotencyMiddleware)
 app.middleware("http")(auth_middleware)
 app.middleware("http")(security_middleware)
@@ -82,12 +90,83 @@ api_router.include_router(call_log_router)
 api_router.include_router(integrations_router)
 
 
-@api_router.get("/oauth/callback")
+class HealthOut(BaseModel):
+    status: Literal["ok", "error"] = Field(description="`ok` when the database answers.", examples=["ok"])
+    version: str = Field(description="The installed version.", examples=["0.1.0"])
+    database: bool = Field(description="True when the database answers.", examples=[True])
+    worker: bool = Field(description="True when background jobs, such as syncs, are being run.", examples=[True])
+
+
+class ConnectorOut(BaseModel):
+    slug: str = Field(
+        description="The id of the connector: `connector_slug` of an integration, and the start of its paths,"
+        " `/{slug}-integration/`.",
+        examples=["mailbox"],
+    )
+    name: str = Field(description="The name to show to a person.", examples=["Mailbox"])
+    description: str = Field(description="What the connector connects to.", examples=["A made-up mail provider."])
+    icon: str = Field(description="The name of the icon in the web app.", examples=["mailbox"])
+    form_schema: dict[str, Any] = Field(
+        description="JSON Schema of the `settings` object of an integration. `required` lists what must be sent."
+        " `x-ui` of a field has its label, help, type and options, and `secret` when the value is a secret."
+        " `x-ui.redirect_url` of an OAuth connector is the address to register at the provider.",
+        examples=[
+            {
+                "type": "object",
+                "required": ["api_token"],
+                "properties": {
+                    "api_token": {
+                        "type": "string",
+                        "title": "API token",
+                        "description": "A token from the provider.",
+                        "x-ui": {
+                            "label": "API token",
+                            "help": "A token from the provider.",
+                            "type": "secret",
+                            "required": True,
+                            "secret": True,
+                        },
+                    }
+                },
+            }
+        ],
+    )
+
+
+@api_router.get(
+    "/oauth/callback",
+    response_class=HTMLResponse,
+    tags=["System"],
+    **endpoint_docs(
+        summary="Finish an account connection",
+        what="The address the provider sends the browser back to after a person allowed or refused access. It"
+        " stores the access token, tests the connection and answers with a small web page.",
+        when="Do not call it yourself. Call `POST /api/integrations/{integration_id}/connect` and open the"
+        " `authorization_url` it returns in a browser. The provider then calls this address.",
+        side_effects="Uses up the `state`, asks the provider for tokens, stores them encrypted, and moves the"
+        " integration to `active` or `error`. The page says `Connected` or `Could not connect`; both are 200.",
+        errors={"invalid_request": "`state` is missing, changed, expired, used before, or belongs to another user."},
+        response_description="A web page that says whether the account was connected.",
+        response_example=CONNECTED_PAGE,
+    ),
+)
 def oauth_callback(
     request: Request,
-    state: str | None = None,
-    code: str | None = None,
-    error: str | None = None,
+    state: Annotated[
+        str | None,
+        Query(
+            description="The signed value from the authorization URL. It works once, for 10 minutes. Required.",
+            examples=["made-up-nonce.made-up-signature"],
+        ),
+    ] = None,
+    code: Annotated[
+        str | None,
+        Query(description="The code from the provider. Left out when access was refused.", examples=["made-up-code"]),
+    ] = None,
+    error: Annotated[
+        str | None,
+        Query(description="The reason from the provider when access was refused.", examples=["access_denied"]),
+    ] = None,
 ) -> HTMLResponse:
     from app.auth.service import load_session
     from app.oauth import finish_callback
@@ -102,7 +181,31 @@ def oauth_callback(
     return HTMLResponse(page)
 
 
-@api_router.get("/health")
+HEALTH_DOCS = endpoint_docs(
+    summary="Check the health",
+    what="Says whether this install works: the database, the job worker and the version.",
+    when="Use it to monitor the install, or to find out why other calls fail.",
+    side_effects="None. It only reads.",
+    response=HealthOut,
+    response_description="The database answers.",
+)
+HEALTH_DOCS["responses"][503] = {
+    "model": HealthOut,
+    "description": "The database does not answer. The body has the usual fields and is not an error body.",
+    "content": {
+        "application/json": {
+            "examples": {
+                "database_down": {
+                    "summary": "The database is down",
+                    "value": {"status": "error", "version": "0.1.0", "database": False, "worker": True},
+                }
+            }
+        }
+    },
+}
+
+
+@api_router.get("/health", tags=["System"], **HEALTH_DOCS)
 def health() -> JSONResponse:
     reachable = database_reachable()
     payload = {
@@ -114,7 +217,18 @@ def health() -> JSONResponse:
     return JSONResponse(payload, status_code=200 if reachable else 503)
 
 
-@api_router.get("/connectors", dependencies=[Depends(require_permission("read"))])
+@api_router.get(
+    "/connectors",
+    dependencies=[Depends(require_permission("read"))],
+    tags=["Connectors"],
+    **endpoint_docs(
+        summary="List connectors",
+        what="Returns the connectors of this install by name, each with the form that an integration must fill in.",
+        when="Use it first, to see what can be connected and which `settings` to send to `POST /api/integrations`.",
+        side_effects="None. It only reads.",
+        response=PageOf[ConnectorOut],
+    ),
+)
 def list_connectors(page: PageParams) -> ListPage:
     """Return the enabled connectors by name."""
 
@@ -126,8 +240,24 @@ def list_connectors(page: PageParams) -> ListPage:
     )
 
 
-@api_router.get("/connectors/{slug}", dependencies=[Depends(require_permission("read"))])
-def connector_detail(slug: str) -> dict[str, Any]:
+@api_router.get(
+    "/connectors/{slug}",
+    dependencies=[Depends(require_permission("read"))],
+    tags=["Connectors"],
+    **endpoint_docs(
+        summary="Read one connector",
+        what="Returns one connector with the form that an integration must fill in.",
+        when="Use it when you know the slug and need to know which `settings` the connector takes.",
+        side_effects="None. It only reads.",
+        errors={"connector_not_found": "No enabled connector has this slug."},
+        response=ConnectorOut,
+    ),
+)
+def connector_detail(
+    slug: Annotated[
+        str, FastAPIPath(description="The `slug` of the connector, from `GET /api/connectors`.", examples=["mailbox"])
+    ],
+) -> dict[str, Any]:
     connector = get_enabled(slug)
     if connector is None:
         raise ApiError("connector_not_found")

@@ -15,7 +15,7 @@ from typing import Any
 from fastapi import FastAPI
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
@@ -166,17 +166,36 @@ _STATUS_PHRASES = {status.phrase for status in HTTPStatus}
 
 
 class ErrorDetail(BaseModel):
-    code: str
-    message: str
-    hint: str
-    details: Any
-    request_id: str
+    code: str = Field(
+        description="A fixed word for this error. Decide by this field.",
+        examples=["scope_missing"],
+        json_schema_extra={"enum": [*sorted(ERROR_CODES)]},
+    )
+    message: str = Field(
+        description="What went wrong, for a person.", examples=["The API key is missing the scope manage."]
+    )
+    hint: str = Field(
+        description="What to do next.",
+        examples=["Use an API key that has the scope in details.missing_scope, or ask an admin to create one."],
+    )
+    details: Any = Field(
+        description="More data when the code has any, otherwise null. For `validation_failed` a list of"
+        " `{field, message}`. For `scope_missing` an object `{missing_scope}`. For an unknown record field an"
+        " object `{allowed_fields}`.",
+        examples=[{"missing_scope": "manage"}],
+        json_schema_extra={"type": ["object", "array", "string", "number", "boolean", "null"]},
+    )
+    request_id: str = Field(
+        description="The id of this call, the same as the `X-Request-Id` header. Give it to the admin when you"
+        " report a problem.",
+        examples=["0b0f5c1e-6b8e-4a53-9d43-3f1f6a2b7c8d"],
+    )
 
 
 class ErrorBody(BaseModel):
     """The body of every error, for the API description."""
 
-    error: ErrorDetail
+    error: ErrorDetail = Field(description="What went wrong and what to do next.")
 
 
 class ApiError(Exception):

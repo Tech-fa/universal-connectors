@@ -35,7 +35,7 @@ These API calls work without a session or an API key. See [`backend/app/auth/mid
 - `POST /api/auth/setup` — only while no user exists.
 - `GET /api/oauth/callback` — the provider returns the browser here. The signed `state` is the proof. A signed-in session is not required.
 
-API docs at `/docs`, `/redoc`, and `/openapi.json` are outside `/api`, so they open without a session. See [`backend/app/main.py`](../../backend/app/main.py).
+API docs at `/docs`, `/redoc`, and `/openapi.json` are outside `/api`, so they open without a session. See [API documentation](api-docs.md).
 
 The server also returns the Vue page without checking the cookie. The Vue router then sends a visitor who is not signed in to setup or sign-in. See [`frontend/src/router/index.ts`](../../frontend/src/router/index.ts).
 
