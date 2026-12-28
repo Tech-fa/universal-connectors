@@ -3,6 +3,7 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
+from app import idempotency as idempotency_models  # noqa: F401
 from app import vault as vault_models  # noqa: F401
 from app.api_keys import models as api_key_models  # noqa: F401
 from app.auth import models as auth_models  # noqa: F401

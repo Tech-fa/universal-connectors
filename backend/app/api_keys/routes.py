@@ -19,6 +19,7 @@ from app.api_keys.service import (
 )
 from app.auth.scopes import check_all_integrations, check_permission, current_user_id
 from app.db import get_session_factory
+from app.idempotency import refuse_idempotency_key, require_idempotency
 from app.pagination import ListPage, PageParams, paginate
 
 
@@ -63,7 +64,7 @@ def list_keys(request: Request, page: PageParams) -> ListPage:
         )
 
 
-@router.post("", status_code=201)
+@router.post("", status_code=201, dependencies=[Depends(refuse_idempotency_key)])
 def create_key(body: CreateKeyRequest, request: Request) -> dict[str, Any]:
     db = get_session_factory()()
     try:
@@ -95,7 +96,7 @@ def get_key(key_id: UUID, request: Request) -> dict[str, Any]:
         db.close()
 
 
-@router.post("/{key_id}/revoke")
+@router.post("/{key_id}/revoke", dependencies=[Depends(require_idempotency)])
 def revoke_key(key_id: UUID, request: Request) -> dict[str, Any]:
     db = get_session_factory()()
     try:
@@ -110,7 +111,7 @@ def revoke_key(key_id: UUID, request: Request) -> dict[str, Any]:
         db.close()
 
 
-@router.post("/{key_id}/rotate")
+@router.post("/{key_id}/rotate", dependencies=[Depends(refuse_idempotency_key)])
 def rotate_key(key_id: UUID, body: RotateKeyRequest, request: Request) -> dict[str, Any]:
     db = get_session_factory()()
     try:

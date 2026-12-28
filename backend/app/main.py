@@ -30,6 +30,8 @@ from app.connectors.mount import mount_connector_routers
 from app.connectors.registry import catalogue_entry, enabled_connectors, get_enabled, load_registry
 from app.db import configure_engine, database_reachable, dispose_engine, upgrade_to_head
 from app.errors import ApiError, ErrorBody, install_error_handlers
+from app.idempotency import IdempotencyMiddleware, install_idempotency, require_idempotency
+from app.idempotency import start_retention as start_idempotency_retention
 from app.integrations.store import save_integration, test_saved_integration
 from app.jobs import start_worker, stop_worker, worker_running
 from app.pagination import ListPage, PageParams, paginate_items
@@ -54,6 +56,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     sync_resource_schemas()
     mount_connector_routers(app)
     start_retention()
+    start_idempotency_retention()
     start_worker()
     try:
         yield
@@ -67,12 +70,14 @@ app = FastAPI(
     lifespan=lifespan,
     responses={"default": {"model": ErrorBody, "description": "Any error"}},
 )
+app.add_middleware(IdempotencyMiddleware)
 app.middleware("http")(auth_middleware)
 app.middleware("http")(security_middleware)
 # The last one added is the outermost.
 app.add_middleware(CallLogMiddleware)
 app.add_middleware(RequestIdMiddleware)
 install_error_handlers(app)
+install_idempotency(app)
 api_router = APIRouter(prefix="/api")
 api_router.include_router(auth_router)
 api_router.include_router(api_keys_router)
@@ -116,7 +121,10 @@ class IntegrationSaveRequest(BaseModel):
     settings: dict[str, Any] = Field(default_factory=dict)
 
 
-@api_router.post("/integrations", dependencies=[Depends(require_permission("manage"))])
+@api_router.post(
+    "/integrations",
+    dependencies=[Depends(require_permission("manage")), Depends(require_idempotency)],
+)
 def create_integration(body: IntegrationSaveRequest, request: Request) -> dict[str, Any]:
     check_new_integration(request, body.connector_slug)
     integration, result = save_integration(body.connector_slug, body.settings)
@@ -132,7 +140,7 @@ def create_integration(body: IntegrationSaveRequest, request: Request) -> dict[s
 
 @api_router.post(
     "/integrations/{integration_id}/test",
-    dependencies=[Depends(require_integration("manage"))],
+    dependencies=[Depends(require_integration("manage")), Depends(require_idempotency)],
 )
 def test_integration(integration_id: UUID) -> dict[str, Any]:
     return test_saved_integration(integration_id)

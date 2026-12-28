@@ -1,7 +1,7 @@
 """Connector kit: the only core surface connectors may import."""
 
 from app.connectors.base import ConnectorJob, FilterableField, ResourceType, ui_field
-from app.kit import errors, http, jobs, oauth, store, vault
+from app.kit import errors, http, idempotency, jobs, oauth, store, vault
 from app.kit.context import (
     ConnectorIntegration,
     ProviderClient,
@@ -9,6 +9,7 @@ from app.kit.context import (
     get_connector_settings,
     get_provider_client,
 )
+from app.kit.idempotency import require_idempotency
 
 http_client = http
 
@@ -24,8 +25,10 @@ __all__ = [
     "get_provider_client",
     "http",
     "http_client",
+    "idempotency",
     "jobs",
     "oauth",
+    "require_idempotency",
     "store",
     "ui_field",
     "vault",

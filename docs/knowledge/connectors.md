@@ -23,6 +23,7 @@ A connector may import only [`backend/app/kit/`](../../backend/app/kit/__init__.
 | `store` | Raises "filled by a later ticket". See [`backend/app/kit/store.py`](../../backend/app/kit/store.py). |
 | `oauth` | Raises "filled by a later ticket". See [`backend/app/kit/oauth.py`](../../backend/app/kit/oauth.py). |
 | `errors` | Shared error types a connector can raise. See [`backend/app/kit/errors.py`](../../backend/app/kit/errors.py). |
+| `require_idempotency` | Route dependency that honours `Idempotency-Key` on a write. See [`backend/app/idempotency.py`](../../backend/app/idempotency.py) and [Idempotency-Key](idempotency.md). |
 
 ## What a connector would read and write
 

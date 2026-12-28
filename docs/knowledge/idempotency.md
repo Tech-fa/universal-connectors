@@ -1,0 +1,36 @@
+# Idempotency-Key
+
+A write that accepts `Idempotency-Key` can be retried. The same caller, method, path, key and body within 24 hours get the first answer, and the work runs once. See [`backend/app/idempotency.py`](../../backend/app/idempotency.py).
+
+The header is optional. A write without it runs every time.
+
+## Who the key belongs to
+
+A key belongs to the caller, the HTTP method and the path. Two callers may use the same key text. An API key is one caller. A signed-in admin is one caller. The path has no query string.
+
+The body is hashed as the raw bytes that arrived. A different body with the same key is 409 `idempotency_key_reused`. While the first request is still running, a second copy is 409 `idempotency_in_progress`. See [Errors](api-responses.md#codes).
+
+## What is stored
+
+The process stores the key, the body hash, and the answer for 24 hours. The stored answer is the status, the body and the content type. A replay returns that status and body. The replay still gets its own `X-Request-Id`.
+
+An answer with status 500 or higher is not stored, so the caller can retry and the work can run.
+
+A daily job deletes rows older than 24 hours. A key used after that runs as a new request. See [What runs by itself](background.md).
+
+## Which writes accept the header
+
+A write accepts the header when its route depends on `require_idempotency`. Core routes and connector routes use the same dependency. A connector imports it from [`backend/app/kit/`](../../backend/app/kit/__init__.py).
+
+These management writes accept it:
+
+- `POST /api/integrations`
+- `POST /api/integrations/{id}/test`
+- `POST /api/keys/{id}/revoke`
+
+These writes return a secret, so they refuse the header with 400 `invalid_request` and do not store an answer:
+
+- `POST /api/keys`
+- `POST /api/keys/{id}/rotate`
+
+The test fake connector has `POST /demo-integration/{integration_id}/send`, which accepts the header. This install ships no connector of its own. See [Connectors](connectors.md).
