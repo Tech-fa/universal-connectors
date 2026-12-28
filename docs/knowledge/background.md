@@ -23,13 +23,25 @@ On start, and after a worker error, any job still marked running is put back to 
 
 There are three built-in job types, `test`, `call_log.retention` and `idempotency.retention`. `test` copies the payload, optionally sleeps, and sets `ran` to true. See [`backend/app/jobs/handlers.py`](../../backend/app/jobs/handlers.py). An unknown type is marked failed.
 
+Each enabled connector job is also registered with the worker. See [`backend/app/jobs/connector_jobs.py`](../../backend/app/jobs/connector_jobs.py) and [`backend/app/connectors/registry.py`](../../backend/app/connectors/registry.py).
+
 If the handler raises, the job is marked failed and the error text is stored, with secrets replaced by `[redacted]`. If the result cannot be saved, the job is marked failed with the error type. If the database is down while saving, the worker retries until the database answers or the process is stopping. See [`backend/app/jobs/worker.py`](../../backend/app/jobs/worker.py) and [Logs](logs.md).
 
-`enqueue` writes a queued job. `schedule` in [`backend/app/jobs/queue.py`](../../backend/app/jobs/queue.py) is the same write with a chosen `run_at`. Connector code is meant to call `kit.jobs.enqueue`. `kit.jobs.schedule` is not filled in yet and raises an error. See [`backend/app/kit/jobs.py`](../../backend/app/kit/jobs.py).
+`enqueue` writes a queued job. `schedule` in [`backend/app/jobs/queue.py`](../../backend/app/jobs/queue.py) is the same write with a chosen `run_at`. Connector code calls `kit.jobs.enqueue` or `kit.jobs.schedule`. See [`backend/app/kit/jobs.py`](../../backend/app/kit/jobs.py).
 
 `call_log.retention` and `idempotency.retention` are the repeating jobs. Each run first queues the next one for a day later, then deletes old rows. `call_log.retention` deletes [API call log](call-log.md) rows older than `CALL_LOG_RETENTION_DAYS`. `idempotency.retention` deletes [Idempotency-Key](idempotency.md) rows older than 24 hours. If the next run could not be queued because the database was down, the runs continue after the next start. See [`backend/app/call_log/retention.py`](../../backend/app/call_log/retention.py) and [`backend/app/idempotency.py`](../../backend/app/idempotency.py). There is no cron.
 
-Connector job handlers are loaded into the registry, but they are not registered with the worker. See [`backend/app/connectors/registry.py`](../../backend/app/connectors/registry.py) and [`backend/app/jobs/handlers.py`](../../backend/app/jobs/handlers.py).
+## Connector jobs
+
+A connector declares each job with a kind (`backfill`, `incremental`, or `subscription_renewal`), an optional resource, and a schedule, a trigger, or both. A schedule is a duration such as `15m` or `1h`, or a number of seconds. See [`backend/app/connectors/base.py`](../../backend/app/connectors/base.py).
+
+The worker queues a scheduled job when its interval has passed since the last finished run, or since the integration was last updated if it has never run. Jobs run for `active` integrations, and for integrations in `error` so they can recover. A paused, draft, connecting, or disconnected integration does not start jobs. Only one run of each job type is queued or running for an integration at a time. See [`backend/app/jobs/connector_jobs.py`](../../backend/app/jobs/connector_jobs.py).
+
+Each try is a row in `sync_runs`: start, end, status, records added, updated and deleted, and the error. A failed try retries with waits of 1, 2, 4 and 8 minutes, at most 5 tries. After the fifth failure the integration moves to `error` with the reason. A provider rate limit (`RateLimitError` with a retry time) pauses that integration's jobs until that time. See [Statuses](statuses.md).
+
+The sync position for an integration and resource lives in `sync_state`. A connector reads and writes it with `kit.jobs.get_position` and `kit.jobs.save_position`, and must save it only after the records for that page are written. `kit.jobs.commit_progress` writes records and the position in one transaction. A full resync marks stored records the job did not see as deleted. See [`backend/app/kit/jobs.py`](../../backend/app/kit/jobs.py) and [Stored records](records.md).
+
+`POST /api/integrations/{id}/sync` with `{resource, mode}` starts a run now. `mode` is `incremental` or `full`. The call needs `manage` and answers 202 with the run id. See [Integrations](integrations.md).
 
 ## Other automatic checks
 

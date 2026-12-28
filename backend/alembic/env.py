@@ -11,6 +11,7 @@ from app.call_log import models as call_log_models  # noqa: F401
 from app.db import Base, sqlalchemy_database_url
 from app.integrations import models as integration_models  # noqa: F401
 from app.jobs import models as job_models  # noqa: F401
+from app.jobs.models import SyncRun, SyncState  # noqa: F401
 from app.settings import load_settings
 from app.store import models as store_models  # noqa: F401
 

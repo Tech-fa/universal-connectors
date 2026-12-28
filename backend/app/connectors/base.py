@@ -29,6 +29,9 @@ JobHandler = Callable[[dict[str, Any]], dict[str, Any] | None]
 FILTERABLE_FIELD_TYPES = ("string", "number", "boolean", "datetime", "string list")
 JSON_PATH = re.compile(r"^\$?(?:\.)?[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*$")
 RESOURCE_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]*$")
+JOB_KINDS = ("backfill", "incremental", "subscription_renewal")
+SCHEDULE_PATTERN = re.compile(r"^(\d+)(s|m|h|d)$")
+SCHEDULE_UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
 
 
 @dataclass(frozen=True)
@@ -52,10 +55,38 @@ class ResourceType:
 
 @dataclass(frozen=True)
 class ConnectorJob:
-    """Named job handler owned by a connector."""
+    """Named job handler owned by a connector.
+
+    A job needs a schedule, a trigger, or both. ``kind`` is backfill, incremental,
+    or subscription_renewal. ``resource`` names the stored resource the job syncs.
+    """
 
     type: str
     handler: JobHandler
+    kind: str = "incremental"
+    resource: str | None = None
+    schedule: str | int | None = None
+    trigger: str | None = None
+
+
+def parse_schedule(schedule: str | int | None) -> int | None:
+    """Return a schedule interval in seconds, or None when the job has no schedule."""
+
+    if schedule is None:
+        return None
+    if isinstance(schedule, bool) or not isinstance(schedule, (int, str)):
+        raise ValueError("schedule must be a positive number of seconds or a duration such as 15m")
+    if isinstance(schedule, int):
+        if schedule <= 0:
+            raise ValueError("schedule must be a positive number of seconds")
+        return schedule
+    match = SCHEDULE_PATTERN.fullmatch(schedule.strip())
+    if match is None:
+        raise ValueError("schedule must be a duration such as 30s, 15m, 1h or 1d")
+    amount = int(match.group(1))
+    if amount <= 0:
+        raise ValueError("schedule must be a positive duration")
+    return amount * SCHEDULE_UNITS[match.group(2)]
 
 
 def ui_field(
@@ -191,11 +222,30 @@ def declaration_problems(module: Any) -> list[str]:
         problems.append("router is missing")
 
     jobs = getattr(module, "jobs", None)
+    resource_names = {
+        item.name
+        for item in (resource_types or [])
+        if isinstance(item, ResourceType) and item.name
+    }
     if jobs is None:
         problems.append("jobs are missing")
     else:
         for job in jobs:
             if not isinstance(job, ConnectorJob) or not job.type or not callable(job.handler):
+                problems.append("jobs are invalid")
+                break
+            if job.kind not in JOB_KINDS:
+                problems.append("jobs are invalid")
+                break
+            if job.schedule is None and not job.trigger:
+                problems.append("jobs need a schedule or a trigger")
+                break
+            try:
+                parse_schedule(job.schedule)
+            except ValueError:
+                problems.append("jobs are invalid")
+                break
+            if job.resource is not None and job.resource not in resource_names:
                 problems.append("jobs are invalid")
                 break
 

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+
 
 class ConnectorError(Exception):
     """Base error for connector failures."""
@@ -13,6 +15,19 @@ class AuthError(ConnectorError):
 
 class RetryableError(ConnectorError):
     """Raised when the connector should retry the operation."""
+
+
+class RateLimitError(RetryableError):
+    """Raised when the provider asks the integration to wait before calling again."""
+
+    def __init__(
+        self,
+        message: str = "The provider rate-limited the request.",
+        *,
+        retry_at: datetime,
+    ) -> None:
+        super().__init__(message)
+        self.retry_at = retry_at
 
 
 class PermanentError(ConnectorError):

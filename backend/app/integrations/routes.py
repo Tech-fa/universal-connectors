@@ -4,6 +4,7 @@ from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import Select, select
 
@@ -19,6 +20,7 @@ from app.integrations.store import (
     test_saved_integration,
     update_integration,
 )
+from app.jobs.connector_jobs import start_sync
 from app.logging import set_integration_id
 from app.pagination import ListPage, PageParams, paginate
 
@@ -59,6 +61,11 @@ class IntegrationPatchRequest(BaseModel):
     settings: dict[str, Any] | None = None
     connector_slug: str | None = None
     draft: bool = False
+
+
+class IntegrationSyncRequest(BaseModel):
+    resource: str
+    mode: str
 
 
 @router.get("", dependencies=[Depends(require_permission("read"))])
@@ -129,6 +136,16 @@ def change_integration(integration_id: UUID, body: IntegrationPatchRequest) -> d
 def test_integration(integration_id: UUID) -> dict[str, Any]:
     set_integration_id(str(integration_id))
     return test_saved_integration(integration_id)
+
+
+@router.post(
+    "/{integration_id}/sync",
+    dependencies=[Depends(require_integration("manage")), Depends(require_idempotency)],
+)
+def sync_integration(integration_id: UUID, body: IntegrationSyncRequest) -> JSONResponse:
+    set_integration_id(str(integration_id))
+    run = start_sync(integration_id, body.resource, body.mode)
+    return JSONResponse({"run_id": str(run.id)}, status_code=202)
 
 
 @router.post(
