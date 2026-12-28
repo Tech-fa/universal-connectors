@@ -4,7 +4,7 @@ Secret form fields and named vault values, including OAuth access tokens, refres
 
 ## Envelope encryption
 
-Each integration has one random 32-byte data key. Secret values for that integration are encrypted with AES-256-GCM using that data key. The data key is encrypted with the first key in `MASTER_KEYS`. The wrapped data key is stored with a short fingerprint of the master key that wrapped it. The master key itself is never stored.
+Each integration has one random 32-byte data key. Secret values for that integration are encrypted with AES-256-GCM using that data key. The data key is encrypted with the first key in `MASTER_KEYS`. The wrapped data key is stored with a short fingerprint of the master key that wrapped it. The master key itself is never stored. Deleting the integration deletes its secrets and its data key. See [Integrations](integrations.md).
 
 The integration id is bound as associated data on both the data key and each secret. Ciphertext copied onto another integration does not decrypt.
 

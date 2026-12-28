@@ -25,6 +25,7 @@ from app.db import configure_engine, database_reachable, dispose_engine, upgrade
 from app.errors import ApiError, ErrorBody, install_error_handlers
 from app.idempotency import IdempotencyMiddleware, install_idempotency
 from app.idempotency import start_retention as start_idempotency_retention
+from app.integrations import delete as _integration_delete  # noqa: F401  # registers the delete job
 from app.integrations.routes import router as integrations_router
 from app.jobs import start_worker, stop_worker, worker_running
 from app.logging import configure_logging

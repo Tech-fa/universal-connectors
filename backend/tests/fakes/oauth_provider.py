@@ -19,6 +19,8 @@ class FakeOAuthProvider:
     def __init__(self) -> None:
         self.authorize_calls = 0
         self.token_calls = 0
+        self.revoke_calls = 0
+        self.stop_calls = 0
         self.token_grants: list[str] = []
         self.reject_refresh = False
         self.temporary_refresh_failures = 0
@@ -42,6 +44,10 @@ class FakeOAuthProvider:
     @property
     def revoke_url(self) -> str:
         return f"{self.base_url}/revoke"
+
+    @property
+    def stop_url(self) -> str:
+        return f"{self.base_url}/stop"
 
     def start(self) -> FakeOAuthProvider:
         provider = self
@@ -73,6 +79,13 @@ class FakeOAuthProvider:
                 body = self.rfile.read(length).decode("utf-8")
                 form = {key: values[0] for key, values in parse_qs(body).items()}
                 if parsed.path == "/revoke":
+                    with provider._lock:
+                        provider.revoke_calls += 1
+                    self._json(200, {"ok": True})
+                    return
+                if parsed.path == "/stop":
+                    with provider._lock:
+                        provider.stop_calls += 1
                     self._json(200, {"ok": True})
                     return
                 if parsed.path != "/token":
