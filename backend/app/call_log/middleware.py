@@ -13,6 +13,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from app.api_keys.service import PREFIX_LENGTH, SECRET_LENGTH
 from app.auth.middleware import INTEGRATION_PATH
 from app.call_log.models import MAX_METHOD_LENGTH, MAX_REQUEST_ID_LENGTH, ApiCall
 from app.db import get_session_factory
@@ -26,8 +27,12 @@ _INTEGRATION_ID = re.compile(
     r"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:/|$)",
     re.IGNORECASE,
 )
-# A key can end up in the path or the request id by mistake.
-_KEY = re.compile(r"ck_[A-Za-z0-9_-]+")
+# A key can end up in the path or the request id by mistake. A whole key is found anywhere, a part
+# of one only at the start of a word, so that "callback_42" or "stock_items" is left alone.
+_KEY = re.compile(
+    rf"ck_[A-Za-z0-9_-]{{{PREFIX_LENGTH}}}_[A-Za-z0-9_-]{{{SECRET_LENGTH},}}"
+    r"|(?<![A-Za-z0-9])ck_[A-Za-z0-9_-]+"
+)
 
 logger = logging.getLogger(__name__)
 

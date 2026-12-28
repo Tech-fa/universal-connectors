@@ -147,6 +147,21 @@ def test_request_id_and_path_hold_no_credentials(api: KeyApi) -> None:
     [row] = rows(api, "path LIKE '/api/keys/%%'")
     assert row["path"] == "/api/keys/ck_[redacted]"
 
+    # A key is also found inside other text, and a cut-off key is still redacted.
+    for sent, logged in (
+        (f"/api/x/2F{key['key']}", "/api/x/2Fck_[redacted]"),
+        (f"/api/x/{key['key'][:-4]}", "/api/x/ck_[redacted]"),
+    ):
+        api.anonymous.get(sent, headers={**headers, "X-Request-Id": "in-path"})
+        assert rows(api, "request_id = 'in-path'")[-1]["path"] == logged
+
+
+def test_text_that_only_looks_like_a_key_is_kept(api: KeyApi) -> None:
+    headers = {**bearer(api.create_key()), "X-Request-Id": "callback_42"}
+    api.anonymous.get("/api/stock_items/track_7", headers=headers)
+    [row] = rows(api, "request_id = 'callback_42'")
+    assert row["path"] == "/api/stock_items/track_7"
+
 
 def test_call_succeeds_when_the_log_cannot_be_written(api: KeyApi) -> None:
     headers = bearer(api.create_key())
