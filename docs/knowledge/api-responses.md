@@ -55,6 +55,7 @@ If an error `message`, `hint` or `details` contains a secret that this request d
 | `idempotency_key_reused` | 409 | The same Idempotency-Key was sent with a different body. |
 | `idempotency_in_progress` | 409 | A request with this Idempotency-Key is still running. |
 | `integration_paused` | 409 | The integration is paused. |
+| `integration_not_ready` | 409 | The integration is a draft or is waiting for OAuth consent. |
 | `integration_disconnected` | 409 | The integration is disconnected. |
 | `setup_already_complete` | 409 | The first admin already exists. |
 | `validation_failed` | 422 | Fields are missing or have the wrong type. |

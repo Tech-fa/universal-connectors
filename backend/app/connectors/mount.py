@@ -22,6 +22,8 @@ from app.vault import decrypt_integration_settings
 
 MOUNT_MARK = "connector_mount"
 BLOCKED_STATUSES = {
+    "draft": "integration_not_ready",
+    "connecting": "integration_not_ready",
     "paused": "integration_paused",
     "disconnected": "integration_disconnected",
 }

@@ -40,13 +40,18 @@ The last result is stored on the integration as `last_test`. See [`backend/app/i
 
 ## Integrations
 
-An integration row uses a status. See [`backend/app/integrations/models.py`](../../backend/app/integrations/models.py) and [`backend/app/connectors/mount.py`](../../backend/app/connectors/mount.py).
+An integration row uses one status. Only `set_status` changes it. Each change writes a row in `integration_status_history` with the old status, the new status, the time, the reason, and a fix hint. A move that is not allowed is refused and writes no row. See [`backend/app/integrations/status.py`](../../backend/app/integrations/status.py), [`backend/app/integrations/models.py`](../../backend/app/integrations/models.py), [`backend/alembic/versions/0012_integration_status_history.py`](../../backend/alembic/versions/0012_integration_status_history.py), and [`backend/app/connectors/mount.py`](../../backend/app/connectors/mount.py).
 
 | Status | Meaning |
 | --- | --- |
-| `active` | The integration can be used. New saves start in this status. |
-| `paused` | Connector calls for this integration return 409 `integration_paused`. |
-| `disconnected` | Connector calls for this integration return 409 `integration_disconnected`. |
+| `draft` | The form is incomplete. Connector calls return 409 `integration_not_ready`. |
+| `connecting` | The connector uses OAuth and the integration has no access token yet. Connector calls return 409 `integration_not_ready`. |
+| `active` | The integration can be used. A submit whose connection test passes ends here. |
+| `paused` | A user paused it. Connector calls return 409 `integration_paused`. |
+| `error` | The last connection test failed. `last_error` holds the reason. Connector calls still run, so the integration can recover. |
+| `disconnected` | The provider revoked access. Connector calls return 409 `integration_disconnected`. |
+
+After a submit: `connecting` when the connector uses OAuth and has no token, `active` when the test passes, and `error` when it fails. `POST /api/integrations/{id}/pause` moves `active` or `error` to `paused`. `POST /api/integrations/{id}/resume` moves `paused` to `active`.
 
 ## Connectors
 
