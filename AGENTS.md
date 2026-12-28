@@ -17,6 +17,7 @@ How the product behaves is in [docs/knowledge/](docs/knowledge/README.md).
 - `backend/app/openapi_integration.py` — `/{slug}-integration/{id}/openapi.json` and `/docs` for one integration, cut out of the full document, with curl commands in `x-codeSamples`.
 - `backend/app/agent_guide.py` — builds `/llms.txt` and `/docs/agents.md` from the OpenAPI document. A connector adds workflows as steps that name operation ids.
 - `backend/app/endpoint_docs.py` — `endpoint_docs(...)`, the rest of a route's documentation. The kit exposes it.
+- `backend/app/first_run.py` — the first-run checklist: `GET /api/first-run`, `POST /api/first-run/dismiss`, and the one-row `first_run` table.
 - `backend/app/idempotency.py` — `Idempotency-Key` store, the `require_idempotency` dependency, and the daily clean-up of rows older than 24 hours. The kit exposes the dependency as `require_idempotency`.
 - `backend/app/request_id.py` — the outermost middleware. It sets `request.state.request_id` and the `X-Request-Id` response header.
 - `backend/app/logging.py` — JSON logs on stdout, request/integration/job ids, and the secret redaction filter.

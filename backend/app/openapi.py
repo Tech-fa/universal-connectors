@@ -86,7 +86,7 @@ TAGS = {
     "Call log": "What was called, by which key, and how it was answered.",
     "API keys": "Create and manage API keys. For a signed-in admin only.",
     "Sign-in": "Setup, sign-in and sign-out of the web app. API keys cannot use these calls.",
-    "System": "Health, and the address a provider sends the browser back to.",
+    "System": "Health, the first-run checklist, and the address a provider sends the browser back to.",
 }
 
 SECURITY_SCHEMES = {

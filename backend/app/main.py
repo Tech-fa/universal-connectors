@@ -27,6 +27,7 @@ from app.connectors.registry import catalogue_entry, enabled_connectors, get_ena
 from app.db import configure_engine, database_reachable, dispose_engine, upgrade_to_head
 from app.endpoint_docs import endpoint_docs
 from app.errors import ApiError, ErrorBody, install_error_handlers
+from app.first_run import router as first_run_router
 from app.idempotency import IdempotencyMiddleware, install_idempotency
 from app.idempotency import start_retention as start_idempotency_retention
 from app.integrations import delete as _integration_delete  # noqa: F401  # registers the delete job
@@ -94,6 +95,7 @@ api_router.include_router(api_keys_router)
 api_router.include_router(call_log_router)
 api_router.include_router(integrations_router)
 api_router.include_router(records_management_router)
+api_router.include_router(first_run_router)
 
 
 class HealthOut(BaseModel):
