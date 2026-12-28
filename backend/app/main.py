@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, FastAPI
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import Match
@@ -82,23 +82,24 @@ api_router.include_router(call_log_router)
 api_router.include_router(integrations_router)
 
 
-@api_router.get("/oauth/callback", dependencies=[Depends(require_permission("manage"))])
+@api_router.get("/oauth/callback")
 def oauth_callback(
     request: Request,
     state: str | None = None,
     code: str | None = None,
     error: str | None = None,
-) -> RedirectResponse:
-    from app.auth.scopes import current_user_id
+) -> HTMLResponse:
+    from app.auth.service import load_session
     from app.oauth import finish_callback
 
-    target = finish_callback(
-        user_id=current_user_id(request),
+    auth_session = load_session(request)
+    page = finish_callback(
+        user_id=None if auth_session is None else auth_session.user_id,
         state=state,
         code=code,
         error=error,
     )
-    return RedirectResponse(target, status_code=302)
+    return HTMLResponse(page)
 
 
 @api_router.get("/health")
