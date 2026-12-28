@@ -1,19 +1,20 @@
 # Universal Connectors
 
-Self-hosted FastAPI and Vue app served as one process on one port. The Vue app requires sign-in. The management API is under `/api`. API docs are at `/docs`, `/redoc`, and `/openapi.json`. Connector paths match `/{slug}-integration/`.
+Self-hosted FastAPI and Vue app served as one process on one port. The Vue app requires sign-in. The management API is under `/api`. API docs are at `/docs`, `/redoc`, and `/openapi.json`. Agent guides are at `/llms.txt` and `/docs/agents.md`. Connector paths match `/{slug}-integration/`.
 
 How the product behaves is in [docs/knowledge/](docs/knowledge/README.md).
 
 ## Layout
 
 - `backend/` — Python 3.12+, FastAPI, Pydantic v2. Package `app`. Console script `connectors`.
-- `backend/app/main.py` — FastAPI app. Management API under `/api`. Docs at `/docs`, `/redoc`, `/openapi.json`. Connector paths match `/{slug}-integration/`.
+- `backend/app/main.py` — FastAPI app. Management API under `/api`. Docs at `/docs`, `/redoc`, `/openapi.json`. Agent guides at `/llms.txt` and `/docs/agents.md`. Connector paths match `/{slug}-integration/`.
 - `backend/app/static/` — production Vue build output. `npm run build` writes here.
 - `backend/app/cli.py` — `connectors serve` (default port 8000), `connectors migrate`, and `connectors rotate-keys`.
 - `backend/app/vault.py` — envelope encryption for integration secrets. The kit exposes it as `vault`.
 - `backend/app/db.py` — SQLAlchemy 2 engine and session bound to `DATABASE_URL`.
 - `backend/app/errors.py` — `ApiError`, the documented error-code list `ERROR_CODES`, and the handlers that give every error one JSON shape.
 - `backend/app/openapi.py` — builds `/openapi.json` and serves `/docs` and `/redoc` with the files in `backend/app/api_docs/`. Access, idempotency and common error codes come from each route's dependencies.
+- `backend/app/agent_guide.py` — builds `/llms.txt` and `/docs/agents.md` from the OpenAPI document. A connector adds workflows as steps that name operation ids.
 - `backend/app/endpoint_docs.py` — `endpoint_docs(...)`, the rest of a route's documentation. The kit exposes it.
 - `backend/app/idempotency.py` — `Idempotency-Key` store, the `require_idempotency` dependency, and the daily clean-up of rows older than 24 hours. The kit exposes the dependency as `require_idempotency`.
 - `backend/app/request_id.py` — the outermost middleware. It sets `request.state.request_id` and the `X-Request-Id` response header.
@@ -37,7 +38,7 @@ How the product behaves is in [docs/knowledge/](docs/knowledge/README.md).
 - `tests/` — repo-level pytest suite. CI runs this, then `scripts/test.sh`.
 - `docs/knowledge/` — current product behaviour, one page per subject.
 
-Reserved prefixes that must not fall through to `index.html`: `/api`, `/docs`, `/redoc`, `/openapi.json`, and any path matching `/{slug}-integration/`. Any other path returns the Vue `index.html`.
+Reserved prefixes that must not fall through to `index.html`: `/api`, `/docs`, `/redoc`, `/openapi.json`, `/llms.txt`, and any path matching `/{slug}-integration/`. Any other path returns the Vue `index.html`.
 
 ## Commands
 
@@ -54,7 +55,7 @@ connectors serve
 connectors serve --reload
 connectors migrate
 
-# Frontend development (proxies /api, /docs, /redoc, /openapi.json, and /{connector}-integration/ to FastAPI on port 8000)
+# Frontend development (proxies /api, /docs, /redoc, /openapi.json, /llms.txt, and /{connector}-integration/ to FastAPI on port 8000)
 cd frontend && npm install && npm run dev
 
 # Production frontend build into backend/app/static/

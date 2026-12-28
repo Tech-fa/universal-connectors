@@ -14,9 +14,11 @@ from app.connectors.base import (
     ConnectorJob,
     OAuthConfig,
     ResourceType,
+    Workflow,
     declaration_problems,
     export_form_schema,
     parse_oauth,
+    parse_workflows,
 )
 
 logger = logging.getLogger(__name__)
@@ -40,6 +42,7 @@ class LoadedConnector:
     module: str
     oauth: OAuthConfig | bool = False
     on_delete: Any = None
+    workflows: list[Workflow] = field(default_factory=list)
 
 
 @dataclass
@@ -173,6 +176,7 @@ def _load_one(module_path: str) -> tuple[LoadedConnector | None, DisabledConnect
             module=module_path,
             oauth=parse_oauth(getattr(module, "oauth", False)),
             on_delete=getattr(module, "on_delete", None),
+            workflows=parse_workflows(getattr(module, "workflows", None)),
         ),
         None,
     )

@@ -5,8 +5,16 @@ The API describes itself, so that a program such as an AI agent can use it with 
 - `/openapi.json` — the description, in OpenAPI 3.1.
 - `/docs` — the same description in Swagger UI.
 - `/redoc` — the same description in ReDoc.
+- `/llms.txt` — a short markdown guide for an agent, with links.
+- `/docs/agents.md` — the full markdown guide for an agent.
 
-All three open without a session or an API key. The app serves the Swagger UI and ReDoc files itself, from [`backend/app/api_docs/`](../../backend/app/api_docs/README.md), so the pages need no other host and their security policy names none.
+All five open without a session or an API key. The app serves the Swagger UI and ReDoc files itself, from [`backend/app/api_docs/`](../../backend/app/api_docs/README.md), so the pages need no other host and their security policy names none.
+
+## Agent guide
+
+`/llms.txt` and `/docs/agents.md` explain authentication, the concepts (connector, integration, record, scope), how to find integration ids, the endpoint catalogue, workflows, errors, pagination, idempotency and limits. Both are generated from `/openapi.json` when they are read, so a new endpoint appears with no other change. They contain `PUBLIC_URL` and the enabled connectors, and nothing else from this install.
+
+A connector may declare `workflows`: each workflow is a name and steps, and each step names an OpenAPI operation id. [`backend/tests/test_agent_guide.py`](../../backend/tests/test_agent_guide.py) fails when a step names an operation that is not in the document, and names the workflow and the operation. See [`backend/app/agent_guide.py`](../../backend/app/agent_guide.py).
 
 ## What it covers
 

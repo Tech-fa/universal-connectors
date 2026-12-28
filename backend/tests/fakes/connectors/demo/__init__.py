@@ -17,6 +17,8 @@ from app.kit import (
     FilterableField,
     ProviderClient,
     ResourceType,
+    Workflow,
+    WorkflowStep,
     endpoint_docs,
     get_connector_integration,
     get_connector_settings,
@@ -410,3 +412,19 @@ jobs = [
     ),
 ]
 connection_test = test_connection
+workflows = [
+    Workflow(
+        name="Send a message",
+        description="Find an active integration, then send one message.",
+        steps=(
+            WorkflowStep(
+                operation_id="list_integrations_api_integrations_get",
+                instruction="Keep the id of an active demo integration.",
+            ),
+            WorkflowStep(
+                operation_id="send_demo_integration__integration_id__send_post",
+                instruction="Send the message. Repeat the same Idempotency-Key to retry safely.",
+            ),
+        ),
+    ),
+]
