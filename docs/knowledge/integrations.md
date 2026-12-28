@@ -6,7 +6,7 @@ A signed-in admin, or an API key with `manage` and reach to that connector, crea
 
 `GET /api/integrations` lists integrations, newest first, and pages like every [list](api-responses.md#lists). It takes the filters `connector` and `status`. `GET /api/integrations/{id}` reads one. Both need `read` and reach to the integrations they return. A key limited to some ids or to one connector slug sees only those integrations. See [`backend/app/integrations/routes.py`](../../backend/app/integrations/routes.py).
 
-`PATCH /api/integrations/{id}` changes the name, the settings, or both. It needs `manage` and reach to that integration. The create, change, test, pause, resume, and connect calls accept `Idempotency-Key`.
+`PATCH /api/integrations/{id}` changes the name, the settings, or both. It needs `manage` and reach to that integration. The create, change, test, pause, resume, sync, and connect calls accept `Idempotency-Key`.
 
 The server checks settings against the connector form. A submit needs every required field. A draft may leave required fields empty. A value that is filled in is still checked for type, length, pattern, range, and listed options. Each problem is one entry in the 422 `validation_failed` details. See [`backend/app/integrations/store.py`](../../backend/app/integrations/store.py).
 
@@ -23,6 +23,8 @@ A migration encrypts secret fields that were already saved as plain JSON. See [`
 A draft, connecting, paused, or disconnected integration cannot be used on `/{slug}-integration/{integration_id}/`. Those calls return 409. An integration in `error` stays callable. See [Statuses](statuses.md).
 
 `POST /api/integrations/{id}/pause` pauses an active or error integration. `POST /api/integrations/{id}/resume` puts a paused integration back to `active`. Both need `manage` and reach to that integration.
+
+`POST /api/integrations/{id}/sync` starts a sync now or a full resync. The body is `{ "resource": "...", "mode": "incremental" }` or `{ "resource": "...", "mode": "full" }`. It needs `manage` and reach to that integration, and answers 202 with `{ "run_id": "..." }`. Incremental uses the connector's incremental job for that resource. Full uses the backfill job and, when the run finishes, marks stored records the job did not see as deleted. A connector with no matching job for that resource and mode is refused. A paused, draft, connecting, or disconnected integration is refused. An integration in `error` may sync. See [`backend/app/integrations/routes.py`](../../backend/app/integrations/routes.py), [`backend/app/jobs/connector_jobs.py`](../../backend/app/jobs/connector_jobs.py), and [What runs by itself](background.md).
 
 After a submit, the connector's connection test runs with a copy of those settings, unless the connector uses OAuth and the integration has no access token yet. A draft save does not run the test. The result is stored on the integration and returned in the save response, together with the public settings. See [`backend/app/integrations/store.py`](../../backend/app/integrations/store.py) and [`backend/app/connectors/connection.py`](../../backend/app/connectors/connection.py).
 

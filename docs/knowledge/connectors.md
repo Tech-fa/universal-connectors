@@ -6,7 +6,7 @@ The folders under [`backend/tests/fakes/connectors/`](../../backend/tests/fakes/
 
 ## What a connector would declare
 
-A connector package must declare a slug, name, description, icon, form, resource types, router, jobs, and a connection test. A slug is lowercase words joined by single hyphens. A resource type names its JSON Schema, the fields that may be filtered, and the text fields that may be searched. A connector that uses OAuth also declares `oauth` with authorize, token, and revoke addresses, scopes, extra parameters, and PKCE. See [`backend/app/connectors/base.py`](../../backend/app/connectors/base.py).
+A connector package must declare a slug, name, description, icon, form, resource types, router, jobs, and a connection test. A slug is lowercase words joined by single hyphens. A resource type names its JSON Schema, the fields that may be filtered, and the text fields that may be searched. Each job has a type, a handler, a kind (`backfill`, `incremental`, or `subscription_renewal`), and a schedule, a trigger, or both. A connector that uses OAuth also declares `oauth` with authorize, token, and revoke addresses, scopes, extra parameters, and PKCE. See [`backend/app/connectors/base.py`](../../backend/app/connectors/base.py) and [What runs by itself](background.md).
 
 The form may use these field types: text, secret, textarea, number, boolean, select, multi-select, date, json-file. See [`backend/app/connectors/base.py`](../../backend/app/connectors/base.py).
 
@@ -18,11 +18,14 @@ A connector may import only [`backend/app/kit/`](../../backend/app/kit/__init__.
 | --- | --- |
 | `http` | Makes an HTTP call and retries up to three times on 429 or 5xx. See [`backend/app/kit/http.py`](../../backend/app/kit/http.py). |
 | `jobs.enqueue` | Writes a job to the queue. See [`backend/app/kit/jobs.py`](../../backend/app/kit/jobs.py). |
-| `jobs.schedule` | Raises "filled by a later ticket". |
+| `jobs.schedule` | Writes a job to run at a chosen time. See [`backend/app/kit/jobs.py`](../../backend/app/kit/jobs.py). |
+| `jobs.job_context` | The connector job that is running now: integration, resource, and mode. |
+| `jobs.get_position` / `jobs.save_position` | Read and write the sync position for this integration and resource. Save only after the records are written. |
+| `jobs.commit_progress` | Write records and the sync position in one transaction. |
 | `vault` | Reads, writes, and deletes named secrets for the current integration. Values are encrypted at rest. See [`backend/app/kit/vault.py`](../../backend/app/kit/vault.py) and [`backend/app/vault.py`](../../backend/app/vault.py). |
 | `store` | Upserts, reads, soft-deletes, lists, and searches stored records. See [`backend/app/kit/store.py`](../../backend/app/kit/store.py) and [Stored records](records.md). |
 | `oauth` | Builds a consent URL, exchanges a code, refreshes tokens, and returns a fresh access token for the current integration. See [`backend/app/kit/oauth.py`](../../backend/app/kit/oauth.py) and [Integrations](integrations.md). |
-| `errors` | Shared error types a connector can raise. See [`backend/app/kit/errors.py`](../../backend/app/kit/errors.py). |
+| `errors` | Shared error types a connector can raise, including `RateLimitError` with a retry time. See [`backend/app/kit/errors.py`](../../backend/app/kit/errors.py). |
 | `require_idempotency` | Route dependency that honours `Idempotency-Key` on a write. See [`backend/app/idempotency.py`](../../backend/app/idempotency.py) and [Idempotency-Key](idempotency.md). |
 
 ## What a connector would read and write
@@ -33,14 +36,15 @@ When a connector is added, the intended split is:
 
 - It reads the settings saved on the integration, including any secret fields the form asked for. Those secret fields are decrypted for the handler.
 - It may call the provider through `kit.http`.
-- It may enqueue jobs through `kit.jobs`.
+- It may enqueue jobs through `kit.jobs`, and save sync progress with the position helpers.
 - It may read a fresh OAuth access token through `kit.oauth`. The core stores those tokens in the vault and refreshes them.
+- It may store named secrets such as OAuth tokens through `kit.vault`.
 - It may store provider items through `kit.store`. Apps then read those items from `/{slug}-integration/{integration_id}/records/{resource}`. See [Stored records](records.md).
 - Its router is served at `/{slug}-integration/{integration_id}/`. Those paths need a valid API key. Before the handler runs, the core loads the integration, answers 404 `integration_not_found` when the id is unknown, is not an integration id, or belongs to another connector, 403 when the key scopes do not cover it, and 409 `integration_not_ready`, `integration_paused` or `integration_disconnected` when it cannot be used. For an OAuth connector the core also refreshes the access token when it expires within 5 minutes. The handler then receives the integration, its settings, and a provider client. A web session does not open these paths. An error the handler raises is sent in the common [error shape](api-responses.md#errors). See [`backend/app/connectors/mount.py`](../../backend/app/connectors/mount.py), [`backend/app/auth/middleware.py`](../../backend/app/auth/middleware.py), and [`backend/app/auth/scopes.py`](../../backend/app/auth/scopes.py). The same prefix also serves the stored-record list and read-one paths.
 
 ## Access a connector would ask for
 
-No connector asks for access today. A future connector would ask only for the fields on its own form. The demo fake used in tests asks for an account name, an API token, and a region. Optional fields are notes, page size, enabled, labels, start date, and a mapping file. It does not call a third-party account. Its test job copies the payload and marks it synced. See [`backend/tests/fakes/connectors/demo/__init__.py`](../../backend/tests/fakes/connectors/demo/__init__.py).
+No connector asks for access today. A future connector would ask only for the fields on its own form. The demo fake used in tests asks for an account name, an API token, and a region. Optional fields are notes, page size, enabled, labels, start date, and a mapping file. It does not call a third-party account. Its jobs copy fake provider messages into the record store and save a sync position. See [`backend/tests/fakes/connectors/demo/__init__.py`](../../backend/tests/fakes/connectors/demo/__init__.py).
 
 ## Loading
 

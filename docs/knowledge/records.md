@@ -4,7 +4,7 @@ Every connector stores provider items in one `records` table. An app reads those
 
 ## Write path
 
-A connector writes through [`backend/app/kit/store.py`](../../backend/app/kit/store.py): `upsert`, `upsert_many`, `get`, `soft_delete`, and `soft_delete_many`. An upsert with the same data leaves `updated_at` unchanged. A soft delete sets `deleted_at` and keeps the row.
+A connector writes through [`backend/app/kit/store.py`](../../backend/app/kit/store.py): `upsert`, `upsert_many`, `get`, `soft_delete`, and `soft_delete_many`. An upsert with the same data leaves `updated_at` unchanged. A soft delete sets `deleted_at` and keeps the row. During a connector job run, each insert, change, and delete is counted on that run. A full resync soft-deletes live records the job did not write. See [What runs by itself](background.md).
 
 On start, each enabled connector's resource declarations are stored in `resource_schemas`, and Postgres indexes are created for the declared filterable fields and for full-text search. See [`backend/app/store/schemas.py`](../../backend/app/store/schemas.py).
 

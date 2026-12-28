@@ -39,5 +39,5 @@ resource_types = [
         schema={"type": "object", "properties": {"id": {"type": "string"}}},
     )
 ]
-jobs = [ConnectorJob(type="broken.noop", handler=noop_job)]
+jobs = [ConnectorJob(type="broken.noop", handler=noop_job, trigger="sync")]
 connection_test = test_connection

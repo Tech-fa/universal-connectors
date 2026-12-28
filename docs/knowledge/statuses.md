@@ -11,6 +11,17 @@ A job row uses one of four statuses. See [`backend/app/jobs/models.py`](../../ba
 | `succeeded` | The handler finished. The result is stored on the job when the handler returned a payload. |
 | `failed` | The handler raised, the type is unknown, or the result could not be stored. `last_error` holds the reason, with secrets replaced by `[redacted]`. |
 
+## Sync runs
+
+A connector job try is a row in `sync_runs`. See [`backend/app/jobs/models.py`](../../backend/app/jobs/models.py) and [`backend/app/jobs/connector_jobs.py`](../../backend/app/jobs/connector_jobs.py).
+
+| Status | Meaning |
+| --- | --- |
+| `queued` | Waiting until the worker job's `run_at`, including a retry wait or a rate-limit pause. |
+| `running` | The worker has started this try. `started_at` is set. |
+| `succeeded` | The handler finished. Counts of records added, updated and deleted are stored. |
+| `failed` | This try failed. `error` holds the reason, with secrets replaced by `[redacted]`. A later try may still be queued. |
+
 ## API keys
 
 A key's status is computed when it is read. See `key_status` in [`backend/app/api_keys/service.py`](../../backend/app/api_keys/service.py).
@@ -48,10 +59,10 @@ An integration row uses one status. Only `set_status` changes it. Each change wr
 | `connecting` | The connector uses OAuth and the integration has no access token yet. Connector calls return 409 `integration_not_ready`. |
 | `active` | The integration can be used. A submit whose connection test passes ends here. |
 | `paused` | A user paused it. Connector calls return 409 `integration_paused`. |
-| `error` | The last connection test failed. `last_error` holds the reason. Connector calls still run, so the integration can recover. |
-| `disconnected` | The provider rejected the refresh token. Connector calls return 409 `integration_disconnected`. Reconnect with `POST /api/integrations/{id}/connect`; the id stays the same. |
+| `error` | The last connection test failed, or a connector job failed 5 times. `last_error` holds the reason. Connector calls still run, and scheduled jobs still run, so the integration can recover. |
+| `disconnected` | The provider revoked access or rejected the refresh token. Connector calls return 409 `integration_disconnected`. Reconnect with `POST /api/integrations/{id}/connect`; the id stays the same. |
 
-After a submit: `connecting` when the connector uses OAuth and has no token, `active` when the test passes, and `error` when it fails. After a successful OAuth callback the connection test runs and the status becomes `active` or `error`. A callback that arrives while the integration is paused leaves it paused. `POST /api/integrations/{id}/pause` moves `active` or `error` to `paused`. `POST /api/integrations/{id}/resume` moves `paused` to `active`.
+After a submit: `connecting` when the connector uses OAuth and has no token, `active` when the test passes, and `error` when it fails. After a successful OAuth callback the connection test runs and the status becomes `active` or `error`. A callback that arrives while the integration is paused leaves it paused. `POST /api/integrations/{id}/pause` moves `active` or `error` to `paused`. `POST /api/integrations/{id}/resume` moves `paused` to `active`. A successful sync run moves `error` back to `active`. A provider rate limit leaves the status as it is and holds the integration's jobs until the provider's retry time.
 
 ## Connectors
 

@@ -93,7 +93,15 @@ resource_types = [
         },
     ),
 ]
-jobs = [ConnectorJob(type="oauthdemo.sync", handler=sync_oauthdemo)]
+jobs = [
+    ConnectorJob(
+        type="oauthdemo.sync",
+        handler=sync_oauthdemo,
+        kind="incremental",
+        resource="item",
+        trigger="sync",
+    )
+]
 connection_test = test_connection
 oauth = OAuthConfig(
     authorize_url=AUTHORIZE_URL,
