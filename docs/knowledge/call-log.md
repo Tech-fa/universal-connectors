@@ -20,7 +20,7 @@ The row is written after the response is sent. If it cannot be written, the call
 
 ## Reading the log
 
-A signed-in admin opens the activity log at `/activity`. It shows the 100 newest calls and filters them by key, integration id, and status. See [`frontend/src/views/ActivityView.vue`](../../frontend/src/views/ActivityView.vue).
+A signed-in admin opens the activity log at `/activity`. It shows the 100 newest calls and filters them by key, integration id, and status. See [`frontend/src/pages/ActivityPage.vue`](../../frontend/src/pages/ActivityPage.vue).
 
 `GET /api/call-log` returns the same rows, newest first. It takes the filters `key_id`, `integration_id`, and `status`. Filters given together must all match. It pages with `limit` and `cursor` like every [list](api-responses.md#lists). See [`backend/app/call_log/routes.py`](../../backend/app/call_log/routes.py).
 

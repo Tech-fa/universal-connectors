@@ -281,3 +281,26 @@ def test_retest(api: KeyApi) -> None:
     assert second.json()["test"]["ok"] is False
     assert first.json()["last_test"] == first.json()["test"]
     assert second.json()["settings"]["region"] == "eu"
+
+
+def test_error_hint_and_delete(api: KeyApi) -> None:
+    headers = _manage(api)
+    failed = api.anonymous.post(
+        "/api/integrations",
+        json={
+            "connector_slug": "demo",
+            "name": "Broken",
+            "settings": {**DEMO_SETTINGS, "account_name": "fail"},
+        },
+        headers=headers,
+    )
+    assert failed.status_code == 200, failed.text
+    body = failed.json()
+    assert body["status"] == "error"
+    assert body["last_error"]
+    assert body["last_error_hint"]
+
+    removed = api.anonymous.delete(f"/api/integrations/{body['id']}", headers=headers)
+    assert removed.status_code == 204, removed.text
+    missing = api.anonymous.get(f"/api/integrations/{body['id']}", headers=headers)
+    assert missing.status_code == 404

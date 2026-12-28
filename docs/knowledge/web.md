@@ -1,0 +1,26 @@
+# Web app
+
+A signed-in person uses the Vue app to see integrations, start a connector, manage API keys, and read the activity log. Vue Router uses history mode, so a reload of an address opens the same page. Pinia holds session, connector and integration state. See [`frontend/src/router/index.ts`](../../frontend/src/router/index.ts), [`frontend/src/layouts/AppLayout.vue`](../../frontend/src/layouts/AppLayout.vue), and [`frontend/src/main.ts`](../../frontend/src/main.ts).
+
+The server returns `index.html` for these addresses. Sign-in and first-run setup sit outside the signed-in layout. See [Who may do what](access.md).
+
+## Pages
+
+| Address | Page |
+| --- | --- |
+| `/sign-in` | Sign in. |
+| `/` | Dashboard: integration counts by status, recent errors with the reason and the fix hint, and a list of integrations. |
+| `/connectors` | Catalogue of enabled connectors, each with a Start button. |
+| `/connectors/{slug}/start` | Start an integration. The connector form is filled in on a later change. |
+| `/integrations/{id}` | One integration: status, sync runs, and placeholders for stored data and API examples. |
+| `/integrations/{id}/edit` | Edit an integration. The form is filled in on a later change. |
+| `/keys` | API keys. |
+| `/activity` | Activity log. |
+
+The signed-in menu has Dashboard, Connectors, API keys and Activity. Integrations are opened from the dashboard or the catalogue.
+
+Every page shows a loading message, an empty message, or the API error `message` and `hint`. Status text and colour come from [`frontend/src/status.ts`](../../frontend/src/status.ts). The layout works at 390px wide: the menu opens from a Menu button. Controls are buttons, links and fields, so they work with the keyboard.
+
+## Integration actions
+
+On `/integrations/{id}` a person can pause, resume, sync now, test the connection, reconnect an OAuth account, edit, or delete. Delete asks for confirmation first. Sync now starts an incremental run of the connector's first declared resource. After OAuth, the provider returns the browser to `/integrations/{id}`. See [Integrations](integrations.md).

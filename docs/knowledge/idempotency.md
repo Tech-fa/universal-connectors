@@ -29,6 +29,9 @@ These management writes accept it:
 - `POST /api/integrations/{id}/test`
 - `POST /api/integrations/{id}/pause`
 - `POST /api/integrations/{id}/resume`
+- `POST /api/integrations/{id}/sync`
+- `POST /api/integrations/{id}/connect`
+- `DELETE /api/integrations/{id}`
 - `POST /api/keys/{id}/revoke`
 
 These writes return a secret, so they refuse the header with 400 `invalid_request` and do not store an answer:
