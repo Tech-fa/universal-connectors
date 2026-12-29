@@ -722,3 +722,61 @@ def test_unreadable_integration_does_not_stop_polling(
         f"{item.get('message', '')} {item.get('hint', '')}" for item in api_warnings if isinstance(item, dict)
     )
     assert broken_body.get("last_error") or api_warning_text
+
+
+def test_unreadable_recovery_keeps_watch_warning(
+    api: KeyApi, google: Any, clock: FakeClock
+) -> None:
+    """A watch warning must stay on the dashboard after unread secrets recover."""
+    from app.connectors.gmail import watch
+
+    _seed(google, "8000")
+    _arm_pubsub(google)
+    headers, integration_id = _connect(api, google, _pubsub_settings())
+    _wait_backfill(api, integration_id)
+    watch.tick(clock.now)
+
+    google.watch_error = {"status": 400, "error": {"code": 400, "message": "watch failed"}}
+    clock.advance(days=1)
+    watch.tick(clock.now)
+    warned = api.anonymous.get(f"/api/integrations/{integration_id}", headers=headers)
+    assert warned.status_code == 200, warned.text
+    assert "poll" in (warned.json().get("last_error") or "").lower()
+
+    with psycopg.connect(api.database_url) as connection:
+        saved = connection.execute(
+            "SELECT name, ciphertext FROM integration_secrets WHERE integration_id = %s",
+            (integration_id,),
+        ).fetchall()
+        connection.execute(
+            "UPDATE integration_secrets SET ciphertext = %s WHERE integration_id = %s",
+            (b"unreadable", integration_id),
+        )
+        connection.commit()
+    watch.tick(clock.now)
+    unread = api.anonymous.get(f"/api/integrations/{integration_id}", headers=headers)
+    assert unread.status_code == 200, unread.text
+    assert "secret" in (unread.json().get("last_error") or "").lower()
+
+    with psycopg.connect(api.database_url) as connection:
+        for name, ciphertext in saved:
+            connection.execute(
+                "UPDATE integration_secrets SET ciphertext = %s WHERE integration_id = %s AND name = %s",
+                (ciphertext, integration_id, name),
+            )
+        connection.commit()
+    watch.tick(clock.now)
+    recovered = api.anonymous.get(f"/api/integrations/{integration_id}", headers=headers)
+    assert recovered.status_code == 200, recovered.text
+    payload = recovered.json()
+    warnings = (payload.get("last_test") or {}).get("warnings") or []
+    warning_text = " ".join(
+        f"{item.get('message', '')} {item.get('hint', '')}" for item in warnings if isinstance(item, dict)
+    )
+    shown = f"{payload.get('last_error') or ''} {warning_text}".lower()
+    assert payload.get("last_error")
+    assert "poll" in shown
+    listed = api.anonymous.get("/api/integrations", headers=headers)
+    assert listed.status_code == 200, listed.text
+    match = next(item for item in listed.json()["items"] if item["id"] == integration_id)
+    assert match.get("last_error")
