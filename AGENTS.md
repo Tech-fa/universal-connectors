@@ -10,7 +10,7 @@ How the product behaves is in [docs/knowledge/](docs/knowledge/README.md).
 - `backend/app/main.py` — FastAPI app. Management API under `/api`. Docs at `/docs`, `/redoc`, `/openapi.json`. Agent guides at `/llms.txt` and `/docs/agents.md`. Connector paths match `/{slug}-integration/`.
 - `backend/app/static/` — production Vue build output. `npm run build` writes here.
 - `backend/app/cli.py` — `connectors serve` (default port 8000), `connectors migrate`, and `connectors rotate-keys`.
-- `backend/app/vault.py` — envelope encryption for integration secrets. The kit exposes it as `vault`.
+- `backend/app/vault.py` — envelope encryption for integration secrets, and `store_install_secret` for secrets of the whole install. The kit exposes it as `vault`.
 - `backend/app/db.py` — SQLAlchemy 2 engine and session bound to `DATABASE_URL`.
 - `backend/app/errors.py` — `ApiError`, the documented error-code list `ERROR_CODES`, and the handlers that give every error one JSON shape.
 - `backend/app/openapi.py` — builds `/openapi.json` and serves `/docs` and `/redoc` with the files in `backend/app/api_docs/`. Access, idempotency and common error codes come from each route's dependencies.
@@ -18,6 +18,8 @@ How the product behaves is in [docs/knowledge/](docs/knowledge/README.md).
 - `backend/app/agent_guide.py` — builds `/llms.txt` and `/docs/agents.md` from the OpenAPI document. A connector adds workflows as steps that name operation ids.
 - `backend/app/endpoint_docs.py` — `endpoint_docs(...)`, the rest of a route's documentation. The kit exposes it.
 - `backend/app/first_run.py` — the first-run checklist: `GET /api/first-run`, `POST /api/first-run/dismiss`, and the one-row `first_run` table.
+- `backend/app/alerts/` — tells an admin when an integration stops working: `incidents.py` follows status changes and delivers through the job queue, `messages.py` has the text, `routes.py` has `/api/alerts`.
+- `backend/app/outbound.py` — `check_url` and `post_json`, the only way to call an address that a person typed in. It refuses private networks.
 - `backend/app/idempotency.py` — `Idempotency-Key` store, the `require_idempotency` dependency, and the daily clean-up of rows older than 24 hours. The kit exposes the dependency as `require_idempotency`.
 - `backend/app/request_id.py` — the outermost middleware. It sets `request.state.request_id` and the `X-Request-Id` response header.
 - `backend/app/logging.py` — JSON logs on stdout, request/integration/job ids, and the secret redaction filter.

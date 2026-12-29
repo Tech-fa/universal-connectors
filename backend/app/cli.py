@@ -28,7 +28,7 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers.add_parser("migrate", help="Apply pending database migrations")
     subparsers.add_parser(
         "rotate-keys",
-        help="Re-encrypt every integration data key with the first MASTER_KEYS value",
+        help="Re-encrypt every data key with the first MASTER_KEYS value",
     )
     return parser
 

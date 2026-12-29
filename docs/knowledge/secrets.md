@@ -10,6 +10,10 @@ The integration id is bound as associated data on both the data key and each sec
 
 Plain text exists only in memory while a request or a connection test uses it. A value decrypted during a request or a job is added to the log filter until that request or job ends, and the same values are removed from error bodies and job errors. See [Logs](logs.md).
 
+## Secrets of the install
+
+The webhook address for [alerts](alerts.md) belongs to no integration. It is stored in `install_secrets`, encrypted in the same way with a data key of its own, and its name is bound as associated data. `connectors rotate-keys` covers it.
+
 ## Where values live
 
 Non-secret settings stay in `integrations.settings`. Secret form fields are removed from that JSON and stored in `integration_secrets`. The wrapped data key is stored in `integration_data_keys`. See [`backend/alembic/versions/0008_integration_secrets.py`](../../backend/alembic/versions/0008_integration_secrets.py).

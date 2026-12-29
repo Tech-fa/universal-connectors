@@ -103,6 +103,20 @@ export type FirstRun = {
   integration: { id: string; connector_slug: string } | null
 }
 
+export type AlertSettings = {
+  enabled: boolean
+  webhook_host: string | null
+  last_sent_at: string | null
+  last_error: string | null
+  last_error_at: string | null
+}
+
+export type AlertTest = {
+  ok: boolean
+  message: string
+  hint: string | null
+}
+
 export type SyncRun = {
   id: string
   job_type: string

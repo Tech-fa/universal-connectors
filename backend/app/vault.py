@@ -1,4 +1,4 @@
-"""Envelope encryption for integration secrets and OAuth tokens."""
+"""Envelope encryption for integration secrets, OAuth tokens and secrets of the install."""
 
 from __future__ import annotations
 
@@ -53,6 +53,17 @@ class IntegrationSecret(Base):
     )
     name: Mapped[str] = mapped_column(String(255), primary_key=True)
     ciphertext: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+
+
+class InstallSecret(Base):
+    """A secret of the whole install, such as a webhook address, with its own data key."""
+
+    __tablename__ = "install_secrets"
+
+    name: Mapped[str] = mapped_column(String(255), primary_key=True)
+    ciphertext: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    wrapped_key: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    master_key_fingerprint: Mapped[str] = mapped_column(String(32), nullable=False)
 
 
 def master_key_fingerprint(key: bytes) -> str:
@@ -182,6 +193,64 @@ def delete_secret(integration_id: uuid.UUID, name: str) -> None:
         session.close()
 
 
+def store_install_secret(session: Session, name: str, value: Any) -> None:
+    data_key = AESGCM.generate_key(bit_length=256)
+    active = get_settings().MASTER_KEYS[0]
+    values = {
+        "ciphertext": _seal(data_key, _encode_secret(value), _install_aad(name)),
+        "wrapped_key": _seal(active, data_key, _install_aad(name)),
+        "master_key_fingerprint": master_key_fingerprint(active),
+    }
+    session.execute(
+        insert(InstallSecret)
+        .values(name=name, **values)
+        .on_conflict_do_update(index_elements=[InstallSecret.name], set_=values)
+    )
+
+
+def read_install_secret(session: Session, name: str) -> Any:
+    """Return the secret, or None when it is not stored."""
+
+    row = session.get(InstallSecret, name)
+    if row is None:
+        return None
+    try:
+        value = _decode_secret(_open(_install_data_key(row), row.ciphertext, _install_aad(name)))
+    except (InvalidTag, ValueError) as exc:
+        raise VaultError(f"Secret {name} could not be decrypted") from exc
+    remember_secret(value)
+    return value
+
+
+def delete_install_secret(session: Session, name: str) -> None:
+    session.execute(delete(InstallSecret).where(InstallSecret.name == name))
+
+
+def _install_data_key(row: InstallSecret) -> bytes:
+    master_key = _master_key_for_fingerprint(row.master_key_fingerprint)
+    try:
+        return _open(master_key, row.wrapped_key, _install_aad(row.name))
+    except (InvalidTag, ValueError) as exc:
+        raise VaultError(f"Secret {row.name} could not be decrypted") from exc
+
+
+def _install_aad(name: str) -> bytes:
+    # An integration id is 16 bytes, so the prefix keeps the two kinds apart.
+    return f"install-secret:{name}".encode()
+
+
+def _rotate_install_secrets(active: bytes) -> int:
+    fingerprint = master_key_fingerprint(active)
+    with get_session_factory().begin() as session:
+        rows = session.scalars(
+            select(InstallSecret).where(InstallSecret.master_key_fingerprint != fingerprint).with_for_update()
+        ).all()
+        for row in rows:
+            row.wrapped_key = _seal(active, _install_data_key(row), _install_aad(row.name))
+            row.master_key_fingerprint = fingerprint
+        return len(rows)
+
+
 def rotate_keys() -> int:
     """Re-wrap every data key with the first MASTER_KEYS value. Safe to rerun."""
 
@@ -209,7 +278,7 @@ def rotate_keys() -> int:
             current.wrapped_key = new_wrapped
             current.master_key_fingerprint = active_fingerprint
         rotated += 1
-    return rotated
+    return rotated + _rotate_install_secrets(active)
 
 
 def encrypt_existing_plaintext(connection: Connection) -> None:
