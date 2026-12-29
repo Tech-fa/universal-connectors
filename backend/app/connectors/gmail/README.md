@@ -45,6 +45,17 @@ After the account is connected, a backfill job loads mail into the store as `gma
 
 After backfill, an incremental sync reads Gmail history from the saved `historyId`. New messages are stored, deleted messages are soft-deleted, and label changes update the stored message. A message moved to SPAM, TRASH, or another excluded label is soft-deleted, and comes back if it is moved out. Threads and labels are updated to match. If Gmail says the `historyId` is too old, the job resyncs in-scope mail without the original backfill window, including deletions. The incremental job is not scheduled yet. Start it with `POST /api/integrations/{id}/sync` and `{ "resource": "gmail.message", "mode": "incremental" }`.
 
+## Write mail
+
+An API key with `write` can send, reply, forward, manage drafts and change labels when the integration has read and write access. A read-only integration answers 403 `provider_scope_missing`. The server builds the MIME message. Attachments are standard base64. The finished message is at most 25 MB. Send an `Idempotency-Key` so a retry does not send twice. If Gmail does not confirm a send, check Sent before sending again.
+
+- `POST /gmail-integration/{id}/messages/send`
+- `POST /gmail-integration/{id}/messages/{mid}/reply` and `/reply-all`
+- `POST /gmail-integration/{id}/messages/{mid}/forward`
+- `GET|POST /gmail-integration/{id}/drafts`, `PATCH|DELETE /gmail-integration/{id}/drafts/{did}`, `POST .../drafts/{did}/send`
+- `POST /gmail-integration/{id}/messages/{mid}/modify`, and the shortcuts `mark-read`, `mark-unread`, `archive`, `star`, `unstar`, `trash` and `untrash`
+- `POST /gmail-integration/{id}/labels`, `PATCH|DELETE /gmail-integration/{id}/labels/{lid}`
+
 ## Read mail
 
 An API key with `read` can use these paths. Stored lists may stay unchanged until the next successful sync, because incremental sync is not scheduled yet. The polling interval defaults to 1 minute for when a schedule is added.

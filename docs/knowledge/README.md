@@ -18,7 +18,7 @@ These pages describe the product as the code works now. They are written for a p
 - [API call log](call-log.md) — what is recorded for each API call, who can read it, and how long it is kept.
 - [Logs](logs.md) — JSON log lines, request, integration and job ids, and secret redaction.
 
-The app sends no email. There is no mail server setting and no code that sends a message.
+The core app has no mail server and sends no email of its own. The Gmail connector can send, reply and forward through the connected Gmail account. See [Connectors](connectors.md).
 
 The app sends no notification. Nothing posts to a chat, a webhook, or a phone.
 

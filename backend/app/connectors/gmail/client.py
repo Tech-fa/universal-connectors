@@ -49,8 +49,20 @@ COST_HISTORY_LIST = 2
 COST_MESSAGES_SEND = 100
 COST_MESSAGES_GET_METADATA = 20
 COST_MESSAGES_GET_FULL = 60
+COST_MESSAGES_MODIFY = 5
+COST_MESSAGES_TRASH = 5
+COST_DRAFTS_LIST = 5
+COST_DRAFTS_GET = 5
+COST_DRAFTS_WRITE = 10
+COST_DRAFTS_SEND = 100
 COST_LABELS_LIST = 1
+COST_LABELS_WRITE = 5
 COST_ATTACHMENTS_GET = 5
+
+UNCLEAR_SEND_HINT = (
+    "Check the Sent folder before you send again. This call is not retried, "
+    "because the message may already have gone out."
+)
 
 Clock = Callable[[], float]
 Sleeper = Callable[[float], None]
@@ -351,17 +363,176 @@ class GmailClient:
             finally:
                 stream.close()
 
-    def send_message(self, raw: str) -> dict[str, Any]:
+    def send_message(self, raw: str, *, thread_id: str | None = None) -> dict[str, Any]:
+        body: dict[str, Any] = {"raw": raw}
+        if thread_id:
+            body["threadId"] = thread_id
         payload = self.request(
             "POST",
             "/gmail/v1/users/me/messages/send",
             units=COST_MESSAGES_SEND,
-            json={"raw": raw},
+            json=body,
             missing_scope="gmail.send",
+            retry_unclear=False,
         )
         if not isinstance(payload, dict):
             raise ApiError("invalid_request", "Gmail did not return the sent message.")
         return payload
+
+    def list_drafts(self, **params: Any) -> dict[str, Any]:
+        payload = self.request(
+            "GET",
+            "/gmail/v1/users/me/drafts",
+            units=COST_DRAFTS_LIST,
+            params=params or None,
+            missing_scope="gmail.modify",
+        )
+        if not isinstance(payload, dict):
+            raise ApiError("invalid_request", "Gmail did not return a draft list.")
+        return payload
+
+    def get_draft(self, draft_id: str) -> dict[str, Any]:
+        payload = self.request(
+            "GET",
+            f"/gmail/v1/users/me/drafts/{draft_id}",
+            units=COST_DRAFTS_GET,
+            params={"format": "full"},
+            missing_scope="gmail.modify",
+        )
+        if not isinstance(payload, dict):
+            raise ApiError("invalid_request", "Gmail did not return a draft.")
+        return payload
+
+    def create_draft(self, raw: str, *, thread_id: str | None = None) -> dict[str, Any]:
+        message: dict[str, Any] = {"raw": raw}
+        if thread_id:
+            message["threadId"] = thread_id
+        payload = self.request(
+            "POST",
+            "/gmail/v1/users/me/drafts",
+            units=COST_DRAFTS_WRITE,
+            json={"message": message},
+            missing_scope="gmail.modify",
+        )
+        if not isinstance(payload, dict):
+            raise ApiError("invalid_request", "Gmail did not return the draft.")
+        return payload
+
+    def update_draft(self, draft_id: str, raw: str, *, thread_id: str | None = None) -> dict[str, Any]:
+        message: dict[str, Any] = {"raw": raw}
+        if thread_id:
+            message["threadId"] = thread_id
+        payload = self.request(
+            "PUT",
+            f"/gmail/v1/users/me/drafts/{draft_id}",
+            units=COST_DRAFTS_WRITE,
+            json={"id": draft_id, "message": message},
+            missing_scope="gmail.modify",
+        )
+        if not isinstance(payload, dict):
+            raise ApiError("invalid_request", "Gmail did not return the draft.")
+        return payload
+
+    def delete_draft(self, draft_id: str) -> None:
+        self.request(
+            "DELETE",
+            f"/gmail/v1/users/me/drafts/{draft_id}",
+            units=COST_DRAFTS_WRITE,
+            missing_scope="gmail.modify",
+        )
+
+    def send_draft(self, draft_id: str) -> dict[str, Any]:
+        payload = self.request(
+            "POST",
+            "/gmail/v1/users/me/drafts/send",
+            units=COST_DRAFTS_SEND,
+            json={"id": draft_id},
+            missing_scope="gmail.send",
+            retry_unclear=False,
+        )
+        if not isinstance(payload, dict):
+            raise ApiError("invalid_request", "Gmail did not return the sent message.")
+        return payload
+
+    def modify_message(
+        self,
+        message_id: str,
+        *,
+        add_label_ids: list[str] | None = None,
+        remove_label_ids: list[str] | None = None,
+    ) -> dict[str, Any]:
+        payload = self.request(
+            "POST",
+            f"/gmail/v1/users/me/messages/{message_id}/modify",
+            units=COST_MESSAGES_MODIFY,
+            json={
+                "addLabelIds": list(add_label_ids or []),
+                "removeLabelIds": list(remove_label_ids or []),
+            },
+            message_id=message_id,
+            missing_scope="gmail.modify",
+        )
+        if not isinstance(payload, dict):
+            raise ApiError("invalid_request", "Gmail did not return the modified message.")
+        return payload
+
+    def trash_message(self, message_id: str) -> dict[str, Any]:
+        payload = self.request(
+            "POST",
+            f"/gmail/v1/users/me/messages/{message_id}/trash",
+            units=COST_MESSAGES_TRASH,
+            json={},
+            message_id=message_id,
+            missing_scope="gmail.modify",
+        )
+        if not isinstance(payload, dict):
+            raise ApiError("invalid_request", "Gmail did not return the trashed message.")
+        return payload
+
+    def untrash_message(self, message_id: str) -> dict[str, Any]:
+        payload = self.request(
+            "POST",
+            f"/gmail/v1/users/me/messages/{message_id}/untrash",
+            units=COST_MESSAGES_TRASH,
+            json={},
+            message_id=message_id,
+            missing_scope="gmail.modify",
+        )
+        if not isinstance(payload, dict):
+            raise ApiError("invalid_request", "Gmail did not return the restored message.")
+        return payload
+
+    def create_label(self, name: str) -> dict[str, Any]:
+        payload = self.request(
+            "POST",
+            "/gmail/v1/users/me/labels",
+            units=COST_LABELS_WRITE,
+            json={"name": name, "labelListVisibility": "labelShow", "messageListVisibility": "show"},
+            missing_scope="gmail.modify",
+        )
+        if not isinstance(payload, dict):
+            raise ApiError("invalid_request", "Gmail did not return the label.")
+        return payload
+
+    def update_label(self, label_id: str, name: str) -> dict[str, Any]:
+        payload = self.request(
+            "PUT",
+            f"/gmail/v1/users/me/labels/{label_id}",
+            units=COST_LABELS_WRITE,
+            json={"id": label_id, "name": name},
+            missing_scope="gmail.modify",
+        )
+        if not isinstance(payload, dict):
+            raise ApiError("invalid_request", "Gmail did not return the label.")
+        return payload
+
+    def delete_label(self, label_id: str) -> None:
+        self.request(
+            "DELETE",
+            f"/gmail/v1/users/me/labels/{label_id}",
+            units=COST_LABELS_WRITE,
+            missing_scope="gmail.modify",
+        )
 
     def request(
         self,
@@ -373,6 +544,7 @@ class GmailClient:
         json: dict[str, Any] | None = None,
         message_id: str | None = None,
         missing_scope: str | None = None,
+        retry_unclear: bool = True,
     ) -> Any:
         scope = missing_scope or self._needed_scope
         retries = API_RETRIES
@@ -381,7 +553,12 @@ class GmailClient:
         attempt = 0
         while True:
             limiter().acquire(self.account, units, interactive=self.interactive)
-            response = self._send(method, path, params=params, json=json)
+            try:
+                response = self._send(method, path, params=params, json=json)
+            except httpx.HTTPError as exc:
+                if not retry_unclear:
+                    raise _unclear_send_error() from exc
+                raise
             last_response = response
             if response.status_code < 400:
                 return _json_body(response)
@@ -394,6 +571,8 @@ class GmailClient:
                 limiter().sleeper(delay)
                 attempt += 1
                 continue
+            if not retry_unclear and response.status_code >= 500:
+                raise _unclear_send_error()
             self._raise_mapped(response, missing_scope=scope, message_id=message_id, attempt=attempt)
         assert last_response is not None
 
@@ -561,6 +740,14 @@ def _data_value_start(window: bytearray) -> int | None:
     if index >= len(raw) or raw[index] != ord('"'):
         return None
     return index + 1
+
+
+def _unclear_send_error() -> ApiError:
+    return ApiError(
+        "conflict",
+        "Gmail did not confirm whether the message was sent.",
+        hint=UNCLEAR_SEND_HINT,
+    )
 
 
 def client(**kwargs: Any) -> GmailClient:

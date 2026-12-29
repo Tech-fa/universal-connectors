@@ -145,6 +145,11 @@ ERROR_CODES: dict[str, ErrorCode] = {
         "The request has fields that are missing or not valid.",
         "Correct each field listed in details, then send the request again.",
     ),
+    "payload_too_large": ErrorCode(
+        413,
+        "The request is too large.",
+        "Send a smaller body.",
+    ),
     "rate_limited": ErrorCode(429, "Too many calls.", "Wait, then try again."),
     "internal_error": ErrorCode(
         500,

@@ -14,6 +14,7 @@ from .connection_test import requested_scopes, test_connection
 from .form import GmailForm
 from .resources import MESSAGE, RESOURCE_TYPES
 from .routes_read import router as read_router
+from .routes_write import router as write_router
 from .sync import run_sync
 
 AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth"
@@ -36,6 +37,7 @@ def read_account() -> dict[str, str]:
 
 
 router.include_router(read_router)
+router.include_router(write_router)
 
 
 def oauth_scopes(settings: dict[str, Any]) -> tuple[str, ...]:
