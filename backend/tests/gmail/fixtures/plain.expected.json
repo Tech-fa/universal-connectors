@@ -1,0 +1,31 @@
+{
+  "id": "msg-plain",
+  "threadId": "thr-plain",
+  "historyId": "101",
+  "labelIds": [
+    "INBOX",
+    "UNREAD"
+  ],
+  "from": "Ada Lovelace <ada@example.com>",
+  "to": "Alan Turing <alan@example.com>",
+  "cc": "",
+  "bcc": "",
+  "replyTo": "",
+  "subject": "Plain note",
+  "date": "2026-01-02T03:04:05Z",
+  "snippet": "Hello from a plain note.",
+  "textBody": "Hello from a plain note.",
+  "htmlBody": "",
+  "headers": {
+    "From": "Ada Lovelace <ada@example.com>",
+    "To": "Alan Turing <alan@example.com>",
+    "Subject": "Plain note",
+    "Date": "Fri, 02 Jan 2026 03:04:05 +0000",
+    "Content-Type": "text/plain; charset=UTF-8",
+    "Message-ID": "<plain@example.com>"
+  },
+  "size": 512,
+  "isUnread": true,
+  "hasAttachments": false,
+  "attachments": []
+}

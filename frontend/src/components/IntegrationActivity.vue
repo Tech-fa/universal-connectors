@@ -57,6 +57,11 @@ function asRun(item: StatusChange | SyncRun | ApiCall): SyncRun {
 function asCall(item: StatusChange | SyncRun | ApiCall): ApiCall {
   return item as ApiCall
 }
+
+function formatProgress(run: SyncRun): string {
+  if (run.progress_done == null || run.progress_total == null) return '—'
+  return `${run.progress_done} / ${run.progress_total}`
+}
 </script>
 
 <template>
@@ -107,6 +112,7 @@ function asCall(item: StatusChange | SyncRun | ApiCall): ApiCall {
             <th>Added</th>
             <th>Updated</th>
             <th>Deleted</th>
+            <th>Progress</th>
             <th>Error</th>
             <th>Hint</th>
           </tr>
@@ -122,6 +128,7 @@ function asCall(item: StatusChange | SyncRun | ApiCall): ApiCall {
             <td>{{ asRun(item).records_added }}</td>
             <td>{{ asRun(item).records_updated }}</td>
             <td>{{ asRun(item).records_deleted }}</td>
+            <td>{{ formatProgress(asRun(item)) }}</td>
             <td>{{ asRun(item).error ?? '—' }}</td>
             <td>{{ asRun(item).hint ?? '—' }}</td>
           </tr>

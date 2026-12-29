@@ -32,7 +32,7 @@ from app.integrations.store import (
     test_saved_integration,
     update_integration,
 )
-from app.jobs.connector_jobs import start_sync
+from app.jobs.connector_jobs import progress_counts, start_sync
 from app.jobs.models import RUN_FAILED, RUN_QUEUED, RUN_RUNNING, RUN_SUCCEEDED, SyncRun
 from app.logging import set_integration_id
 from app.pagination import ListPage, PageOf, PageParams, paginate
@@ -230,6 +230,16 @@ class SyncRunOut(BaseModel):
         description="Why it failed. Null when it did not fail.", examples=["The provider did not answer."]
     )
     created_at: datetime = Field(description="When it was queued.", examples=["2026-01-02T03:58:59+00:00"])
+    progress_done: int | None = Field(
+        None,
+        description="How many items this run has stored so far. Null when the job does not report progress.",
+        examples=[12],
+    )
+    progress_total: int | None = Field(
+        None,
+        description="How many items this run expects to store. Null when the job does not report progress.",
+        examples=[50],
+    )
 
 
 class DeletingOut(BaseModel):
@@ -332,6 +342,7 @@ def create_integration(body: IntegrationSaveRequest, request: Request) -> dict[s
 
 
 def serialize_sync_run(run: SyncRun) -> dict[str, Any]:
+    progress = progress_counts(run.integration_id, run.resource)
     return {
         "id": str(run.id),
         "job_type": run.job_type,
@@ -346,6 +357,8 @@ def serialize_sync_run(run: SyncRun) -> dict[str, Any]:
         "records_deleted": run.records_deleted,
         "error": run.error,
         "created_at": run.created_at.isoformat(),
+        "progress_done": progress[0],
+        "progress_total": progress[1],
     }
 
 
@@ -382,6 +395,8 @@ SYNC_RUN_EXAMPLE = {
     "records_deleted": 0,
     "error": None,
     "created_at": "2026-01-02T03:58:59+00:00",
+    "progress_done": 12,
+    "progress_total": 50,
 }
 
 

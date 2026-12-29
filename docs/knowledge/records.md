@@ -1,6 +1,6 @@
 # Stored records
 
-Every connector stores provider items in one `records` table. An app reads those stored rows. It does not call the provider for a list or a single item. See [`backend/app/store/models.py`](../../backend/app/store/models.py), [`backend/app/store/records.py`](../../backend/app/store/records.py), and [`backend/app/store/query.py`](../../backend/app/store/query.py).
+Every connector stores provider items in one `records` table. An app reads those stored rows. It does not call the provider for a list or a single item. Gmail stores `gmail.message` (filterable by threadId, from, to, subject, date, labelIds, isUnread and hasAttachments; searchable by subject and text body), `gmail.thread` and `gmail.label`. See [`backend/app/store/models.py`](../../backend/app/store/models.py), [`backend/app/store/records.py`](../../backend/app/store/records.py), and [`backend/app/store/query.py`](../../backend/app/store/query.py).
 
 ## Write path
 

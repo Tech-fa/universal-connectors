@@ -175,6 +175,31 @@ it('shows the Gmail address, message count, and Pub/Sub warning after a passing 
         })
       }
       if (url.pathname === `/api/integrations/${INTEGRATION_ID}/activity`) {
+        if (url.searchParams.get('kind') === 'runs') {
+          return json({
+            items: [
+              {
+                id: 'run-1',
+                job_type: 'gmail.backfill',
+                resource: 'gmail.message',
+                mode: 'full',
+                status: 'running',
+                attempt: 1,
+                started_at: '2026-12-01T12:00:00Z',
+                ended_at: null,
+                records_added: 12,
+                records_updated: 0,
+                records_deleted: 0,
+                error: null,
+                hint: null,
+                created_at: '2026-12-01T12:00:00Z',
+                progress_done: 12,
+                progress_total: 50,
+              },
+            ],
+            next_cursor: null,
+          })
+        }
         return json({ items: [], next_cursor: null })
       }
       if (url.pathname === '/api/connectors/gmail') {
@@ -187,6 +212,7 @@ it('shows the Gmail address, message count, and Pub/Sub warning after a passing 
   const { wrapper } = await mountApp(`/integrations/${INTEGRATION_ID}`)
   expect(wrapper.text()).toContain('Connected address: review.user@gmail.com')
   expect(wrapper.text()).toContain('Messages: 42')
+  expect(wrapper.text()).toContain('12 / 50')
   expect(wrapper.text()).toContain('The Pub/Sub topic does not exist.')
   expect(wrapper.text()).toContain('Create the topic in Google Cloud Console')
 })

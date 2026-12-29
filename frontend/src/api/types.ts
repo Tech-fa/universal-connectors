@@ -118,6 +118,8 @@ export type SyncRun = {
   error: string | null
   hint?: string | null
   created_at: string
+  progress_done?: number | null
+  progress_total?: number | null
 }
 
 export type StatusChange = {

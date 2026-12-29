@@ -1,0 +1,29 @@
+{
+  "id": "msg-intl",
+  "threadId": "thr-intl",
+  "historyId": "104",
+  "labelIds": [
+    "INBOX"
+  ],
+  "from": "山田 <yamada@example.com>",
+  "to": "ada@example.com",
+  "cc": "",
+  "bcc": "",
+  "replyTo": "",
+  "subject": "日本語の便り",
+  "date": "2026-01-02T06:04:05Z",
+  "snippet": "こんにちは",
+  "textBody": "こんにちは",
+  "htmlBody": "",
+  "headers": {
+    "From": "山田 <yamada@example.com>",
+    "To": "ada@example.com",
+    "Subject": "日本語の便り",
+    "Date": "Fri, 02 Jan 2026 06:04:05 +0000",
+    "Content-Type": "text/plain; charset=ISO-2022-JP"
+  },
+  "size": 640,
+  "isUnread": false,
+  "hasAttachments": false,
+  "attachments": []
+}

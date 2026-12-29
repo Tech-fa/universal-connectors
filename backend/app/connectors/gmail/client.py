@@ -48,6 +48,7 @@ COST_HISTORY_LIST = 2
 COST_MESSAGES_SEND = 100
 COST_MESSAGES_GET_METADATA = 20
 COST_MESSAGES_GET_FULL = 60
+COST_LABELS_LIST = 1
 
 Clock = Callable[[], float]
 Sleeper = Callable[[float], None]
@@ -270,6 +271,26 @@ class GmailClient:
         )
         if not isinstance(payload, dict):
             raise ApiError("invalid_request", "Gmail did not return a message list.")
+        return payload
+
+    def list_labels(self) -> dict[str, Any]:
+        payload = self.request(
+            "GET",
+            "/gmail/v1/users/me/labels",
+            units=COST_LABELS_LIST,
+        )
+        if not isinstance(payload, dict):
+            raise ApiError("invalid_request", "Gmail did not return labels.")
+        return payload
+
+    def get_label(self, label_id: str) -> dict[str, Any]:
+        payload = self.request(
+            "GET",
+            f"/gmail/v1/users/me/labels/{label_id}",
+            units=COST_LABELS_LIST,
+        )
+        if not isinstance(payload, dict):
+            raise ApiError("invalid_request", "Gmail did not return a label.")
         return payload
 
     def list_history(self, start_history_id: str, **params: Any) -> dict[str, Any]:

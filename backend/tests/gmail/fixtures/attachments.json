@@ -1,0 +1,78 @@
+{
+  "id": "msg-attach",
+  "threadId": "thr-attach",
+  "historyId": "105",
+  "labelIds": [
+    "INBOX",
+    "UNREAD"
+  ],
+  "snippet": "See the file",
+  "internalDate": "1767337445000",
+  "sizeEstimate": 4096,
+  "payload": {
+    "partId": "",
+    "mimeType": "multipart/mixed",
+    "filename": "",
+    "headers": [
+      {
+        "name": "From",
+        "value": "ops@example.com"
+      },
+      {
+        "name": "To",
+        "value": "ada@example.com"
+      },
+      {
+        "name": "Bcc",
+        "value": "archive@example.com"
+      },
+      {
+        "name": "Subject",
+        "value": "Invoice file"
+      },
+      {
+        "name": "Date",
+        "value": "Fri, 02 Jan 2026 07:04:05 +0000"
+      },
+      {
+        "name": "Content-Type",
+        "value": "multipart/mixed"
+      }
+    ],
+    "body": {
+      "size": 0
+    },
+    "parts": [
+      {
+        "partId": "0",
+        "mimeType": "text/plain",
+        "filename": "",
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "text/plain; charset=UTF-8"
+          }
+        ],
+        "body": {
+          "size": 12,
+          "data": "U2VlIHRoZSBmaWxl"
+        }
+      },
+      {
+        "partId": "1",
+        "mimeType": "image/png",
+        "filename": "chart.png",
+        "headers": [
+          {
+            "name": "Content-Type",
+            "value": "image/png"
+          }
+        ],
+        "body": {
+          "attachmentId": "att-chart",
+          "size": 2048
+        }
+      }
+    ]
+  }
+}

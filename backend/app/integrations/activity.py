@@ -18,6 +18,7 @@ from app.endpoint_docs import endpoint_docs
 from app.integrations.models import IntegrationStatusHistory
 from app.integrations.status import STATUSES
 from app.integrations.store import get_integration
+from app.jobs.connector_jobs import progress_counts
 from app.jobs.models import RUN_FAILED, RUN_QUEUED, RUN_RUNNING, RUN_SUCCEEDED, SyncRun
 from app.logging import set_integration_id
 from app.pagination import ListPage, PageOf, PageParams, paginate
@@ -104,6 +105,16 @@ class ActivityRunOut(BaseModel):
         description="When it was queued.",
         examples=["2026-01-02T03:58:59+00:00"],
     )
+    progress_done: int | None = Field(
+        None,
+        description="How many items this run has stored so far. Null when the job does not report progress.",
+        examples=[12],
+    )
+    progress_total: int | None = Field(
+        None,
+        description="How many items this run expects to store. Null when the job does not report progress.",
+        examples=[50],
+    )
 
 
 STATUS_EXAMPLE = {
@@ -128,6 +139,7 @@ def serialize_status(row: IntegrationStatusHistory) -> dict[str, Any]:
 
 
 def serialize_run(run: SyncRun) -> dict[str, Any]:
+    progress = progress_counts(run.integration_id, run.resource)
     return {
         "id": str(run.id),
         "job_type": run.job_type,
@@ -143,6 +155,8 @@ def serialize_run(run: SyncRun) -> dict[str, Any]:
         "error": run.error,
         "hint": FAILED_RUN_HINT if run.status == RUN_FAILED else None,
         "created_at": run.created_at.isoformat(),
+        "progress_done": progress[0],
+        "progress_total": progress[1],
     }
 
 

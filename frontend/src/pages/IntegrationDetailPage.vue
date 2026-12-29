@@ -4,7 +4,8 @@ import { useRoute, useRouter } from 'vue-router'
 import ApiError from '../components/ApiError.vue'
 import IntegrationActivity from '../components/IntegrationActivity.vue'
 import StatusBadge from '../components/StatusBadge.vue'
-import { ApiRequestError, asApiError } from '../api/client'
+import { ApiRequestError, asApiError, fetchAll } from '../api/client'
+import type { SyncRun } from '../api/types'
 import IntegrationApi from './IntegrationApi.vue'
 import IntegrationData from './IntegrationData.vue'
 import { statusLook } from '../status'
@@ -35,6 +36,7 @@ const pending = ref(false)
 const confirmDelete = ref(false)
 const notice = ref('')
 const activityRefresh = ref(0)
+const backfillProgress = ref('')
 
 const integration = computed(() => integrations.current)
 const deleting = computed(() => integration.value?.status === 'deleting')
@@ -63,6 +65,7 @@ async function load() {
   if (integrations.current) {
     await connectors.loadOne(integrations.current.connector_slug)
     activityRefresh.value += 1
+    await loadProgress(id)
   }
   const oauth = route.query.oauth
   if (oauth === 'connected') notice.value = 'The account is connected.'
@@ -90,6 +93,17 @@ async function runAction(work: () => Promise<void>) {
   } finally {
     pending.value = false
     activityRefresh.value += 1
+    if (integration.value) await loadProgress(integration.value.id)
+  }
+}
+
+async function loadProgress(id: string) {
+  try {
+    const runs = await fetchAll<SyncRun>(`/api/integrations/${id}/activity?kind=runs`)
+    const run = runs.find((item) => item.progress_done != null && item.progress_total != null)
+    backfillProgress.value = run ? `${run.progress_done} / ${run.progress_total}` : ''
+  } catch {
+    backfillProgress.value = ''
   }
 }
 
@@ -241,6 +255,10 @@ function selectTab(id: TabId) {
           <div>
             <dt>Last sync</dt>
             <dd>{{ formatWhen(integration.last_sync_at) }}</dd>
+          </div>
+          <div v-if="backfillProgress">
+            <dt>Backfill</dt>
+            <dd>{{ backfillProgress }}</dd>
           </div>
           <div>
             <dt>Updated</dt>
