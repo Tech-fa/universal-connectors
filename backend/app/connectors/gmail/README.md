@@ -76,4 +76,4 @@ All Gmail calls go through one client. Google's quota page, checked on 28 Decemb
 
 The specification named 250 units per user per second and 5 units for `messages.get`. Google's current numbers above are the ones this client uses. The limiter lives in memory. Syncs may use at most 80% of the per-user limit. Interactive API calls go ahead of syncs.
 
-A Gmail 429 or quota error is retried with backoff, up to 3 retries on an API call, then the answer is 429 `rate_limited` with `Retry-After`. A revoked or invalid grant marks the integration `disconnected` (`integration_disconnected`) with a reconnect hint. A missing scope is 403 `provider_scope_missing` and names the scope to add. An unknown message is 404 `not_found`.
+A Gmail 429 or quota error is retried with backoff, up to 3 retries on an API call, then the answer is 429 `rate_limited` with `Retry-After`. A revoked or invalid grant marks the integration `disconnected` (`integration_disconnected`) with a reconnect hint. A missing scope is 403 `provider_scope_missing` and names the scope to add. An unknown message or attachment is 404 `not_found`.

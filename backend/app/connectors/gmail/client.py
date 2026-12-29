@@ -333,12 +333,21 @@ class GmailClient:
                     limiter().sleeper(delay)
                     attempt += 1
                     continue
-                self._raise_mapped(
-                    stream,
-                    missing_scope=self._needed_scope,
-                    message_id=message_id,
-                    attempt=attempt,
-                )
+                try:
+                    self._raise_mapped(
+                        stream,
+                        missing_scope=self._needed_scope,
+                        message_id=message_id,
+                        attempt=attempt,
+                    )
+                except ApiError as exc:
+                    if exc.code == "not_found":
+                        raise ApiError(
+                            "not_found",
+                            f"Gmail has no attachment {attachment_id} on message {message_id}.",
+                            hint="Check the message id and the attachment id.",
+                        ) from exc
+                    raise
             finally:
                 stream.close()
 

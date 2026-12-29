@@ -366,3 +366,35 @@ def test_attachment(api: KeyApi, google: Any) -> None:
     assert digest.hexdigest() == _attachment_digest(ATTACHMENT_BYTES)
     growth = peak - before
     assert growth < 5 * 1024 * 1024, f"memory grew by {growth} bytes"
+
+
+def test_missing_attachment(api: KeyApi, google: Any) -> None:
+    mailbox = [
+        make_message(
+            "m-keep",
+            thread_id="thr-keep",
+            subject="Keep this",
+            attachment=True,
+            body="See attached",
+        )
+    ]
+    integration_id = _synced(api, google, mailbox)
+    headers = _read(api)
+    url = f"/gmail-integration/{integration_id}/messages/m-keep/attachments/no-such"
+
+    from app.main import app
+
+    port = free_port()
+    config = uvicorn.Config(app, host="127.0.0.1", port=port, lifespan="off", log_level="error")
+    server = uvicorn.Server(config)
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    wait_for_http(f"http://127.0.0.1:{port}/openapi.json")
+    try:
+        response = httpx.get(f"http://127.0.0.1:{port}{url}", headers=headers, timeout=10.0)
+    finally:
+        server.should_exit = True
+        thread.join(timeout=5)
+
+    assert response.status_code == 404, response.text
+    assert response.json()["error"]["code"] == "not_found"

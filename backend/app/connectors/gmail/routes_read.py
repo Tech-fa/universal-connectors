@@ -515,9 +515,18 @@ def read_attachment(request: Request, message_id: MessageId, attachment_id: Atta
     meta = _attachment_meta(message, attachment_id)
     filename = _filename(meta, attachment_id)
     client = GmailClient()
+    # Start the Gmail call before the download begins, so a missing file is 404
+    # rather than a 200 that then drops the connection.
+    iterator = client.iter_attachment(message_id, attachment_id)
+    try:
+        first = next(iterator)
+    except StopIteration:
+        first = b""
 
     def chunks() -> Iterator[bytes]:
-        yield from client.iter_attachment(message_id, attachment_id)
+        if first:
+            yield first
+        yield from iterator
 
     headers = {
         "Content-Disposition": f"attachment; filename=\"{filename}\"; filename*=UTF-8''{quote(filename)}",
