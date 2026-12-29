@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 import time
 from collections.abc import Iterator
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 from urllib.parse import urlparse
 
@@ -364,3 +364,47 @@ def test_too_old(api: KeyApi, google: Any) -> None:
     assert position is not None
     assert position["history_id"] == "3000"
     assert position["history_id"] != before["history_id"]
+
+
+def test_too_old_keeps_mail_still_in_the_mailbox(api: KeyApi, google: Any) -> None:
+    older = datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc)
+    newer = datetime(2026, 12, 27, 12, 0, tzinfo=timezone.utc)
+    first = make_message("m1", thread_id="t1", subject="One", labels=["INBOX"], when=older)
+    second = make_message("m2", thread_id="t2", subject="Two", labels=["INBOX"], when=older + timedelta(hours=1))
+    google.mailbox = [first, second]
+    google.history_id = "4000"
+    google.history = []
+    headers, integration_id = _connect(
+        api,
+        google,
+        {"backfill": "last_messages", "backfill_count": 2},
+    )
+    _wait_backfill(api, integration_id)
+
+    third = make_message("m3", thread_id="t3", subject="Three", labels=["INBOX"], when=newer)
+    fourth = make_message("m4", thread_id="t4", subject="Four", labels=["INBOX"], when=newer + timedelta(hours=1))
+    google.mailbox = [first, second, third, fourth]
+    google.history = [
+        {"id": "4001", "messagesAdded": [{"message": _history_message(third)}]},
+        {"id": "4002", "messagesAdded": [{"message": _history_message(fourth)}]},
+    ]
+    google.history_id = "4002"
+    _sync_now(api, headers, integration_id)
+    assert mailbox_differences(api, integration_id, list(google.mailbox or [])) == []
+
+    gone = first
+    google.mailbox = [second, third, fourth]
+    google.history = []
+    google.history_too_old = True
+    google.history_id = "5000"
+    _sync_now(api, headers, integration_id)
+
+    diffs = mailbox_differences(api, integration_id, list(google.mailbox or []))
+    assert diffs == [], diffs
+    stored_gone = next(row for row in _records(api, integration_id, "gmail.message") if row["external_id"] == gone["id"])
+    assert stored_gone["deleted_at"] is not None
+    live = {row["external_id"] for row in _records(api, integration_id, "gmail.message") if row["deleted_at"] is None}
+    assert live == {"m2", "m3", "m4"}
+    position = _position(api, integration_id)
+    assert position is not None
+    assert position["history_id"] == "5000"

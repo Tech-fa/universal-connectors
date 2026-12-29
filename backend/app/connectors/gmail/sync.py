@@ -10,12 +10,11 @@ from app.kit import store as kit_store
 from app.kit.errors import ApiError
 
 from .backfill import (
+    BATCH_SIZE,
     LIST_PAGE,
     SPAM_TRASH,
     _list_params,
-    _message_limit,
     _store_labels,
-    run_backfill,
 )
 from .client import GmailClient
 from .parse import parse_message, thread_from_messages
@@ -76,16 +75,49 @@ def _resync(
     integration_id: Any,
     connector_slug: str,
 ) -> dict[str, Any]:
-    """Reload the mailbox the same way as backfill, then drop messages that are gone."""
+    """Reload in-scope mail, drop messages that are gone, then save the new historyId."""
 
+    del payload
     position = _position()
-    position["complete"] = True
-    position["page_token"] = None
-    kit_jobs.save_position(position, resource=MESSAGE)
-    result = run_backfill(payload)
-    stored_ids = {str(item["id"]) for item in _listed_messages(client, settings)}
-    deletes: list[str] = []
+    old_id = str(position.get("history_id") or "")
+    profile = client.get_profile()
+    history_id = str(profile.get("historyId") or old_id)
+    _store_labels(client, integration_id)
+
+    stored_ids: set[str] = set()
     threads: set[str] = set()
+    page_token: str | None = None
+    while True:
+        listing = client.list_messages(**_list_params(settings, page_token, BATCH_SIZE, window=False))
+        stored: list[dict[str, Any]] = []
+        for item in listing.get("messages") or []:
+            if not isinstance(item, dict) or not item.get("id"):
+                continue
+            parsed = _fetch_message(client, str(item["id"]))
+            if parsed is None:
+                continue
+            thread_id = str(parsed.get("threadId") or "")
+            if thread_id:
+                threads.add(thread_id)
+            if not _included(parsed, settings):
+                continue
+            stored.append(parsed)
+            stored_ids.add(str(parsed["id"]))
+        position = _position()
+        position["history_id"] = old_id
+        position["complete"] = False
+        position["page_token"] = None
+        kit_jobs.commit_progress(
+            position,
+            resource=MESSAGE,
+            upserts=[{"external_id": item["id"], "data": item} for item in stored if item.get("id")],
+        )
+        next_token = listing.get("nextPageToken")
+        if not next_token:
+            break
+        page_token = str(next_token)
+
+    deletes: list[str] = []
     for row in _live_records(integration_id, connector_slug, MESSAGE):
         external_id = str(row.get("external_id") or "")
         raw = row.get("data")
@@ -95,10 +127,10 @@ def _resync(
             threads.add(thread_id)
         if external_id and external_id not in stored_ids:
             deletes.append(external_id)
-    history_id = str((_position().get("history_id") or result.get("history_id") or ""))
     position = _position()
     position["history_id"] = history_id
     position["complete"] = True
+    position["page_token"] = None
     kit_jobs.commit_progress(position, resource=MESSAGE, deletes=deletes)
     _store_labels(client, integration_id)
     for thread_id in threads:
@@ -181,28 +213,6 @@ def _apply_history(
         else:
             deleted.append(message_id)
     return stored, deleted, threads
-
-
-def _listed_messages(client: GmailClient, settings: dict[str, Any]) -> list[dict[str, Any]]:
-    found: list[dict[str, Any]] = []
-    page_token: str | None = None
-    limit = _message_limit(settings)
-    while True:
-        remaining = None if limit is None else max(limit - len(found), 0)
-        if remaining == 0:
-            break
-        page_size = 50 if remaining is None else min(50, remaining)
-        listing = client.list_messages(**_list_params(settings, page_token, page_size))
-        for item in listing.get("messages") or []:
-            if isinstance(item, dict) and item.get("id"):
-                found.append(item)
-                if limit is not None and len(found) >= limit:
-                    break
-        next_token = listing.get("nextPageToken")
-        if not next_token or (limit is not None and len(found) >= limit):
-            break
-        page_token = str(next_token)
-    return found
 
 
 def _fetch_message(client: GmailClient, message_id: str) -> dict[str, Any] | None:
