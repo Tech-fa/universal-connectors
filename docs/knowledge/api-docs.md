@@ -16,6 +16,8 @@ These five open without a session or an API key. The app serves the Swagger UI a
 
 A connector may declare `workflows`: each workflow is a name and steps, and each step names an OpenAPI operation id. [`backend/tests/test_agent_guide.py`](../../backend/tests/test_agent_guide.py) fails when a step names an operation that is not in the document, and names the workflow and the operation. See [`backend/app/agent_guide.py`](../../backend/app/agent_guide.py).
 
+Gmail declares five workflows: find unread mail, read a thread, reply, send with an attachment, and label and archive. A workflow that sends tells the agent to use `Idempotency-Key`. See [`backend/app/connectors/gmail/workflows.py`](../../backend/app/connectors/gmail/workflows.py).
+
 ## What it covers
 
 Every management endpoint under `/api`, and for each enabled connector its own endpoints and its [record endpoints](records.md). Connector paths are shown with `{integration_id}`. The description is built again when the connectors are mounted at start.
@@ -63,4 +65,4 @@ Pass `endpoint_docs(...)` to the route decorator, and give every field and param
 
 [`backend/tests/test_openapi_quality.py`](../../backend/tests/test_openapi_quality.py) fails when a route is missing from the description, when an operation, parameter or field has no description, type or example, when an example does not fit its schema, or when the code of a handler or of one of its dependencies raises an error code that the operation does not list. The message names the route and the field. It covers the connectors in `CONNECTORS` and the test connectors.
 
-The Gmail `account` operation is in the description, but its text and examples are not complete yet. The test names it in `NOT_DOCUMENTED_YET` and lets only that one through. It fails when that operation is complete and still in the list. The Gmail record list and read-one paths are complete, because each `gmail.message`, `gmail.thread` and `gmail.label` field has a description and an example.
+Every Gmail operation is complete, including `GET /gmail-integration/{id}/account`. Send, reply, reply-all, forward and draft send start with "This sends a real email." Examples use `example.com` addresses. The Gmail record list and read-one paths are complete, because each `gmail.message`, `gmail.thread` and `gmail.label` field has a description and an example. [`backend/tests/gmail/test_docs.py`](../../backend/tests/gmail/test_docs.py) checks the Gmail operations and runs the five workflows against a fake Gmail.
