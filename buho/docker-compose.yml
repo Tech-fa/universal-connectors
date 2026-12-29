@@ -1,0 +1,44 @@
+# Universal Connectors as Buho installs it, from the published image. Buho copies this file to
+# /opt/buho/universal-connectors/ and writes the .env beside it from buho.json.
+
+name: universal-connectors
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: connectors
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: connectors
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "connectors", "-d", "connectors"]
+      interval: 5s
+      timeout: 5s
+      start_period: 30s
+      retries: 12
+
+  app:
+    image: techfa22/universal-connectors:${CONNECTORS_VERSION:?set CONNECTORS_VERSION in .env}
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://connectors:${POSTGRES_PASSWORD}@db:5432/connectors
+      PORT: "8000"
+    ports:
+      # Open on the server's address at first; only for nginx on the same server once HTTPS is on.
+      - "${CONNECTORS_BIND:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 12
+
+volumes:
+  postgres-data:

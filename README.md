@@ -23,6 +23,12 @@ Wait until the app is healthy, then open http://localhost:8000. Sign in, or crea
 
 `docker compose up` starts two services: `app` and `db`. Postgres 16 stays on the compose network and is not published to the host. The app applies migrations on start. `GET /api/health` reports status without authentication.
 
+## Install on a server with Buho
+
+[Buho](https://github.com/Tech-fa/buho) installs the published image, `techfa22/universal-connectors`, on your own server and turns on HTTPS. In Buho, choose **Add app** and this project's [`buho/`](buho/buho.json) folder, then follow the steps. It makes the database password, the master key and your first password.
+
+Buho does not back up the app yet. Keep a copy of the database dump and of `/opt/buho/universal-connectors/.env`, which holds `MASTER_KEYS`, somewhere other than the server.
+
 ## Google setup
 
 1. Open [Google Cloud Console](https://console.cloud.google.com/) and create or select a project.
