@@ -33,6 +33,7 @@ from app.idempotency import start_retention as start_idempotency_retention
 from app.integrations import delete as _integration_delete  # noqa: F401  # registers the delete job
 from app.integrations.routes import router as integrations_router
 from app.jobs import start_worker, stop_worker, worker_running
+from app.jobs.retention import start_retention as start_jobs_retention
 from app.logging import configure_logging
 from app.oauth import CONNECTED_PAGE
 from app.openapi import install_api_docs
@@ -78,6 +79,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     mount_connector_routers(app)
     start_retention()
     start_idempotency_retention()
+    start_jobs_retention()
     start_worker()
     _start_connectors()
     try:

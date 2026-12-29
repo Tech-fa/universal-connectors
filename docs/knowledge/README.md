@@ -22,6 +22,6 @@ The core app has no mail server and sends no email of its own. The Gmail connect
 
 The app sends no notification. Nothing posts to a chat, a webhook, or a phone.
 
-Two jobs repeat: the daily clean-up of the API call log, and the daily clean-up of stored Idempotency-Key answers. Connector jobs with a schedule are queued when their interval has passed. Gmail also polls for new mail, and when Pub/Sub is set up it watches the mailbox and pulls notifications. Every other job runs only when something puts it on the queue, and only at or after the time stored on that job. See [What runs by itself](background.md).
+Three jobs repeat: the daily clean-up of the API call log, the daily clean-up of stored Idempotency-Key answers, and the daily clean-up of finished sync runs and jobs. Connector jobs with a schedule are queued when their interval has passed. Gmail also polls for new mail, and when Pub/Sub is set up it watches the mailbox and pulls notifications. Every other job runs only when something puts it on the queue, and only at or after the time stored on that job. See [What runs by itself](background.md).
 
 This install ships the Gmail connector. The catalogue lists Gmail. Setup steps are in [`backend/app/connectors/gmail/README.md`](../../backend/app/connectors/gmail/README.md).
