@@ -35,7 +35,8 @@ How the product behaves is in [docs/knowledge/](docs/knowledge/README.md).
 - `backend/tests/` — routing, SPA fallback, Vite proxy, frontend build, Docker image, migrations, health, auth, API keys, API key auth, scopes, errors, pagination, API documentation, call log, connectors, required stack. `conftest.py` blocks connections to outside hosts, so mock them.
 - `frontend/` — Vue 3, TypeScript, Vite, Vue Router history mode.
 - `frontend/tests/` — Vitest tests.
-- `Dockerfile` — builds the Vue app, installs the backend, runs `connectors serve`.
+- `Dockerfile` — Node builds the Vue app, a slim Python image runs it as a normal user.
+- `docker-compose.yml` — starts the app and Postgres 16. Postgres is not published to the host.
 - `.github/workflows/ci.yml` — runs `scripts/ci.sh backend` and `scripts/ci.sh frontend` as two parallel jobs on every pull request, with a Postgres 16 service.
 - `tests/` — repo-level pytest suite. CI runs this, then `scripts/test.sh`.
 - `docs/knowledge/` — current product behaviour, one page per subject.
@@ -69,6 +70,7 @@ bash scripts/test.sh            # ruff, mypy, pytest, eslint, vue-tsc, Vitest
 bash scripts/test.sh backend    # or: frontend
 
 # Image
+docker compose up --build
 docker build -t universal-connectors .
 docker run --rm -p 8000:8000 --env-file .env universal-connectors
 ```
