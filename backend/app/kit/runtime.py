@@ -50,16 +50,39 @@ def set_clock(clock: Clock | None) -> None:
 
 
 def list_integrations(connector_slug: str) -> list[ConnectorIntegrationInfo]:
-    """Return every saved integration of this connector, with decrypted settings."""
+    """Return saved integrations of this connector whose settings can be read.
 
+    One integration whose secrets cannot be decrypted is left out, so it does
+    not hide the others.
+    """
+
+    readable, _unreadable = _load_integrations(connector_slug)
+    return readable
+
+
+def unreadable_integration_ids(connector_slug: str) -> list[UUID]:
+    """Return ids of saved integrations of this connector whose settings cannot be read."""
+
+    _readable, unreadable = _load_integrations(connector_slug)
+    return unreadable
+
+
+def _load_integrations(
+    connector_slug: str,
+) -> tuple[list[ConnectorIntegrationInfo], list[UUID]]:
     session = get_session_factory()()
     try:
         rows = session.scalars(
             select(Integration).where(Integration.connector_slug == connector_slug)
         ).all()
         found: list[ConnectorIntegrationInfo] = []
+        unreadable: list[UUID] = []
         for row in rows:
-            settings = decrypt_integration_settings(row.id, row.settings, row.connector_slug)
+            try:
+                settings = decrypt_integration_settings(row.id, row.settings, row.connector_slug)
+            except VaultError:
+                unreadable.append(row.id)
+                continue
             found.append(
                 ConnectorIntegrationInfo(
                     id=row.id,
@@ -71,7 +94,7 @@ def list_integrations(connector_slug: str) -> list[ConnectorIntegrationInfo]:
                     last_test=dict(row.last_test) if isinstance(row.last_test, dict) else None,
                 )
             )
-        return found
+        return found, unreadable
     finally:
         session.close()
 
@@ -119,7 +142,11 @@ def note_warning(integration_id: UUID, *, field: str, message: str, hint: str) -
 
 
 def clear_warning(integration_id: UUID, *, field: str, message: str | None = None) -> None:
-    """Remove a warning this connector wrote, and clear last_error when it matches."""
+    """Remove a warning this connector wrote, and clear last_error when it matches.
+
+    If another warning is still on the integration, last_error is set to that
+    warning so the dashboard keeps showing it.
+    """
 
     with get_session_factory().begin() as session:
         integration = session.get(Integration, integration_id)
@@ -128,19 +155,26 @@ def clear_warning(integration_id: UUID, *, field: str, message: str | None = Non
         current: dict[str, Any] | None = (
             dict(integration.last_test) if isinstance(integration.last_test, dict) else None
         )
+        remaining: list[Any] = []
         if current is not None:
             raw_warnings = current.get("warnings")
             existing = raw_warnings if isinstance(raw_warnings, list) else []
-            warnings = [
+            remaining = [
                 item
                 for item in existing
                 if isinstance(item, dict) and item.get("field") != field
             ]
-            if warnings:
-                current["warnings"] = warnings
+            if remaining:
+                current["warnings"] = remaining
             else:
                 current.pop("warnings", None)
             integration.last_test = current
         if message is None or integration.last_error == message:
             if integration.status != "error":
-                integration.last_error = None
+                restored = None
+                for item in reversed(remaining):
+                    text = item.get("message") if isinstance(item, dict) else None
+                    if isinstance(text, str) and text.strip():
+                        restored = text
+                        break
+                integration.last_error = restored

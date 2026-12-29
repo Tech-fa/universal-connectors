@@ -19,6 +19,7 @@ from app.integrations.status import apply_submit_status, set_status
 from app.logging import set_integration_id
 from app.vault import (
     IntegrationSecret,
+    VaultError,
     decrypt_integration_settings,
     secret_field_names,
     store_form_secrets,
@@ -226,14 +227,28 @@ def serialize_integration(
 def public_settings(integration: Integration) -> dict[str, Any]:
     public = dict(integration.settings or {})
     fields = secret_fields(integration.connector_slug)
-    plain = decrypt_integration_settings(
-        integration.id,
-        integration.settings,
-        integration.connector_slug,
-    )
+    try:
+        plain = decrypt_integration_settings(
+            integration.id,
+            integration.settings,
+            integration.connector_slug,
+        )
+    except VaultError:
+        stored = _stored_secret_names(integration.id)
+        for name in fields:
+            public[name] = {"set": name in stored}
+        return public
     for name, field_type in fields.items():
         public[name] = secret_mask(plain.get(name), field_type)
     return public
+
+
+def _stored_secret_names(integration_id: uuid.UUID) -> set[str]:
+    with get_session_factory()() as session:
+        rows = session.scalars(
+            select(IntegrationSecret.name).where(IntegrationSecret.integration_id == integration_id)
+        ).all()
+        return set(rows)
 
 
 def secret_mask(value: Any, field_type: str) -> dict[str, Any]:

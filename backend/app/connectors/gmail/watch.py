@@ -25,6 +25,9 @@ WATCH_STATE = "gmail_watch"
 WARNING_FIELD = "watch"
 WARNING_MESSAGE = "Gmail watch could not be renewed. This integration is polling."
 WARNING_HINT = "Check the Pub/Sub topic, subscription, and service account, then wait for the next renewal."
+UNREADABLE_FIELD = "secrets"
+UNREADABLE_MESSAGE = "This integration's secrets could not be read. Polling is skipped for it."
+UNREADABLE_HINT = "Restore MASTER_KEYS so the secrets can be decrypted, or delete this integration and connect it again."
 RENEW_EVERY = timedelta(days=1)
 CATCH_UP = timedelta(hours=1)
 # Statuses of an integration whose account is not connected. Its watch may be gone.
@@ -37,6 +40,7 @@ _stop = threading.Event()
 _thread: threading.Thread | None = None
 _lock = threading.Lock()
 _manual = False
+_reported_unreadable: set[UUID] = set()
 
 
 def start() -> None:
@@ -62,6 +66,7 @@ def stop() -> None:
     if thread is not None:
         thread.join(timeout=5)
     stop_listening()
+    _reported_unreadable.clear()
 
 
 def use_manual_clock() -> None:
@@ -79,6 +84,7 @@ def tick(now: datetime | None = None) -> None:
 
 
 def _poll_all(when: datetime, failed_pulls: set[str]) -> None:
+    _show_unreadable()
     for integration in runtime.list_integrations("gmail"):
         if integration.status not in {"active", "error"} | UNCONNECTED:
             continue
@@ -139,6 +145,31 @@ def _loop() -> None:
                 logger.warning("Gmail polling failed: %s", type(exc).__name__)
                 wait = FAILED_LOOP_WAIT_SECONDS
         _stop.wait(wait)
+
+
+def _show_unreadable() -> None:
+    """Show the problem on integrations whose secrets cannot be read, once."""
+
+    current = set(runtime.unreadable_integration_ids("gmail"))
+    for integration_id in current:
+        if integration_id in _reported_unreadable:
+            continue
+        logger.warning("Gmail secrets could not be read for %s", integration_id)
+        runtime.note_warning(
+            integration_id,
+            field=UNREADABLE_FIELD,
+            message=UNREADABLE_MESSAGE,
+            hint=UNREADABLE_HINT,
+        )
+        _reported_unreadable.add(integration_id)
+    recovered = _reported_unreadable - current
+    for integration_id in recovered:
+        _reported_unreadable.discard(integration_id)
+        runtime.clear_warning(
+            integration_id,
+            field=UNREADABLE_FIELD,
+            message=UNREADABLE_MESSAGE,
+        )
 
 
 def _tick_one(
