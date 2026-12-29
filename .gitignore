@@ -15,3 +15,5 @@ backend/app/static/*
 .env
 .env.*
 !.env.example
+connectors.dump
+connectors.env.bak

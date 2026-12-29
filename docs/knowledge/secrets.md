@@ -33,3 +33,5 @@ A secret keeps its JSON type: a number saved in a secret field comes back as a n
 `connectors rotate-keys` re-wraps every data key with the first key in `MASTER_KEYS`. It prints how many data keys it changed. The command can be stopped and run again: a data key already wrapped with the first key is left as it is. See [`backend/app/cli.py`](../../backend/app/cli.py).
 
 To replace a key, put the new key first in `MASTER_KEYS` and keep the old one after it. Restart the server, run `connectors rotate-keys`, then remove the old key and restart again. The first restart matters, because a server still running with the old order wraps new data keys with the old key.
+
+Losing every master key makes stored credentials unrecoverable. A database dump without `MASTER_KEYS` cannot decrypt integration secrets. Back up the dump and the keys together, and restore both. The commands are in [`README.md`](../../README.md). See [Deployment](deployment.md).

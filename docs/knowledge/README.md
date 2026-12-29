@@ -7,6 +7,7 @@ These pages describe the product as the code works now. They are written for a p
 - [What runs by itself](background.md) — work the process starts without a person clicking anything, including the job worker.
 - [Statuses](statuses.md) — job, API key, health, connection-test, and integration states.
 - [Settings and environment variables](settings.md) — every setting the process and the tests read. No secret values.
+- [Deployment](deployment.md) — Compose, the two services, one process and one port, backup, and HTTPS behind a proxy.
 - [Connectors](connectors.md) — how a connector is loaded, what it may import, how its routes are mounted, and that this install ships Gmail.
 - [Stored records](records.md) — how provider items are stored, queried, searched, and caught up on.
 - [Integrations](integrations.md) — saving connector settings and running a connection test.

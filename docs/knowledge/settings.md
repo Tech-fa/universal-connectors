@@ -2,6 +2,8 @@
 
 The process reads these names from the environment. A `.env` file in the current directory or the repository root is used when the process environment does not set the name. See [`backend/app/settings.py`](../../backend/app/settings.py) and [`.env.example`](../../.env.example). This page does not hold secret values.
 
+Compose also reads `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, and `APP_PORT` from `.env`. It sets the app `DATABASE_URL` so the process reaches Postgres at host `db`. Those four names are not read by the app itself. See [Deployment](deployment.md) and [`docker-compose.yml`](../../docker-compose.yml).
+
 ## Required to start
 
 | Name | What it does |
