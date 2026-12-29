@@ -272,7 +272,13 @@ def _idempotency(document: dict[str, Any], full: bool) -> str:
     if accepting:
         lines.append("These operations accept the header: " + ", ".join(accepting) + ".")
     if full:
-        lines.append("The header is optional. A write without it runs every time. Answers with status 500 or higher are not stored.")
+        lines.append(
+            "The header is optional. A write without it runs every time."
+            " An answer that says the work did not run and may be tried again is not stored:"
+            " status 500 or higher, `rate_limited`, `integration_disconnected`,"
+            " `integration_paused`, `integration_not_ready` and `provider_scope_missing`."
+            " A `conflict` answer stays stored, because the work may already have run."
+        )
     return "\n".join(lines) + "\n"
 
 

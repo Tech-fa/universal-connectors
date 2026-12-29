@@ -2,12 +2,15 @@
 
 A key belongs to the caller, the method and the path. The same key and body within
 24 hours return the first answer. A different body, or a first request that is still
-running, is 409. Answers with status 500 or higher are not stored.
+running, is 409. An answer that says the work did not run and may be tried again is
+not stored, so the same key can run the work later. A 409 conflict stays stored,
+because the work may already have run.
 """
 
 from __future__ import annotations
 
 import hashlib
+import json
 import uuid
 from datetime import datetime, timedelta
 from typing import Any, NoReturn
@@ -45,6 +48,16 @@ STATE_COMPLETED = "completed"
 RETENTION_JOB = "idempotency.retention"
 RETENTION_INTERVAL = timedelta(days=1)
 UNIQUE_SCOPE = "uq_idempotency_keys_scope"
+# The work did not run. After the wait, reconnect, resume or grant, the same key may run it.
+RETRY_LATER_CODES = frozenset(
+    {
+        "rate_limited",
+        "integration_disconnected",
+        "integration_paused",
+        "integration_not_ready",
+        "provider_scope_missing",
+    }
+)
 
 
 class IdempotencyKey(Base):
@@ -194,13 +207,35 @@ async def require_idempotency(request: Request) -> None:
     request.state.idempotency_id = record_id
 
 
+def _error_code(body: bytes) -> str | None:
+    try:
+        payload = json.loads(body)
+    except ValueError:
+        return None
+    if not isinstance(payload, dict):
+        return None
+    error = payload.get("error")
+    if isinstance(error, dict) and isinstance(error.get("code"), str):
+        code: str = error["code"]
+        return code
+    return None
+
+
+def _store_answer(status_code: int, body: bytes) -> bool:
+    """Keep the answer unless it says the work did not run and may be tried again."""
+
+    if status_code >= 500 or status_code == 429:
+        return False
+    return _error_code(body) not in RETRY_LATER_CODES
+
+
 def finish_idempotency(
     record_id: uuid.UUID, status_code: int, body: bytes, content_type: str | None
 ) -> None:
-    """Store a finished answer, or drop the claim when the status is 500 or higher."""
+    """Store a finished answer, or drop the claim when the work may be tried again."""
 
     with get_session_factory()() as session:
-        if status_code >= 500:
+        if not _store_answer(status_code, body):
             session.execute(delete(IdempotencyKey).where(IdempotencyKey.id == record_id))
         else:
             row = session.get(IdempotencyKey, record_id)
@@ -220,7 +255,7 @@ async def _handle_replay(_request: Request, exc: IdempotentReplay) -> Response:
 
 
 class IdempotencyMiddleware:
-    """After a claimed write, store the answer or drop a 500 so the caller can retry."""
+    """After a claimed write, store the answer or drop it so the caller can retry."""
 
     def __init__(self, app: ASGIApp) -> None:
         self.app = app

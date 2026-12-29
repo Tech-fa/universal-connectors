@@ -327,7 +327,9 @@ def _idempotency_text(calls: set[Callable[..., Any]]) -> str:
     if require_idempotency in calls:
         return (
             f"Accepts `{IDEMPOTENCY_HEADER}`. The same key, path and body within 24 hours get the first answer,"
-            " and the work is done once. Without the header, a repeated call runs again."
+            " and the work is done once. An answer that says the work did not run and may be tried again"
+            " is not stored, so the same key can run the work later. A `conflict` answer stays stored."
+            " Without the header, a repeated call runs again."
         )
     if refuse_idempotency_key in calls:
         return (

@@ -388,6 +388,30 @@ def test_send_once_when_the_store_step_fails(api: KeyApi, google: Any) -> None:
     assert (stored["subject"], stored["textBody"].strip(), stored["labelIds"]) == ("Once", "Hello", ["SENT"])
 
 
+def test_rate_limited_send_can_retry_with_the_same_key(api: KeyApi, google: Any) -> None:
+    integration_id, headers = _ready(api, google, [])
+    path = f"/gmail-integration/{integration_id}/messages/send"
+    google.gmail_error = {
+        "status": 429,
+        "error": {
+            "code": 429,
+            "message": "Too many requests",
+            "errors": [{"reason": "rateLimitExceeded", "message": "Rate Limit Exceeded"}],
+        },
+    }
+    keyed = {**headers, "Idempotency-Key": "rate-1"}
+    body = {"to": ["alan@example.com"], "text": "Hello"}
+    limited = api.anonymous.post(path, json=body, headers=keyed)
+    assert limited.status_code == 429, limited.text
+    assert limited.json()["error"]["code"] == "rate_limited"
+    assert google.send_count == 0
+
+    google.gmail_error = None
+    retry = api.anonymous.post(path, json=body, headers=keyed)
+    assert retry.status_code == 200, retry.text
+    assert google.send_count == 1
+
+
 def test_unclear_send_is_not_repeated(api: KeyApi, google: Any) -> None:
     integration_id, headers = _ready(api, google, [])
     path = f"/gmail-integration/{integration_id}/messages/send"
