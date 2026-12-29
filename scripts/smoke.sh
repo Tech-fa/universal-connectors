@@ -126,11 +126,30 @@ if [[ "$running" != "app db" ]]; then
   compose ps >&2 || true
   exit 1
 fi
-db_ports="$(compose port db 5432 2>/dev/null || true)"
-if [[ -n "$db_ports" && "$db_ports" != ":0" && "$db_ports" != "0.0.0.0:0" && "$db_ports" != ":::0" ]]; then
-  echo "Postgres is published on the host: $db_ports" >&2
+db_id="$(compose ps -q db)"
+if [[ -z "$db_id" ]]; then
+  echo "db container is not running" >&2
   exit 1
 fi
+python3 - "$db_id" <<'PY'
+import json
+import subprocess
+import sys
+
+info = json.loads(subprocess.check_output(["docker", "inspect", sys.argv[1]], text=True))[0]
+ports = info.get("NetworkSettings", {}).get("Ports") or {}
+published = []
+for container_port, bindings in ports.items():
+    if not bindings:
+        continue
+    for binding in bindings:
+        host_port = str((binding or {}).get("HostPort") or "")
+        if host_port and host_port != "0":
+            published.append(f"{container_port} -> {binding.get('HostIp', '')}:{host_port}")
+if published:
+    print("Postgres is published on the host: " + ", ".join(published), file=sys.stderr)
+    sys.exit(1)
+PY
 pg_version="$(compose exec -T db psql -U connectors -d connectors -tAc 'SHOW server_version_num' | tr -d '[:space:]')"
 if (( pg_version < 160000 )); then
   echo "Postgres is older than 16: $pg_version" >&2
