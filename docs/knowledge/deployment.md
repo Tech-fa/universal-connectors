@@ -10,6 +10,6 @@ Both services have health checks. The app check calls `GET /api/health`. Compose
 
 One install serves one organization. Every signed-in person sees every integration. There is no organization or tenant table. See [Who may do what](access.md) and [`README.md`](../../README.md).
 
-Losing every master key makes stored credentials unrecoverable. Back up the database dump and `MASTER_KEYS` together, and restore both. The commands are in [`README.md`](../../README.md). See [Secrets](secrets.md).
+Losing every master key makes stored credentials unrecoverable. Back up the database dump and `MASTER_KEYS` together, and restore both. Restore starts Postgres, waits until it is healthy, then loads the dump. The commands are in [`README.md`](../../README.md). See [Secrets](secrets.md).
 
 HTTPS is terminated by a reverse proxy in front of the app. Set `PUBLIC_URL` to the public `https` address and `TRUSTED_PROXIES` to the proxy. See [Settings](settings.md).

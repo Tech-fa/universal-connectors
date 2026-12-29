@@ -185,19 +185,7 @@ echo "== wipe and restore =="
 compose down -v
 # These are the README restore commands.
 cp "$BACKUP_ENV" .env
-compose up -d db
-db_ready=0
-for _ in $(seq 1 30); do
-  if compose exec -T db pg_isready -U connectors -d connectors >/dev/null 2>&1; then
-    db_ready=1
-    break
-  fi
-  sleep 1
-done
-if [[ "$db_ready" -ne 1 ]]; then
-  echo "Postgres did not become ready for restore" >&2
-  exit 1
-fi
+compose up --wait db
 compose exec -T db pg_restore -U connectors -d connectors --clean --if-exists --no-owner < "$BACKUP_DUMP"
 compose up -d
 

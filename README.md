@@ -86,10 +86,12 @@ Restore:
 ```bash
 docker compose down -v
 cp connectors.env.bak .env
-docker compose up -d db
+docker compose up --wait db
 docker compose exec -T db pg_restore -U connectors -d connectors --clean --if-exists --no-owner < connectors.dump
 docker compose up -d
 ```
+
+`docker compose up --wait db` starts Postgres and waits until it is healthy. Restore after that, then start the app.
 
 Wait until http://localhost:8000/api/health reports `"status":"ok"`. Sign in and open an integration: a saved secret still shows as set.
 
