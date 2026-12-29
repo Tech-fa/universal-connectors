@@ -242,6 +242,10 @@ def test_endpoints(api: KeyApi, google: Any) -> None:
         headers=headers,
     )
     assert updated.status_code == 200, updated.text
+    updated_id = updated.json()["message"]["id"]
+    assert api.anonymous.get(f"{base}/messages/{updated_id}", headers=headers).json()["subject"] == "Draft 2"
+    # Gmail gave the draft message a new id, so the old one must not stay in the store.
+    assert api.anonymous.get(f"{base}/messages/{draft_message_id}", headers=headers).status_code == 404
     seen += 1
 
     extra = api.anonymous.post(
@@ -258,6 +262,8 @@ def test_endpoints(api: KeyApi, google: Any) -> None:
     assert sent_draft.status_code == 200, sent_draft.text
     stored_sent = api.anonymous.get(f"{base}/messages/{sent_draft.json()['id']}", headers=headers)
     assert stored_sent.status_code == 200, stored_sent.text
+    assert stored_sent.json()["labelIds"] == ["SENT"]
+    assert api.anonymous.get(f"{base}/messages/{updated_id}", headers=headers).status_code == 404
     seen += 1
 
     modified = api.anonymous.post(
@@ -363,3 +369,82 @@ def test_refused(api: KeyApi, google: Any) -> None:
     assert blocked.status_code == 403, blocked.text
     assert blocked.json()["error"]["code"] == "provider_scope_missing"
     assert len(google.gmail_calls) == before_ro
+
+
+def test_send_once_when_the_store_step_fails(api: KeyApi, google: Any) -> None:
+    """The email is out, so a failure after it must not make the caller send again."""
+
+    integration_id, headers = _ready(api, google, [])
+    base = f"/gmail-integration/{integration_id}"
+    google.fail_gets_after = google.get_count
+    body = {"to": ["alan@example.com"], "subject": "Once", "text": "Hello"}
+    keyed = {**headers, "Idempotency-Key": "send-once-2"}
+    first = api.anonymous.post(f"{base}/messages/send", json=body, headers=keyed)
+    second = api.anonymous.post(f"{base}/messages/send", json=body, headers=keyed)
+    assert first.status_code == 200, first.text
+    assert first.json() == second.json()
+    assert google.send_count == 1
+    stored = api.anonymous.get(f"{base}/messages/{first.json()['id']}", headers=headers).json()
+    assert (stored["subject"], stored["textBody"].strip(), stored["labelIds"]) == ("Once", "Hello", ["SENT"])
+
+
+def test_unclear_send_is_not_repeated(api: KeyApi, google: Any) -> None:
+    integration_id, headers = _ready(api, google, [])
+    path = f"/gmail-integration/{integration_id}/messages/send"
+    google.gmail_error = {
+        "status": 503,
+        "error": {"code": 503, "message": "Backend", "errors": [{"reason": "rateLimitExceeded"}]},
+    }
+    before = len(google.gmail_calls)
+    keyed = {**headers, "Idempotency-Key": "unclear-1"}
+    body = {"to": ["alan@example.com"], "text": "Hello"}
+    for _ in range(2):
+        answer = api.anonymous.post(path, json=body, headers=keyed)
+        assert answer.status_code == 409, answer.text
+        assert "Sent" in answer.json()["error"]["hint"]
+    assert len(google.gmail_calls) == before + 1
+
+
+def test_large_message(api: KeyApi, google: Any) -> None:
+    integration_id, headers = _ready(api, google, [])
+    base = f"/gmail-integration/{integration_id}"
+    data = bytes(range(256)) * 4096 * 8
+    file = {"filename": "big.bin", "content": base64.b64encode(data).decode("ascii")}
+    body = {"to": ["alan@example.com"], "subject": "Big", "text": "Hello", "attachments": [file]}
+    sent = api.anonymous.post(f"{base}/messages/send", json=body, headers=headers)
+    assert sent.status_code == 200, sent.text
+    assert sent.json()["attachments"][0]["size"] == len(data)
+    draft = api.anonymous.post(f"{base}/drafts", json=body, headers=headers)
+    assert draft.status_code == 200, draft.text
+    assert google.upload_count == 2
+
+
+def test_forward_carries_text_and_files(api: KeyApi, google: Any) -> None:
+    original = make_message("m-file", subject="Report", body="The numbers", attachment=True)
+    integration_id, headers = _ready(api, google, [original])
+    sent = api.anonymous.post(
+        f"/gmail-integration/{integration_id}/messages/m-file/forward",
+        json={"to": ["ops@example.com"], "text": "FYI"},
+        headers=headers,
+    )
+    assert sent.status_code == 200, sent.text
+    assert "FYI" in sent.json()["textBody"] and "The numbers" in sent.json()["textBody"]
+    assert [(item["filename"], item["size"]) for item in sent.json()["attachments"]] == [("file.pdf", 32)]
+
+
+def test_draft_update_stays_in_thread(api: KeyApi, google: Any) -> None:
+    integration_id, headers = _ready(api, google, [_original()])
+    base = f"/gmail-integration/{integration_id}"
+    fields = {"to": ["ada@example.com"], "subject": "Re: Notes", "text": "One"}
+    reply_headers = {"In-Reply-To": "<orig-1@example.com>", "References": "<orig-1@example.com>"}
+    created = api.anonymous.post(f"{base}/drafts", json={**fields, "headers": reply_headers}, headers=headers)
+    assert created.status_code == 200, created.text
+    updated = api.anonymous.patch(
+        f"{base}/drafts/{created.json()['id']}", json={**fields, "text": "Two"}, headers=headers
+    )
+    assert updated.status_code == 200, updated.text
+    message = updated.json()["message"]
+    assert message["threadId"] == created.json()["message"]["threadId"]
+    assert message["headers"]["In-Reply-To"] == "<orig-1@example.com>"
+    thread = api.anonymous.get(f"{base}/threads/{message['threadId']}", headers=headers).json()
+    assert thread["messageIds"] == [message["id"]]

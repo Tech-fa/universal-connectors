@@ -15,6 +15,10 @@ from conftest import free_port
 GMAIL_PUSH_ACCOUNT = "gmail-api-push@system.gserviceaccount.com"
 
 
+# Gmail refuses a larger JSON body. Larger messages use /upload.
+MAX_JSON_BODY = 5 * 1024 * 1024
+
+
 class FakeGoogle:
     """Authorize, token, tokeninfo, revoke, Gmail, and Pub/Sub for tests."""
 
@@ -48,6 +52,7 @@ class FakeGoogle:
         self.topic_iam: dict[str, list[dict[str, Any]]] = {}
         self.gmail_calls: list[str] = []
         self.send_count = 0
+        self.upload_count = 0
         self.drafts: list[dict[str, Any]] = []
         self._id_seq = 0
         self._token_seq = 0
@@ -134,6 +139,9 @@ class FakeGoogle:
                 if parsed.path == "/revoke":
                     self._json(200, {"ok": True})
                     return
+                if parsed.path.startswith("/upload/gmail/"):
+                    self._upload(parsed.path, raw_body)
+                    return
                 if parsed.path.startswith("/gmail/"):
                     self._gmail(parsed.path, body=raw_body)
                     return
@@ -200,10 +208,26 @@ class FakeGoogle:
                 parsed = urlparse(self.path)
                 length = int(self.headers.get("Content-Length", "0"))
                 raw_body = self.rfile.read(length)
+                if parsed.path.startswith("/upload/gmail/"):
+                    self._upload(parsed.path, raw_body)
+                    return
                 if parsed.path.startswith("/gmail/"):
                     self._gmail(parsed.path, body=raw_body)
                     return
                 self.send_error(404)
+
+            def _upload(self, path: str, body: bytes) -> None:
+                """Read a multipart/related upload: JSON first, then the message."""
+
+                boundary = self.headers.get("Content-Type", "").split("boundary=", 1)[1].encode("ascii")
+                _start, first, second, _end = body.split(b"--" + boundary)
+                metadata = json.loads(first.split(b"\r\n\r\n", 1)[1])
+                raw = second.split(b"\r\n\r\n", 1)[1].removesuffix(b"\r\n")
+                target = metadata["message"] if "/drafts" in path else metadata
+                target["raw"] = base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+                with provider._lock:
+                    provider.upload_count += 1
+                self._gmail(path.removeprefix("/upload"), body=json.dumps(metadata).encode("utf-8"), uploaded=True)
 
             def do_PATCH(self) -> None:  # noqa: N802
                 self.do_PUT()
@@ -215,7 +239,17 @@ class FakeGoogle:
                     return
                 self.send_error(404)
 
-            def _gmail(self, path: str, query: dict[str, str] | None = None, body: bytes | None = None) -> None:
+            def _gmail(
+                self,
+                path: str,
+                query: dict[str, str] | None = None,
+                body: bytes | None = None,
+                *,
+                uploaded: bool = False,
+            ) -> None:
+                if body is not None and not uploaded and len(body) > MAX_JSON_BODY:
+                    self._json(413, {"error": {"code": 413, "message": "Request Entity Too Large"}})
+                    return
                 header = self.headers.get("Authorization", "")
                 token = header.removeprefix("Bearer ").strip()
                 params = query or {}
@@ -426,12 +460,14 @@ class FakeGoogle:
                     if "SENT" not in label_ids:
                         label_ids.append("SENT")
                     message["labelIds"] = label_ids
+                    draft_message_id = str(message.get("id"))
+                    message["id"] = provider._next_id("m")  # Gmail gives the sent message a new id
                     with provider._lock:
                         provider.drafts = [item for item in provider.drafts if str(item.get("id")) != draft_id]
                         if provider.mailbox is None:
                             provider.mailbox = []
                         provider.mailbox = [
-                            message if str(item.get("id")) == str(message.get("id")) else item
+                            message if str(item.get("id")) == draft_message_id else item
                             for item in provider.mailbox
                         ]
                         provider.send_count += 1
@@ -455,10 +491,13 @@ class FakeGoogle:
                             str(message.get("raw") or ""),
                             thread_id=str(message.get("threadId") or current_message.get("threadId") or "") or None,
                             labels=["DRAFT"],
-                            message_id=str(current_message.get("id") or ""),
                         )
                         updated = {"id": draft_id, "message": stored}
                         with provider._lock:
+                            # Gmail replaces the message, so the draft message gets a new id.
+                            provider.mailbox = [
+                                item for item in provider.mailbox or [] if item.get("id") != current_message.get("id")
+                            ]
                             provider.drafts = [
                                 updated if str(item.get("id")) == draft_id else item for item in provider.drafts
                             ]

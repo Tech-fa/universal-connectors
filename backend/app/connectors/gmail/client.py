@@ -10,8 +10,10 @@ and messages.get 5; Google's current numbers are used instead.
 from __future__ import annotations
 
 import base64
+import json as json_lib
 import threading
 import time
+import uuid
 from collections import defaultdict, deque
 from collections.abc import Callable, Iterator
 from datetime import datetime, timedelta, timezone
@@ -58,6 +60,10 @@ COST_DRAFTS_SEND = 100
 COST_LABELS_LIST = 1
 COST_LABELS_WRITE = 5
 COST_ATTACHMENTS_GET = 5
+
+# Google takes about 5 MB in a JSON body. A larger message goes to the upload address.
+MAX_JSON_RAW = 5_000_000
+UPLOAD_TIMEOUT_SECONDS = 120.0
 
 UNCLEAR_SEND_HINT = (
     "Check the Sent folder before you send again. This call is not retried, "
@@ -364,14 +370,12 @@ class GmailClient:
                 stream.close()
 
     def send_message(self, raw: str, *, thread_id: str | None = None) -> dict[str, Any]:
-        body: dict[str, Any] = {"raw": raw}
-        if thread_id:
-            body["threadId"] = thread_id
-        payload = self.request(
+        payload = self._request_raw(
             "POST",
             "/gmail/v1/users/me/messages/send",
+            raw,
+            thread_id=thread_id,
             units=COST_MESSAGES_SEND,
-            json=body,
             missing_scope="gmail.send",
             retry_unclear=False,
         )
@@ -404,14 +408,12 @@ class GmailClient:
         return payload
 
     def create_draft(self, raw: str, *, thread_id: str | None = None) -> dict[str, Any]:
-        message: dict[str, Any] = {"raw": raw}
-        if thread_id:
-            message["threadId"] = thread_id
-        payload = self.request(
+        payload = self._request_raw(
             "POST",
             "/gmail/v1/users/me/drafts",
+            raw,
+            thread_id=thread_id,
             units=COST_DRAFTS_WRITE,
-            json={"message": message},
             missing_scope="gmail.modify",
         )
         if not isinstance(payload, dict):
@@ -419,14 +421,12 @@ class GmailClient:
         return payload
 
     def update_draft(self, draft_id: str, raw: str, *, thread_id: str | None = None) -> dict[str, Any]:
-        message: dict[str, Any] = {"raw": raw}
-        if thread_id:
-            message["threadId"] = thread_id
-        payload = self.request(
+        payload = self._request_raw(
             "PUT",
             f"/gmail/v1/users/me/drafts/{draft_id}",
+            raw,
+            thread_id=thread_id,
             units=COST_DRAFTS_WRITE,
-            json={"id": draft_id, "message": message},
             missing_scope="gmail.modify",
         )
         if not isinstance(payload, dict):
@@ -516,10 +516,10 @@ class GmailClient:
 
     def update_label(self, label_id: str, name: str) -> dict[str, Any]:
         payload = self.request(
-            "PUT",
+            "PATCH",  # PUT would also reset the label's visibility and colour
             f"/gmail/v1/users/me/labels/{label_id}",
             units=COST_LABELS_WRITE,
-            json={"id": label_id, "name": name},
+            json={"name": name},
             missing_scope="gmail.modify",
         )
         if not isinstance(payload, dict):
@@ -534,6 +534,49 @@ class GmailClient:
             missing_scope="gmail.modify",
         )
 
+    def _request_raw(
+        self,
+        method: str,
+        path: str,
+        raw: str,
+        *,
+        thread_id: str | None,
+        units: int,
+        missing_scope: str,
+        retry_unclear: bool = True,
+    ) -> Any:
+        """Send a base64url message: in the JSON body, or as an upload when it is large."""
+
+        message: dict[str, Any] = {"threadId": thread_id} if thread_id else {}
+        large = len(raw) > MAX_JSON_RAW
+        if not large:
+            message["raw"] = raw
+        body = {"message": message} if "/drafts" in path else message
+        if not large:
+            return self.request(
+                method, path, units=units, json=body, missing_scope=missing_scope, retry_unclear=retry_unclear
+            )
+        boundary = f"uc-{uuid.uuid4().hex}"
+        content = b"".join(
+            [
+                f"--{boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n".encode("ascii"),
+                json_lib.dumps(body).encode("utf-8"),
+                f"\r\n--{boundary}\r\nContent-Type: message/rfc822\r\n\r\n".encode("ascii"),
+                base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)),
+                f"\r\n--{boundary}--\r\n".encode("ascii"),
+            ]
+        )
+        return self.request(
+            method,
+            f"/upload{path}",
+            units=units,
+            params={"uploadType": "multipart"},
+            content=content,
+            content_type=f"multipart/related; boundary={boundary}",
+            missing_scope=missing_scope,
+            retry_unclear=retry_unclear,
+        )
+
     def request(
         self,
         method: str,
@@ -542,6 +585,8 @@ class GmailClient:
         units: int,
         params: dict[str, Any] | None = None,
         json: dict[str, Any] | None = None,
+        content: bytes | None = None,
+        content_type: str | None = None,
         message_id: str | None = None,
         missing_scope: str | None = None,
         retry_unclear: bool = True,
@@ -554,10 +599,12 @@ class GmailClient:
         while True:
             limiter().acquire(self.account, units, interactive=self.interactive)
             try:
-                response = self._send(method, path, params=params, json=json)
+                response = self._send(
+                    method, path, params=params, json=json, content=content, content_type=content_type
+                )
             except httpx.HTTPError as exc:
                 if not retry_unclear:
-                    raise _unclear_send_error() from exc
+                    raise unclear_send_error() from exc
                 raise
             last_response = response
             if response.status_code < 400:
@@ -566,13 +613,14 @@ class GmailClient:
                 refreshed = True
                 self._refresh_or_disconnect(response)
                 continue
+            # Before the quota check: a 5xx is unclear whatever reason it names.
+            if not retry_unclear and response.status_code >= 500:
+                raise unclear_send_error()
             if is_quota_error(response) and attempt < retries:
                 delay = retry_after_seconds(response, BACKOFF_START_SECONDS * (2**attempt))
                 limiter().sleeper(delay)
                 attempt += 1
                 continue
-            if not retry_unclear and response.status_code >= 500:
-                raise _unclear_send_error()
             self._raise_mapped(response, missing_scope=scope, message_id=message_id, attempt=attempt)
         assert last_response is not None
 
@@ -583,14 +631,19 @@ class GmailClient:
         *,
         params: dict[str, Any] | None,
         json: dict[str, Any] | None,
+        content: bytes | None = None,
+        content_type: str | None = None,
     ) -> httpx.Response:
         url = f"{self._api_base().rstrip('/')}{path}"
         headers = {"Authorization": f"Bearer {self._access_token()}"}
-        client_kwargs: dict[str, Any] = {"timeout": self._timeout}
+        if content_type:
+            headers["Content-Type"] = content_type
+        timeout = self._timeout if content is None else max(self._timeout, UPLOAD_TIMEOUT_SECONDS)
+        client_kwargs: dict[str, Any] = {"timeout": timeout}
         if self._transport is not None:
             client_kwargs["transport"] = self._transport
         with httpx.Client(**client_kwargs) as client:
-            return client.request(method, url, headers=headers, params=params, json=json)
+            return client.request(method, url, headers=headers, params=params, json=json, content=content)
 
     def _open_stream(self, method: str, path: str) -> httpx.Response:
         url = f"{self._api_base().rstrip('/')}{path}"
@@ -742,7 +795,7 @@ def _data_value_start(window: bytearray) -> int | None:
     return index + 1
 
 
-def _unclear_send_error() -> ApiError:
+def unclear_send_error() -> ApiError:
     return ApiError(
         "conflict",
         "Gmail did not confirm whether the message was sent.",

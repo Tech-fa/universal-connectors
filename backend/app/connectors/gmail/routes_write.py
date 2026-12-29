@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import logging
+from datetime import datetime, timezone
+from email import policy
+from email.parser import BytesParser
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Path, Request
@@ -20,16 +24,19 @@ from app.kit import (
 from app.kit.errors import ApiError
 from app.kit.vault import VaultError
 
-from .client import GmailClient
+from .client import GmailClient, unclear_send_error
 from .mime import (
+    MAX_MESSAGE_BYTES,
     build_message,
+    decode_raw,
     encode_raw,
     forward_body,
+    forward_html,
     forward_subject,
     message_id_of,
     references_for,
     reply_all_recipients,
-    reply_recipient,
+    reply_recipients,
     reply_subject,
     thread_id_for_reply,
 )
@@ -37,6 +44,7 @@ from .parse import parse_label, parse_message, thread_from_messages
 from .resources import LABEL, MESSAGE, THREAD
 from .routes_read import LabelOut, MessageOut
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 
 WRITE_ERRORS = {
@@ -196,7 +204,19 @@ def _store_thread(integration_id: Any, thread_id: str) -> None:
         cursor = page["next_cursor"]
         if not cursor:
             break
-    store.upsert(integration_id, THREAD, thread_id, thread_from_messages(thread_id, items))
+    if items:
+        store.upsert(integration_id, THREAD, thread_id, thread_from_messages(thread_id, items))
+    else:
+        store.soft_delete(integration_id, THREAD, thread_id)
+
+
+def _forget_message(integration_id: Any, message: dict[str, Any]) -> None:
+    """Drop a stored draft message that Gmail deleted or replaced."""
+
+    if message.get("id"):
+        store.soft_delete(integration_id, MESSAGE, str(message["id"]))
+    if message.get("threadId"):
+        _store_thread(integration_id, str(message["threadId"]))
 
 
 def _page(limit: int, cursor: str | None) -> Any:
@@ -211,15 +231,60 @@ def _store_label(integration_id: Any, raw: dict[str, Any]) -> dict[str, Any]:
     return parsed
 
 
-def _original(message_id: str) -> dict[str, Any]:
-    return parse_message(GmailClient().get_message(message_id, format="full"))
+def _original(message_id: str) -> tuple[dict[str, Any], dict[str, str], dict[str, Any]]:
+    """Return the parsed message, its headers as Gmail sent them, and its payload."""
+
+    raw = GmailClient().get_message(message_id, format="full")
+    payload = raw.get("payload")
+    payload = payload if isinstance(payload, dict) else {}
+    headers = {
+        str(item.get("name") or ""): str(item.get("value") or "")
+        for item in payload.get("headers") or []
+        if isinstance(item, dict)
+    }
+    return parse_message(raw), headers, payload
 
 
-def _headers_of(original: dict[str, Any]) -> dict[str, str]:
-    raw = original.get("headers")
-    if not isinstance(raw, dict):
-        return {}
-    return {str(key): str(value) for key, value in raw.items()}
+def _original_attachments(message_id: str, payload: dict[str, Any]) -> list[dict[str, Any]]:
+    """Fetch the files of a message, so a forward carries them."""
+
+    parts: list[dict[str, Any]] = []
+    waiting = [payload]
+    while waiting:
+        part = waiting.pop(0)
+        body = part.get("body") or {}
+        if part.get("filename") or body.get("attachmentId"):
+            parts.append(part)
+            continue
+        waiting = [child for child in part.get("parts") or [] if isinstance(child, dict)] + waiting
+    if sum(int((part.get("body") or {}).get("size") or 0) for part in parts) > MAX_MESSAGE_BYTES:
+        raise ApiError("payload_too_large", "The files on the original message are larger than 25 MB.")
+
+    client = GmailClient()
+    files: list[dict[str, Any]] = []
+    for index, part in enumerate(parts):
+        body = part.get("body") or {}
+        if body.get("attachmentId"):
+            data = b"".join(client.iter_attachment(message_id, str(body["attachmentId"])))
+        else:
+            data = decode_raw(str(body.get("data") or ""))
+        content_id = next(
+            (
+                str(item.get("value") or "").strip()
+                for item in part.get("headers") or []
+                if isinstance(item, dict) and str(item.get("name") or "").lower() == "content-id"
+            ),
+            "",
+        )
+        files.append(
+            {
+                "filename": " ".join(str(part.get("filename") or f"attachment-{index + 1}").split()),
+                "mime_type": str(part.get("mimeType") or "application/octet-stream"),
+                "data": data,
+                "content_id": content_id,
+            }
+        )
+    return files
 
 
 def _draft_out(raw: dict[str, Any]) -> dict[str, Any]:
@@ -228,18 +293,78 @@ def _draft_out(raw: dict[str, Any]) -> dict[str, Any]:
     return {"id": str(raw.get("id") or ""), "message": parsed}
 
 
+def _known_message(raw: bytes) -> dict[str, Any]:
+    """Read the message that was just built, for when Gmail cannot be asked for its copy."""
+
+    built = BytesParser(policy=policy.default).parsebytes(raw)
+    plain = built.get_body(("plain",))
+    rich = built.get_body(("html",))
+    files = [
+        {
+            "id": "",
+            "partId": "",
+            "filename": part.get_filename() or "",
+            "mimeType": part.get_content_type(),
+            "size": len(part.get_payload(decode=True) or b""),
+        }
+        for part in built.iter_attachments()
+    ]
+    known = parse_message(
+        {"payload": {"headers": [{"name": name, "value": str(value)} for name, value in built.items()]}}
+    )
+    return {
+        **known,
+        "textBody": plain.get_content() if plain is not None else "",
+        "htmlBody": rich.get_content() if rich is not None else "",
+        "size": len(raw),
+        "hasAttachments": bool(files),
+        "attachments": files,
+    }
+
+
+def _with_ids(known: dict[str, Any], answer: dict[str, Any], labels: list[str]) -> dict[str, Any]:
+    label_ids = [str(item) for item in answer.get("labelIds") or labels]
+    return {
+        **known,
+        "id": str(answer.get("id") or ""),
+        "threadId": str(answer.get("threadId") or known.get("threadId") or ""),
+        "labelIds": label_ids,
+        "isUnread": "UNREAD" in label_ids,
+        "date": known.get("date") or datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+    }
+
+
+def _finish_send(integration_id: Any, sent: dict[str, Any], known: dict[str, Any]) -> dict[str, Any]:
+    """Store and return a sent message. The email is out, so nothing here may fail the call.
+
+    An error would tell the caller to send again, and a 500 also drops the Idempotency-Key.
+    """
+
+    if not sent.get("id"):
+        raise unclear_send_error()
+    try:
+        return _store_message(integration_id, str(sent["id"]))
+    except Exception:  # noqa: BLE001 - see above
+        logger.exception("The email was sent, but Gmail's copy could not be read and stored.")
+    message = _with_ids(known, sent, ["SENT"])
+    try:
+        store.upsert(integration_id, MESSAGE, message["id"], message)
+        _store_thread(integration_id, message["threadId"])
+    except Exception:  # noqa: BLE001 - see above
+        logger.exception("The email was sent, but it could not be stored.")
+    return message
+
+
 def _send_raw(
     request: Request,
     raw: bytes,
     *,
     thread_id: str | None = None,
 ) -> dict[str, Any]:
+    integration_id = get_connector_integration(request).id
+    known = {**_known_message(raw), "threadId": thread_id or ""}
     sent = GmailClient().send_message(encode_raw(raw), thread_id=thread_id)
-    message_id = str(sent.get("id") or "")
-    if not message_id:
-        raise ApiError("invalid_request", "Gmail did not return the sent message id.")
-    integration = get_connector_integration(request)
-    return _store_message(integration.id, message_id)
+    return _finish_send(integration_id, sent, known)
 
 
 @router.post(
@@ -277,10 +402,10 @@ def send_message(request: Request, body: ComposeIn) -> dict[str, Any]:
     ),
 )
 def reply_message(request: Request, message_id: MessageId, body: ReplyIn) -> dict[str, Any]:
-    original = _original(message_id)
-    headers = _headers_of(original)
+    original, headers, _payload = _original(message_id)
+    connected = _connected_email()
     raw = build_message(
-        to=[reply_recipient(headers)],
+        to=reply_recipients(headers, connected),
         cc=body.cc,
         bcc=body.bcc,
         subject=reply_subject(str(original.get("subject") or "")),
@@ -288,7 +413,7 @@ def reply_message(request: Request, message_id: MessageId, body: ReplyIn) -> dic
         html=body.html,
         attachments=[item.model_dump() for item in body.attachments],
         headers=body.headers,
-        from_address=_connected_email() or None,
+        from_address=connected or None,
         in_reply_to=message_id_of(headers) or None,
         references=references_for(headers) or None,
     )
@@ -309,20 +434,19 @@ def reply_message(request: Request, message_id: MessageId, body: ReplyIn) -> dic
     ),
 )
 def reply_all_message(request: Request, message_id: MessageId, body: ReplyIn) -> dict[str, Any]:
-    original = _original(message_id)
-    headers = _headers_of(original)
-    to, cc = reply_all_recipients(headers, _connected_email())
-    extra_cc = [item for item in body.cc if item]
+    original, headers, _payload = _original(message_id)
+    connected = _connected_email()
+    to, cc = reply_all_recipients(headers, connected, body.cc)
     raw = build_message(
         to=to,
-        cc=cc + extra_cc,
+        cc=cc,
         bcc=body.bcc,
         subject=reply_subject(str(original.get("subject") or "")),
         text=body.text,
         html=body.html,
         attachments=[item.model_dump() for item in body.attachments],
         headers=body.headers,
-        from_address=_connected_email() or None,
+        from_address=connected or None,
         in_reply_to=message_id_of(headers) or None,
         references=references_for(headers) or None,
     )
@@ -334,7 +458,8 @@ def reply_all_message(request: Request, message_id: MessageId, body: ReplyIn) ->
     dependencies=[Depends(require_read_write), Depends(require_idempotency)],
     **endpoint_docs(
         summary="Forward a Gmail message",
-        what="Forwards the message in the same thread, with In-Reply-To and References set from the original.",
+        what="Forwards the message in the same thread, with In-Reply-To and References set from the original."
+        " `text` and `html` go above the original message. The files on the original are sent too.",
         when="Use it to pass a message on. Send an `Idempotency-Key` so a retry does not send twice.",
         side_effects="Gmail sends the forward. The stored message and thread are written at once.",
         errors=WRITE_ERRORS,
@@ -343,17 +468,22 @@ def reply_all_message(request: Request, message_id: MessageId, body: ReplyIn) ->
     ),
 )
 def forward_message(request: Request, message_id: MessageId, body: ForwardIn) -> dict[str, Any]:
-    original = _original(message_id)
-    headers = _headers_of(original)
-    text = body.text if body.text is not None else ""
+    original, headers, payload = _original(message_id)
+    shown = original["headers"]
+    intro = body.text or ""
+    original_text = str(original.get("textBody") or "")
+    original_html = str(original.get("htmlBody") or "")
+    html = None
+    if body.html or original_html:
+        html = forward_html(body.html, intro, original_html, original_text, shown)
     raw = build_message(
         to=body.to,
         cc=body.cc,
         bcc=body.bcc,
         subject=body.subject or forward_subject(str(original.get("subject") or "")),
-        text=forward_body(text or str(original.get("textBody") or ""), headers),
-        html=body.html,
-        attachments=[item.model_dump() for item in body.attachments],
+        text=f"{intro}\n{forward_body(original_text, shown)}",
+        html=html,
+        attachments=[item.model_dump() for item in body.attachments] + _original_attachments(message_id, payload),
         reply_to=body.reply_to,
         headers=body.headers,
         from_address=_connected_email() or None,
@@ -409,18 +539,26 @@ def list_drafts(page: PageParams) -> dict[str, Any]:
     ),
 )
 def create_draft(request: Request, body: ComposeIn) -> dict[str, Any]:
-    created = GmailClient().create_draft(encode_raw(_compose_bytes(body)))
+    integration_id = get_connector_integration(request).id
+    raw = _compose_bytes(body)
+    known = _known_message(raw)
+    created = GmailClient().create_draft(encode_raw(raw))
     draft_id = str(created.get("id") or "")
-    full = GmailClient().get_draft(draft_id) if draft_id else created
-    parsed = _draft_out(full)
-    message = parsed["message"]
-    if message.get("id"):
-        integration = get_connector_integration(request)
-        store.upsert(integration.id, MESSAGE, str(message["id"]), message)
-        thread_id = str(message.get("threadId") or "")
-        if thread_id:
-            _store_thread(integration.id, thread_id)
+    try:
+        parsed = _draft_out(GmailClient().get_draft(draft_id))
+    except Exception:  # noqa: BLE001 - the draft exists; an error here would make a retry create a second one
+        logger.exception("The draft was created, but Gmail's copy could not be read.")
+        answer = created.get("message")
+        parsed = {"id": draft_id, "message": _with_ids(known, answer if isinstance(answer, dict) else {}, ["DRAFT"])}
+    _store_draft(integration_id, parsed["message"])
     return parsed
+
+
+def _store_draft(integration_id: Any, message: dict[str, Any]) -> None:
+    if message.get("id"):
+        store.upsert(integration_id, MESSAGE, str(message["id"]), message)
+    if message.get("threadId"):
+        _store_thread(integration_id, str(message["threadId"]))
 
 
 @router.patch(
@@ -428,7 +566,8 @@ def create_draft(request: Request, body: ComposeIn) -> dict[str, Any]:
     dependencies=[Depends(require_read_write), Depends(require_idempotency)],
     **endpoint_docs(
         summary="Update a Gmail draft",
-        what="Replaces the draft with a new MIME message built from the fields.",
+        what="Replaces the draft with a new MIME message built from the fields. A draft that answers a message"
+        " stays in its thread. Gmail gives the draft message a new id; the draft id stays the same.",
         when="Use it to change an unsent draft. Send an `Idempotency-Key` so a retry does not apply twice.",
         side_effects="Gmail updates the draft. The stored message is written at once.",
         errors=WRITE_ERRORS,
@@ -437,13 +576,21 @@ def create_draft(request: Request, body: ComposeIn) -> dict[str, Any]:
     ),
 )
 def update_draft(request: Request, draft_id: DraftId, body: ComposeIn) -> dict[str, Any]:
-    GmailClient().update_draft(draft_id, encode_raw(_compose_bytes(body)))
-    full = GmailClient().get_draft(draft_id)
-    parsed = _draft_out(full)
+    client = GmailClient()
+    current = client.get_draft(draft_id).get("message")
+    before = parse_message(current if isinstance(current, dict) else {})
+    chosen = {name.strip().lower() for name in body.headers}
+    kept = {
+        "in_reply_to": before["headers"].get("In-Reply-To") if "in-reply-to" not in chosen else None,
+        "references": before["headers"].get("References") if "references" not in chosen else None,
+    }
+    client.update_draft(draft_id, encode_raw(_compose_bytes(body, **kept)), thread_id=before["threadId"] or None)
+    parsed = _draft_out(client.get_draft(draft_id))
     message = parsed["message"]
-    if message.get("id"):
-        integration = get_connector_integration(request)
-        store.upsert(integration.id, MESSAGE, str(message["id"]), message)
+    integration_id = get_connector_integration(request).id
+    if message.get("id") != before["id"]:
+        _forget_message(integration_id, before)
+    _store_draft(integration_id, message)
     return parsed
 
 
@@ -471,10 +618,7 @@ def delete_draft(request: Request, draft_id: DraftId) -> dict[str, Any]:
     client.delete_draft(draft_id)
     raw_message = current.get("message")
     message = raw_message if isinstance(raw_message, dict) else {}
-    message_id = str(message.get("id") or "")
-    if message_id:
-        integration = get_connector_integration(request)
-        store.soft_delete(integration.id, MESSAGE, message_id)
+    _forget_message(get_connector_integration(request).id, message)
     return {"id": draft_id, "deleted": True}
 
 
@@ -491,12 +635,17 @@ def delete_draft(request: Request, draft_id: DraftId) -> dict[str, Any]:
     ),
 )
 def send_draft(request: Request, draft_id: DraftId) -> dict[str, Any]:
-    sent = GmailClient().send_draft(draft_id)
-    message_id = str(sent.get("id") or "")
-    if not message_id:
-        raise ApiError("invalid_request", "Gmail did not return the sent message id.")
-    integration = get_connector_integration(request)
-    return _store_message(integration.id, message_id)
+    integration_id = get_connector_integration(request).id
+    client = GmailClient()
+    draft = _draft_out(client.get_draft(draft_id))["message"]
+    sent = client.send_draft(draft_id)
+    message = _finish_send(integration_id, sent, draft)
+    if draft["id"] != message["id"]:  # Gmail replaces the draft message with a new sent one
+        try:
+            _forget_message(integration_id, draft)
+        except Exception:  # noqa: BLE001 - the email is out, so the call must not fail
+            logger.exception("The draft was sent, but its stored draft message could not be removed.")
+    return message
 
 
 def _modify(
@@ -634,10 +783,9 @@ def untrash_message(request: Request, message_id: MessageId) -> dict[str, Any]:
 )
 def create_label(request: Request, body: LabelNameIn) -> dict[str, Any]:
     created = GmailClient().create_label(body.name)
-    label_id = str(created.get("id") or "")
-    detail = GmailClient().get_label(label_id) if label_id else created
+    # A new label has no messages, so Gmail's answer is complete without its counts.
     integration = get_connector_integration(request)
-    return _store_label(integration.id, detail)
+    return _store_label(integration.id, created)
 
 
 @router.patch(
@@ -654,7 +802,9 @@ def create_label(request: Request, body: LabelNameIn) -> dict[str, Any]:
     ),
 )
 def rename_label(request: Request, label_id: LabelId, body: LabelNameIn) -> dict[str, Any]:
-    updated = GmailClient().update_label(label_id, body.name)
+    client = GmailClient()
+    client.update_label(label_id, body.name)
+    updated = client.get_label(label_id)  # the rename answer has no message counts
     integration = get_connector_integration(request)
     return _store_label(integration.id, updated)
 
