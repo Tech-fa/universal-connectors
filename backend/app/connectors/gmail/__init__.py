@@ -13,6 +13,7 @@ from .backfill import run_backfill
 from .connection_test import requested_scopes, test_connection
 from .form import GmailForm
 from .resources import MESSAGE, RESOURCE_TYPES
+from .routes_read import router as read_router
 from .sync import run_sync
 from .watch import on_delete as on_delete
 from .watch import on_pause as on_pause
@@ -37,6 +38,9 @@ def read_account() -> dict[str, str]:
     except VaultError:
         email = ""
     return {"email": email if isinstance(email, str) else ""}
+
+
+router.include_router(read_router)
 
 
 def oauth_scopes(settings: dict[str, Any]) -> tuple[str, ...]:

@@ -19,6 +19,7 @@ from app.kit.context import (
     get_provider_client,
 )
 from app.kit.idempotency import require_idempotency
+from app.pagination import ListPage, PageOf, PageParams
 
 http_client = http
 
@@ -26,7 +27,10 @@ __all__ = [
     "ConnectorIntegration",
     "ConnectorJob",
     "FilterableField",
+    "ListPage",
     "OAuthConfig",
+    "PageOf",
+    "PageParams",
     "ProviderClient",
     "ResourceType",
     "Workflow",

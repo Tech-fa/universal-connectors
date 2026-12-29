@@ -32,6 +32,7 @@ class FakeGoogle:
         self.history_id = "1000"
         self.mailbox: list[dict[str, Any]] | None = None
         self.labels: list[dict[str, Any]] | None = None
+        self.attachment_sizes: dict[tuple[str, str], int] = {}
         self.history: list[dict[str, Any]] = []
         self.history_too_old = False
         self.history_page_size: int | None = None
@@ -244,6 +245,7 @@ class FakeGoogle:
                     history_id = provider.history_id
                     mailbox = None if provider.mailbox is None else list(provider.mailbox)
                     labels = None if provider.labels is None else list(provider.labels)
+                    attachment_sizes = dict(provider.attachment_sizes)
                     history = list(provider.history)
                     history_too_old = provider.history_too_old
                     history_page_size = provider.history_page_size
@@ -298,6 +300,27 @@ class FakeGoogle:
                         return
                     self._json(200, found)
                     return
+                if "/attachments/" in path and path.startswith("/gmail/v1/users/me/messages/"):
+                    parts = path.strip("/").split("/")
+                    # gmail / v1 / users / me / messages / {id} / attachments / {aid}
+                    if len(parts) != 8:
+                        self.send_error(404)
+                        return
+                    message_id, attachment_id = parts[5], parts[7]
+                    found_message = None
+                    if mailbox is not None:
+                        found_message = next((item for item in mailbox if str(item.get("id")) == message_id), None)
+                        if found_message is None:
+                            self._json(404, {"error": {"code": 404, "message": "Requested entity was not found."}})
+                            return
+                    size = attachment_sizes.get((message_id, attachment_id))
+                    if size is None:
+                        size = _attachment_size(found_message, attachment_id)
+                    if size is None:
+                        self._json(404, {"error": {"code": 404, "message": "Attachment not found"}})
+                        return
+                    self._write_attachment(size)
+                    return
                 if path.startswith("/gmail/v1/users/me/messages/") and path != "/gmail/v1/users/me/messages/send":
                     if message_error is not None:
                         status = int(message_error.get("status") or 404)
@@ -313,6 +336,18 @@ class FakeGoogle:
                     found_message = next((item for item in mailbox if str(item.get("id")) == message_id), None)
                     if found_message is None:
                         self._json(404, {"error": {"code": 404, "message": "Requested entity was not found."}})
+                        return
+                    if str(params.get("format") or "") == "raw":
+                        raw = base64.urlsafe_b64encode(_rfc822_bytes(found_message)).decode("ascii").rstrip("=")
+                        self._json(
+                            200,
+                            {
+                                "id": found_message.get("id"),
+                                "threadId": found_message.get("threadId"),
+                                "labelIds": found_message.get("labelIds") or [],
+                                "raw": raw,
+                            },
+                        )
                         return
                     self._json(200, found_message)
                     return
@@ -448,6 +483,27 @@ class FakeGoogle:
                 self.end_headers()
                 self.wfile.write(raw)
 
+            def _write_attachment(self, size: int) -> None:
+                prefix = f'{{"size":{size},"data":"'.encode("ascii")
+                b64_len = 4 * ((size + 2) // 3)
+                suffix = b'"}'
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(prefix) + b64_len + len(suffix)))
+                self.end_headers()
+                self.wfile.write(prefix)
+                written = 0
+                chunk = 3 * 16_384
+                while written < size:
+                    take = min(chunk, size - written)
+                    piece = bytes((written + offset) % 256 for offset in range(take))
+                    encoded = base64.urlsafe_b64encode(piece)
+                    written += take
+                    if written < size:
+                        encoded = encoded.rstrip(b"=")
+                    self.wfile.write(encoded)
+                self.wfile.write(suffix)
+
         port = free_port()
         self.base_url = f"http://127.0.0.1:{port}"
         self._server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
@@ -504,6 +560,7 @@ def _filter_mailbox(mailbox: list[dict[str, Any]], params: dict[str, str]) -> li
     query = params.get("q") or ""
     after = _after_from_query(query)
     wanted_labels = _labels_from_query(query)
+    words = _free_text(query)
     chosen: list[dict[str, Any]] = []
     for message in mailbox:
         labels = {str(item) for item in (message.get("labelIds") or [])}
@@ -517,6 +574,8 @@ def _filter_mailbox(mailbox: list[dict[str, Any]], params: dict[str, str]) -> li
             stamp = _message_day(message)
             if stamp is not None and stamp <= after:
                 continue
+        if words and not _matches_text(message, words):
+            continue
         chosen.append(message)
     chosen.sort(key=lambda item: int(item.get("internalDate") or 0), reverse=True)
     return chosen
@@ -545,6 +604,86 @@ def _labels_from_query(query: str) -> set[str]:
         if piece.startswith("label:"):
             found.add(piece.split(":", 1)[1])
     return found
+
+
+def _attachment_size(message: dict[str, Any] | None, attachment_id: str) -> int | None:
+    if message is None:
+        return 32 if attachment_id else None
+    payload = message.get("payload") if isinstance(message.get("payload"), dict) else {}
+    for part in _walk_parts(payload if isinstance(payload, dict) else {}):
+        raw_body = part.get("body")
+        body = raw_body if isinstance(raw_body, dict) else {}
+        if str(body.get("attachmentId") or "") == attachment_id:
+            try:
+                return int(body.get("size") or 32)
+            except (TypeError, ValueError):
+                return 32
+    return None
+
+
+def _walk_parts(part: dict[str, Any]) -> list[dict[str, Any]]:
+    found = [part]
+    for child in part.get("parts") or []:
+        if isinstance(child, dict):
+            found.extend(_walk_parts(child))
+    return found
+
+
+def _rfc822_bytes(message: dict[str, Any]) -> bytes:
+    payload = message.get("payload") if isinstance(message.get("payload"), dict) else {}
+    headers = payload.get("headers") if isinstance(payload, dict) else []
+    lines = []
+    if isinstance(headers, list):
+        for item in headers:
+            if isinstance(item, dict) and item.get("name"):
+                lines.append(f"{item['name']}: {item.get('value') or ''}")
+    body = ""
+    if isinstance(payload, dict):
+        data = payload.get("body", {}).get("data") if isinstance(payload.get("body"), dict) else None
+        if isinstance(data, str) and data:
+            padded = data + "=" * (-len(data) % 4)
+            body = base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8", errors="replace")
+        else:
+            for part in payload.get("parts") or []:
+                if isinstance(part, dict) and str(part.get("mimeType") or "") == "text/plain":
+                    raw = part.get("body", {}).get("data") if isinstance(part.get("body"), dict) else None
+                    if isinstance(raw, str) and raw:
+                        padded = raw + "=" * (-len(raw) % 4)
+                        body = base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8", errors="replace")
+                        break
+    return ("\r\n".join(lines) + "\r\n\r\n" + body).encode("utf-8")
+
+
+def _free_text(query: str) -> list[str]:
+    words: list[str] = []
+    for piece in query.replace("(", " ").replace(")", " ").split():
+        if piece.upper() == "OR" or ":" in piece:
+            continue
+        words.append(piece.lower())
+    return words
+
+
+def _matches_text(message: dict[str, Any], words: list[str]) -> bool:
+    hay = " ".join(
+        [
+            str(message.get("snippet") or ""),
+            _header_value(message, "Subject"),
+            _header_value(message, "From"),
+            _header_value(message, "To"),
+        ]
+    ).lower()
+    return all(word in hay for word in words)
+
+
+def _header_value(message: dict[str, Any], name: str) -> str:
+    payload = message.get("payload") if isinstance(message.get("payload"), dict) else {}
+    headers = payload.get("headers") if isinstance(payload, dict) else []
+    if not isinstance(headers, list):
+        return ""
+    for item in headers:
+        if isinstance(item, dict) and str(item.get("name") or "").lower() == name.lower():
+            return str(item.get("value") or "")
+    return ""
 
 
 def _message_day(message: dict[str, Any]) -> Any:

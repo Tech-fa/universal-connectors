@@ -45,6 +45,19 @@ After the account is connected, a backfill job loads mail into the store as `gma
 
 After backfill, an incremental sync reads Gmail history from the saved `historyId`. New messages are stored, deleted messages are soft-deleted, and label changes update the stored message. A message moved to SPAM, TRASH, or another excluded label is soft-deleted, and comes back if it is moved out. Threads and labels are updated to match. If Gmail says the `historyId` is too old, the job resyncs in-scope mail without the original backfill window, including deletions. After backfill, that incremental sync runs every polling interval (default 1 minute). You can also start it with `POST /api/integrations/{id}/sync` and `{ "resource": "gmail.message", "mode": "incremental" }`.
 
+## Read mail
+
+An API key with `read` can use these paths. Stored lists may stay unchanged until the next successful sync. Without Pub/Sub that sync runs every polling interval (default 1 minute). With Pub/Sub, a notification starts the sync.
+
+- `GET /gmail-integration/{id}/profile` — live mailbox profile
+- `GET /gmail-integration/{id}/messages` — stored messages. Filters: `from`, `to`, `subject`, `label` (id or name), `unread`, `has_attachment`, `thread_id`, `after`, `before`, `q`. Pages with `limit` and `cursor`.
+- `GET /gmail-integration/{id}/messages/{mid}` — stored message. `?live=true` reads Gmail.
+- `GET /gmail-integration/{id}/messages/{mid}/raw` — RFC 822 from Gmail
+- `GET /gmail-integration/{id}/messages/{mid}/attachments/{aid}` — streamed download from Gmail
+- `GET /gmail-integration/{id}/threads` and `GET /gmail-integration/{id}/threads/{tid}` — stored threads
+- `GET /gmail-integration/{id}/labels` — stored labels
+- `GET /gmail-integration/{id}/search?q=` — live Gmail search
+
 If any Pub/Sub field is filled in, the test also checks that the topic exists, that the pull subscription exists, and that `gmail-api-push@system.gserviceaccount.com` may publish to the topic. Each failure has its own fix hint. A failed Pub/Sub check does not block the integration: the test still passes, the integration stays usable, and the result carries a warning. Until Pub/Sub works, the connector polls on the polling interval.
 
 When Pub/Sub is filled in, Gmail calls `users.watch` on the topic and renews that watch every day. A watch lasts 7 days. Notifications are read from the pull subscription, so this install does not need a public address. A notification only starts an incremental sync. Several notifications close together start one sync. A notification is acknowledged only after that sync is queued. While the watch is healthy and the pull subscription can be read, polling drops to an hourly catch-up so nothing is missed. A failed watch, a missing pull subscription, or a failed pull falls back to the form interval and shows a warning on the dashboard. Pausing or deleting the integration calls `users.stop`.
@@ -63,7 +76,8 @@ All Gmail calls go through one client. Google's quota page, checked on 28 Decemb
 | `messages.get` | 20, or 60 when `format` is `full`, `raw`, or `html` |
 | `messages.send` | 100 |
 | `labels.list` / `labels.get` | 1 |
+| `messages.attachments.get` | 5 |
 
 The specification named 250 units per user per second and 5 units for `messages.get`. Google's current numbers above are the ones this client uses. The limiter lives in memory. Syncs may use at most 80% of the per-user limit. Interactive API calls go ahead of syncs.
 
-A Gmail 429 or quota error is retried with backoff, up to 3 retries on an API call, then the answer is 429 `rate_limited` with `Retry-After`. A revoked or invalid grant marks the integration `disconnected` (`integration_disconnected`) with a reconnect hint. A missing scope is 403 `provider_scope_missing` and names the scope to add. An unknown message is 404 `not_found`.
+A Gmail 429 or quota error is retried with backoff, up to 3 retries on an API call, then the answer is 429 `rate_limited` with `Retry-After`. A revoked or invalid grant marks the integration `disconnected` (`integration_disconnected`) with a reconnect hint. A missing scope is 403 `provider_scope_missing` and names the scope to add. An unknown message or attachment is 404 `not_found`.

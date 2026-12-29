@@ -96,3 +96,7 @@ A cursor marks the last item that was sent. Items added or removed between two c
 | `GET /api/integrations/{id}/resources` | By resource name. |
 | `GET /api/integrations/{id}/records/{resource}` | `updated_at` then `id`, newest first. `changed_since` is oldest first. `sort` may name a declared field that is not a string list. |
 | `GET /{slug}-integration/{id}/records/{resource}` | `updated_at` then `id`, newest first. `changed_since` is oldest first. `sort` may name a declared field that is not a string list. |
+| `GET /gmail-integration/{id}/messages` | Stored messages, `updated_at` then `id`, newest first. |
+| `GET /gmail-integration/{id}/threads` | Stored threads, `updated_at` then `id`, newest first. |
+| `GET /gmail-integration/{id}/labels` | Stored labels, `updated_at` then `id`, newest first. |
+| `GET /gmail-integration/{id}/search` | Live Gmail search results, in the order Gmail returns. `cursor` is Gmail's page token. |

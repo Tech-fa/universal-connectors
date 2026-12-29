@@ -46,4 +46,4 @@ A filter on a field the connector did not declare is 400 `invalid_request`. `det
 
 ## Query builder
 
-Connectors that add their own read endpoints use `kit.store.parse_record_query`, `kit.store.list_records`, and `kit.store.get_record`. A `RecordQuery` names `Filter` values for declared fields. Those helpers run the same filters, search, and paging as the HTTP list. See [`backend/app/kit/store.py`](../../backend/app/kit/store.py).
+Connectors that add their own read endpoints use `kit.store.parse_record_query`, `kit.store.list_records`, and `kit.store.get_record`. A `RecordQuery` names `Filter` values for declared fields. Those helpers run the same filters, search, and paging as the HTTP list. See [`backend/app/kit/store.py`](../../backend/app/kit/store.py). Gmail message lists map `from`, `to`, `subject`, `label`, `unread`, `has_attachment`, `thread_id`, `after`, `before` and `q` onto that query builder.

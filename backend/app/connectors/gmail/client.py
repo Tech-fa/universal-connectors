@@ -9,10 +9,11 @@ and messages.get 5; Google's current numbers are used instead.
 
 from __future__ import annotations
 
+import base64
 import threading
 import time
 from collections import defaultdict, deque
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import UUID
@@ -51,6 +52,7 @@ COST_MESSAGES_GET_FULL = 60
 COST_LABELS_LIST = 1
 COST_WATCH = 100
 COST_STOP = 50
+COST_ATTACHMENTS_GET = 5
 
 
 Clock = Callable[[], float]
@@ -330,6 +332,51 @@ class GmailClient:
             return {}
         return payload
 
+    def iter_attachment(self, message_id: str, attachment_id: str) -> Iterator[bytes]:
+        """Yield decoded attachment bytes from Gmail without holding the file in memory."""
+
+        if not message_id or not attachment_id:
+            raise not_found_error(message_id)
+        path = f"/gmail/v1/users/me/messages/{message_id}/attachments/{attachment_id}"
+        retries = API_RETRIES
+        refreshed = False
+        attempt = 0
+        while True:
+            limiter().acquire(self.account, COST_ATTACHMENTS_GET, interactive=self.interactive)
+            stream = self._open_stream("GET", path)
+            try:
+                if stream.status_code < 400:
+                    yield from _iter_decoded_attachment(stream)
+                    return
+                stream.read()
+                if stream.status_code == 401 and not refreshed:
+                    refreshed = True
+                    self._refresh_or_disconnect(stream)
+                    continue
+                if is_quota_error(stream) and attempt < retries:
+                    delay = retry_after_seconds(stream, BACKOFF_START_SECONDS * (2**attempt))
+                    limiter().sleeper(delay)
+                    attempt += 1
+                    continue
+                try:
+                    self._raise_mapped(
+                        stream,
+                        missing_scope=self._needed_scope,
+                        message_id=message_id,
+                        attempt=attempt,
+                    )
+                except ApiError as exc:
+                    if exc.code == "not_found":
+                        raise ApiError(
+                            "not_found",
+                            f"Gmail has no attachment {attachment_id} on message {message_id}.",
+                            hint="Check the message id and the attachment id.",
+                        ) from exc
+                    raise
+            finally:
+                stream.close()
+
+
     def send_message(self, raw: str) -> dict[str, Any]:
 
         payload = self.request(
@@ -392,6 +439,24 @@ class GmailClient:
             client_kwargs["transport"] = self._transport
         with httpx.Client(**client_kwargs) as client:
             return client.request(method, url, headers=headers, params=params, json=json)
+
+    def _open_stream(self, method: str, path: str) -> httpx.Response:
+        url = f"{self._api_base().rstrip('/')}{path}"
+        headers = {"Authorization": f"Bearer {self._access_token()}"}
+        client_kwargs: dict[str, Any] = {"timeout": self._timeout}
+        if self._transport is not None:
+            client_kwargs["transport"] = self._transport
+        client = httpx.Client(**client_kwargs)
+        request = client.build_request(method, url, headers=headers)
+        response = client.send(request, stream=True)
+        original_close = response.close
+
+        def close() -> None:
+            original_close()
+            client.close()
+
+        response.close = close  # type: ignore[method-assign]
+        return response
 
     def _api_base(self) -> str:
         if self._base_url:
@@ -464,6 +529,65 @@ def _json_body(response: httpx.Response) -> Any:
         return response.json()
     except ValueError:
         return {}
+
+
+def _iter_decoded_attachment(response: httpx.Response) -> Iterator[bytes]:
+    """Decode the Gmail attachment JSON `data` field as the body arrives."""
+
+    window = bytearray()
+    pending = ""
+    in_data = False
+    finished = False
+    for chunk in response.iter_bytes(8192):
+        if finished:
+            continue
+        data = chunk
+        if not in_data:
+            window.extend(chunk)
+            marker = _data_value_start(window)
+            if marker is None:
+                if len(window) > 64:
+                    del window[:-64]
+                continue
+            data = bytes(window[marker:])
+            window.clear()
+            in_data = True
+        text = data.decode("ascii", errors="ignore")
+        offset = 0
+        while offset < len(text) and not finished:
+            end = text.find('"', offset)
+            piece = text[offset:] if end < 0 else text[offset:end]
+            if end >= 0:
+                finished = True
+            offset = len(text) if end < 0 else end + 1
+            cursor = 0
+            while cursor < len(piece):
+                pending += piece[cursor : cursor + 8192]
+                cursor += 8192
+                take = len(pending) - (len(pending) % 4)
+                if take >= 4:
+                    encoded, pending = pending[:take], pending[take:]
+                    yield base64.urlsafe_b64decode(encoded)
+    if pending:
+        yield base64.urlsafe_b64decode(pending + "=" * (-len(pending) % 4))
+
+
+def _data_value_start(window: bytearray) -> int | None:
+    raw = bytes(window)
+    key = raw.find(b'"data"')
+    if key < 0:
+        return None
+    index = key + 6
+    while index < len(raw) and raw[index] in b" \t\r\n":
+        index += 1
+    if index >= len(raw) or raw[index] != ord(":"):
+        return None
+    index += 1
+    while index < len(raw) and raw[index] in b" \t\r\n":
+        index += 1
+    if index >= len(raw) or raw[index] != ord('"'):
+        return None
+    return index + 1
 
 
 def client(**kwargs: Any) -> GmailClient:
