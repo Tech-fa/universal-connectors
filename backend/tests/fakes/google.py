@@ -15,6 +15,10 @@ from conftest import free_port
 GMAIL_PUSH_ACCOUNT = "gmail-api-push@system.gserviceaccount.com"
 
 
+# Gmail refuses a larger JSON body. Larger messages use /upload.
+MAX_JSON_BODY = 5 * 1024 * 1024
+
+
 class FakeGoogle:
     """Authorize, token, tokeninfo, revoke, Gmail, and Pub/Sub for tests."""
 
@@ -47,6 +51,10 @@ class FakeGoogle:
         self.subscriptions: dict[str, dict[str, Any]] = {}
         self.topic_iam: dict[str, list[dict[str, Any]]] = {}
         self.gmail_calls: list[str] = []
+        self.send_count = 0
+        self.upload_count = 0
+        self.drafts: list[dict[str, Any]] = []
+        self._id_seq = 0
         self._token_seq = 0
         self._codes: dict[str, dict[str, str]] = {}
         self._tokens: dict[str, dict[str, str]] = {}
@@ -127,17 +135,21 @@ class FakeGoogle:
             def do_POST(self) -> None:  # noqa: N802
                 parsed = urlparse(self.path)
                 length = int(self.headers.get("Content-Length", "0"))
-                body = self.rfile.read(length).decode("utf-8")
-                form = {key: values[0] for key, values in parse_qs(body).items()}
+                raw_body = self.rfile.read(length)
                 if parsed.path == "/revoke":
                     self._json(200, {"ok": True})
                     return
+                if parsed.path.startswith("/upload/gmail/"):
+                    self._upload(parsed.path, raw_body)
+                    return
                 if parsed.path.startswith("/gmail/"):
-                    self._gmail(parsed.path)
+                    self._gmail(parsed.path, body=raw_body)
                     return
                 if parsed.path != "/token":
                     self.send_error(404)
                     return
+                body = raw_body.decode("utf-8")
+                form = {key: values[0] for key, values in parse_qs(body).items()}
                 grant = form.get("grant_type", "")
                 with provider._lock:
                     provider.token_calls += 1
@@ -192,7 +204,52 @@ class FakeGoogle:
                     }
                 self._json(200, payload)
 
-            def _gmail(self, path: str, query: dict[str, str] | None = None) -> None:
+            def do_PUT(self) -> None:  # noqa: N802
+                parsed = urlparse(self.path)
+                length = int(self.headers.get("Content-Length", "0"))
+                raw_body = self.rfile.read(length)
+                if parsed.path.startswith("/upload/gmail/"):
+                    self._upload(parsed.path, raw_body)
+                    return
+                if parsed.path.startswith("/gmail/"):
+                    self._gmail(parsed.path, body=raw_body)
+                    return
+                self.send_error(404)
+
+            def _upload(self, path: str, body: bytes) -> None:
+                """Read a multipart/related upload: JSON first, then the message."""
+
+                boundary = self.headers.get("Content-Type", "").split("boundary=", 1)[1].encode("ascii")
+                _start, first, second, _end = body.split(b"--" + boundary)
+                metadata = json.loads(first.split(b"\r\n\r\n", 1)[1])
+                raw = second.split(b"\r\n\r\n", 1)[1].removesuffix(b"\r\n")
+                target = metadata["message"] if "/drafts" in path else metadata
+                target["raw"] = base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+                with provider._lock:
+                    provider.upload_count += 1
+                self._gmail(path.removeprefix("/upload"), body=json.dumps(metadata).encode("utf-8"), uploaded=True)
+
+            def do_PATCH(self) -> None:  # noqa: N802
+                self.do_PUT()
+
+            def do_DELETE(self) -> None:  # noqa: N802
+                parsed = urlparse(self.path)
+                if parsed.path.startswith("/gmail/"):
+                    self._gmail(parsed.path)
+                    return
+                self.send_error(404)
+
+            def _gmail(
+                self,
+                path: str,
+                query: dict[str, str] | None = None,
+                body: bytes | None = None,
+                *,
+                uploaded: bool = False,
+            ) -> None:
+                if body is not None and not uploaded and len(body) > MAX_JSON_BODY:
+                    self._json(413, {"error": {"code": 413, "message": "Request Entity Too Large"}})
+                    return
                 header = self.headers.get("Authorization", "")
                 token = header.removeprefix("Bearer ").strip()
                 params = query or {}
@@ -210,9 +267,14 @@ class FakeGoogle:
                     history_too_old = provider.history_too_old
                     history_page_size = provider.history_page_size
                     fail_gets_after = provider.fail_gets_after
+                    drafts = list(provider.drafts)
                     provider.gmail_calls.append(path)
                     retry_after = provider.retry_after
-                    if path.startswith("/gmail/v1/users/me/messages/") and path != "/gmail/v1/users/me/messages/send":
+                    if (
+                        path.startswith("/gmail/v1/users/me/messages/")
+                        and path != "/gmail/v1/users/me/messages/send"
+                        and not path.endswith(("/modify", "/trash", "/untrash"))
+                    ):
                         provider.get_count += 1
                         get_count = provider.get_count
                     else:
@@ -239,10 +301,10 @@ class FakeGoogle:
                         },
                     )
                     return
-                if path == "/gmail/v1/users/me/labels":
+                if path == "/gmail/v1/users/me/labels" and self.command == "GET":
                     self._json(200, {"labels": labels if labels is not None else _default_labels(mailbox)})
                     return
-                if path.startswith("/gmail/v1/users/me/labels/"):
+                if path.startswith("/gmail/v1/users/me/labels/") and self.command == "GET":
                     label_id = path.rsplit("/", 1)[-1]
                     found = next(
                         (item for item in (labels if labels is not None else _default_labels(mailbox)) if item.get("id") == label_id),
@@ -274,7 +336,13 @@ class FakeGoogle:
                         return
                     self._write_attachment(size)
                     return
-                if path.startswith("/gmail/v1/users/me/messages/") and path != "/gmail/v1/users/me/messages/send":
+                if (
+                    path.startswith("/gmail/v1/users/me/messages/")
+                    and path != "/gmail/v1/users/me/messages/send"
+                    and "/attachments/" not in path
+                    and not path.endswith(("/modify", "/trash", "/untrash"))
+                    and self.command == "GET"
+                ):
                     if message_error is not None:
                         status = int(message_error.get("status") or 404)
                         self._json(status, {"error": message_error.get("error") or message_error})
@@ -348,8 +416,178 @@ class FakeGoogle:
                         history_payload["nextPageToken"] = str(offset + size)
                     self._json(200, history_payload)
                     return
+                payload = _json_body(body)
                 if path == "/gmail/v1/users/me/messages/send":
-                    self._json(200, {"id": "sent-1"})
+                    stored = provider._store_raw(
+                        str(payload.get("raw") or ""),
+                        thread_id=str(payload.get("threadId") or "") or None,
+                        labels=["SENT"],
+                    )
+                    with provider._lock:
+                        provider.send_count += 1
+                    self._json(200, {"id": stored["id"], "threadId": stored["threadId"], "labelIds": stored["labelIds"]})
+                    return
+                if path == "/gmail/v1/users/me/drafts" and self.command == "GET":
+                    self._json(
+                        200,
+                        {
+                            "drafts": [{"id": item["id"], "message": {"id": item["message"]["id"]}} for item in drafts],
+                        },
+                    )
+                    return
+                if path == "/gmail/v1/users/me/drafts" and self.command == "POST":
+                    raw_message = payload.get("message")
+                    message = raw_message if isinstance(raw_message, dict) else {}
+                    stored = provider._store_raw(
+                        str(message.get("raw") or ""),
+                        thread_id=str(message.get("threadId") or "") or None,
+                        labels=["DRAFT"],
+                    )
+                    draft = {"id": provider._next_id("r"), "message": stored}
+                    with provider._lock:
+                        provider.drafts.append(draft)
+                    self._json(200, draft)
+                    return
+                if path == "/gmail/v1/users/me/drafts/send":
+                    draft_id = str(payload.get("id") or "")
+                    found = next((item for item in drafts if str(item.get("id")) == draft_id), None)
+                    if found is None:
+                        self._json(404, {"error": {"code": 404, "message": "Draft not found"}})
+                        return
+                    raw_found = found.get("message")
+                    message = dict(raw_found) if isinstance(raw_found, dict) else {}
+                    label_ids = [str(label) for label in (message.get("labelIds") or []) if str(label) != "DRAFT"]
+                    if "SENT" not in label_ids:
+                        label_ids.append("SENT")
+                    message["labelIds"] = label_ids
+                    draft_message_id = str(message.get("id"))
+                    message["id"] = provider._next_id("m")  # Gmail gives the sent message a new id
+                    with provider._lock:
+                        provider.drafts = [item for item in provider.drafts if str(item.get("id")) != draft_id]
+                        if provider.mailbox is None:
+                            provider.mailbox = []
+                        provider.mailbox = [
+                            message if str(item.get("id")) == draft_message_id else item
+                            for item in provider.mailbox
+                        ]
+                        provider.send_count += 1
+                    self._json(200, {"id": message["id"], "threadId": message["threadId"], "labelIds": label_ids})
+                    return
+                if path.startswith("/gmail/v1/users/me/drafts/"):
+                    draft_id = path.rsplit("/", 1)[-1]
+                    found = next((item for item in drafts if str(item.get("id")) == draft_id), None)
+                    if found is None:
+                        self._json(404, {"error": {"code": 404, "message": "Draft not found"}})
+                        return
+                    if self.command == "GET":
+                        self._json(200, found)
+                        return
+                    if self.command == "PUT":
+                        raw_message = payload.get("message")
+                        message = raw_message if isinstance(raw_message, dict) else {}
+                        raw_found = found.get("message")
+                        current_message = raw_found if isinstance(raw_found, dict) else {}
+                        stored = provider._store_raw(
+                            str(message.get("raw") or ""),
+                            thread_id=str(message.get("threadId") or current_message.get("threadId") or "") or None,
+                            labels=["DRAFT"],
+                        )
+                        updated = {"id": draft_id, "message": stored}
+                        with provider._lock:
+                            # Gmail replaces the message, so the draft message gets a new id.
+                            provider.mailbox = [
+                                item for item in provider.mailbox or [] if item.get("id") != current_message.get("id")
+                            ]
+                            provider.drafts = [
+                                updated if str(item.get("id")) == draft_id else item for item in provider.drafts
+                            ]
+                        self._json(200, updated)
+                        return
+                    if self.command == "DELETE":
+                        with provider._lock:
+                            provider.drafts = [item for item in provider.drafts if str(item.get("id")) != draft_id]
+                        self._json(200, {})
+                        return
+                if path.endswith("/modify") and path.startswith("/gmail/v1/users/me/messages/"):
+                    message_id = path.strip("/").split("/")[5]
+                    found_message = _find_message(mailbox, message_id)
+                    if found_message is None:
+                        self._json(404, {"error": {"code": 404, "message": "Requested entity was not found."}})
+                        return
+                    label_ids = [str(item) for item in (found_message.get("labelIds") or [])]
+                    for label in payload.get("addLabelIds") or []:
+                        if str(label) not in label_ids:
+                            label_ids.append(str(label))
+                    remove = {str(item) for item in (payload.get("removeLabelIds") or [])}
+                    label_ids = [label for label in label_ids if label not in remove]
+                    found_message["labelIds"] = label_ids
+                    provider._replace_message(found_message)
+                    self._json(200, {"id": message_id, "threadId": found_message.get("threadId"), "labelIds": label_ids})
+                    return
+                if path.endswith("/trash") and path.startswith("/gmail/v1/users/me/messages/"):
+                    message_id = path.strip("/").split("/")[5]
+                    found_message = _find_message(mailbox, message_id)
+                    if found_message is None:
+                        self._json(404, {"error": {"code": 404, "message": "Requested entity was not found."}})
+                        return
+                    label_ids = [str(item) for item in (found_message.get("labelIds") or []) if str(item) != "INBOX"]
+                    if "TRASH" not in label_ids:
+                        label_ids.append("TRASH")
+                    found_message["labelIds"] = label_ids
+                    provider._replace_message(found_message)
+                    self._json(200, {"id": message_id, "threadId": found_message.get("threadId"), "labelIds": label_ids})
+                    return
+                if path.endswith("/untrash") and path.startswith("/gmail/v1/users/me/messages/"):
+                    message_id = path.strip("/").split("/")[5]
+                    found_message = _find_message(mailbox, message_id)
+                    if found_message is None:
+                        self._json(404, {"error": {"code": 404, "message": "Requested entity was not found."}})
+                        return
+                    label_ids = [str(item) for item in (found_message.get("labelIds") or []) if str(item) != "TRASH"]
+                    if "INBOX" not in label_ids:
+                        label_ids.append("INBOX")
+                    found_message["labelIds"] = label_ids
+                    provider._replace_message(found_message)
+                    self._json(200, {"id": message_id, "threadId": found_message.get("threadId"), "labelIds": label_ids})
+                    return
+                if path == "/gmail/v1/users/me/labels" and self.command == "POST":
+                    name = str(payload.get("name") or "")
+                    label = {
+                        "id": provider._next_id("Label"),
+                        "name": name,
+                        "type": "user",
+                        "messagesTotal": 0,
+                        "messagesUnread": 0,
+                    }
+                    with provider._lock:
+                        if provider.labels is None:
+                            provider.labels = _default_labels(mailbox)
+                        provider.labels.append(label)
+                    self._json(200, label)
+                    return
+                if path.startswith("/gmail/v1/users/me/labels/") and self.command in {"PUT", "PATCH"}:
+                    label_id = path.rsplit("/", 1)[-1]
+                    current = labels if labels is not None else _default_labels(mailbox)
+                    found = next((item for item in current if item.get("id") == label_id), None)
+                    if found is None:
+                        self._json(404, {"error": {"code": 404, "message": "Label not found"}})
+                        return
+                    found = dict(found)
+                    found["name"] = str(payload.get("name") or found.get("name") or "")
+                    with provider._lock:
+                        if provider.labels is None:
+                            provider.labels = current
+                        provider.labels = [
+                            found if item.get("id") == label_id else item for item in (provider.labels or [])
+                        ]
+                    self._json(200, found)
+                    return
+                if path.startswith("/gmail/v1/users/me/labels/") and self.command == "DELETE":
+                    label_id = path.rsplit("/", 1)[-1]
+                    with provider._lock:
+                        current = provider.labels if provider.labels is not None else _default_labels(mailbox)
+                        provider.labels = [item for item in current if item.get("id") != label_id]
+                    self._json(200, {})
                     return
                 self.send_error(404)
 
@@ -425,6 +663,179 @@ class FakeGoogle:
             self._thread.join(timeout=5)
         self._server = None
         self._thread = None
+
+    def _next_id(self, prefix: str) -> str:
+        with self._lock:
+            self._id_seq += 1
+            return f"{prefix}-{self._id_seq}"
+
+    def _replace_message(self, message: dict[str, Any]) -> None:
+        with self._lock:
+            if self.mailbox is None:
+                self.mailbox = [message]
+                return
+            replaced = False
+            updated: list[dict[str, Any]] = []
+            for item in self.mailbox:
+                if str(item.get("id")) == str(message.get("id")):
+                    updated.append(message)
+                    replaced = True
+                else:
+                    updated.append(item)
+            if not replaced:
+                updated.append(message)
+            self.mailbox = updated
+
+    def _store_raw(
+        self,
+        raw: str,
+        *,
+        thread_id: str | None,
+        labels: list[str],
+        message_id: str | None = None,
+    ) -> dict[str, Any]:
+        stored = _message_from_raw(raw, message_id=message_id or self._next_id("m"), thread_id=thread_id, labels=labels)
+        self._replace_message(stored)
+        return stored
+
+
+def _json_body(raw: bytes | None) -> dict[str, Any]:
+    if not raw:
+        return {}
+    try:
+        payload = json.loads(raw.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        return {}
+    return payload if isinstance(payload, dict) else {}
+
+
+def _find_message(mailbox: list[dict[str, Any]] | None, message_id: str) -> dict[str, Any] | None:
+    if mailbox is None:
+        return None
+    found = next((item for item in mailbox if str(item.get("id")) == message_id), None)
+    return dict(found) if isinstance(found, dict) else None
+
+
+def _message_from_raw(
+    raw: str,
+    *,
+    message_id: str,
+    thread_id: str | None,
+    labels: list[str],
+) -> dict[str, Any]:
+    from email import policy
+    from email.parser import BytesParser
+
+    try:
+        padded = raw + "=" * (-len(raw) % 4)
+        decoded = base64.urlsafe_b64decode(padded.encode("ascii")) if raw else b""
+    except (ValueError, UnicodeEncodeError):
+        decoded = b""
+    parsed = BytesParser(policy=policy.default).parsebytes(decoded) if decoded else None
+    headers: list[dict[str, str]] = []
+    text = ""
+    html = ""
+    attachments: list[dict[str, Any]] = []
+    if parsed is not None:
+        for key, value in parsed.items():
+            headers.append({"name": str(key), "value": str(value)})
+        if parsed.is_multipart():
+            for part in parsed.walk():
+                disposition = str(part.get_content_disposition() or "")
+                filename = part.get_filename()
+                if filename or disposition == "attachment":
+                    part_payload = part.get_payload(decode=True) or b""
+                    attachments.append(
+                        {
+                            "filename": filename or "attachment",
+                            "mime": part.get_content_type(),
+                            "data": part_payload if isinstance(part_payload, bytes) else b"",
+                        }
+                    )
+                    continue
+                if part.get_content_type() == "text/plain" and not text:
+                    content = part.get_content()
+                    text = content if isinstance(content, str) else ""
+                elif part.get_content_type() == "text/html" and not html:
+                    content = part.get_content()
+                    html = content if isinstance(content, str) else ""
+        else:
+            content = parsed.get_content()
+            if parsed.get_content_type() == "text/html":
+                html = content if isinstance(content, str) else ""
+            else:
+                text = content if isinstance(content, str) else decoded.decode("utf-8", errors="replace")
+    if not headers:
+        headers = [{"name": "Subject", "value": ""}]
+        text = decoded.decode("utf-8", errors="replace")
+    if not any(item["name"].lower() == "message-id" for item in headers):
+        headers.append({"name": "Message-ID", "value": f"<{message_id}@fake.gmail>"})
+    parts: list[dict[str, Any]] = []
+    mime = "text/plain"
+    payload_body: dict[str, Any] = {
+        "size": len(text.encode("utf-8")),
+        "data": base64.urlsafe_b64encode(text.encode("utf-8")).decode("ascii").rstrip("="),
+    }
+    if html or attachments:
+        mime = "multipart/mixed" if attachments else "multipart/alternative"
+        payload_body = {"size": 0}
+        if text:
+            parts.append(
+                {
+                    "partId": "0",
+                    "mimeType": "text/plain",
+                    "filename": "",
+                    "headers": [{"name": "Content-Type", "value": "text/plain; charset=UTF-8"}],
+                    "body": {
+                        "size": len(text.encode("utf-8")),
+                        "data": base64.urlsafe_b64encode(text.encode("utf-8")).decode("ascii").rstrip("="),
+                    },
+                }
+            )
+        if html:
+            parts.append(
+                {
+                    "partId": "1",
+                    "mimeType": "text/html",
+                    "filename": "",
+                    "headers": [{"name": "Content-Type", "value": "text/html; charset=UTF-8"}],
+                    "body": {
+                        "size": len(html.encode("utf-8")),
+                        "data": base64.urlsafe_b64encode(html.encode("utf-8")).decode("ascii").rstrip("="),
+                    },
+                }
+            )
+        for index, item in enumerate(attachments):
+            data = item["data"]
+            parts.append(
+                {
+                    "partId": str(index + 2),
+                    "mimeType": item["mime"],
+                    "filename": item["filename"],
+                    "headers": [{"name": "Content-Type", "value": item["mime"]}],
+                    "body": {"attachmentId": f"att-{message_id}-{index}", "size": len(data)},
+                }
+            )
+    mime_payload: dict[str, Any] = {
+        "partId": "",
+        "mimeType": mime,
+        "filename": "",
+        "headers": headers,
+        "body": payload_body,
+    }
+    if parts:
+        mime_payload["parts"] = parts
+    chosen_thread = thread_id or f"thr-{message_id}"
+    return {
+        "id": message_id,
+        "threadId": chosen_thread,
+        "historyId": "5000",
+        "labelIds": list(labels),
+        "snippet": (text or html)[:40],
+        "internalDate": "1767225600000",
+        "sizeEstimate": len(decoded),
+        "payload": mime_payload,
+    }
 
 
 def _default_labels(mailbox: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
