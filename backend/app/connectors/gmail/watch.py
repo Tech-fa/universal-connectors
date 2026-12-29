@@ -11,11 +11,12 @@ from uuid import UUID
 
 from app.kit import jobs as kit_jobs
 from app.kit import runtime, vault
+from app.kit.errors import ApiError
 from app.kit.vault import VaultError
 
 from .client import GmailClient
-from .connection_test import _subscription_name, pubsub_in_use
-from .pubsub import backfill_ready, listen, pull_notifications, stop_listening
+from .connection_test import CONNECTED_EMAIL, _subscription_name, pubsub_in_use
+from .pubsub import backfill_ready, integrations_for_email, listen, pull_notifications, stop_listening
 from .resources import MESSAGE
 
 logger = logging.getLogger(__name__)
@@ -26,6 +27,9 @@ WARNING_MESSAGE = "Gmail watch could not be renewed. This integration is polling
 WARNING_HINT = "Check the Pub/Sub topic, subscription, and service account, then wait for the next renewal."
 RENEW_EVERY = timedelta(days=1)
 CATCH_UP = timedelta(hours=1)
+# Statuses of an integration whose account is not connected. Its watch may be gone.
+UNCONNECTED = frozenset({"connecting", "disconnected"})
+NOT_CONNECTED_CODES = frozenset({"integration_disconnected", "integration_not_ready"})
 LOOP_WAIT_SECONDS = 0.25
 FAILED_LOOP_WAIT_SECONDS = 5.0
 
@@ -76,10 +80,13 @@ def tick(now: datetime | None = None) -> None:
 
 def _poll_all(when: datetime, failed_pulls: set[str]) -> None:
     for integration in runtime.list_integrations("gmail"):
-        if integration.status not in {"active", "error"}:
+        if integration.status not in {"active", "error"} | UNCONNECTED:
             continue
         with runtime.bind(integration.id):
             try:
+                if integration.status in UNCONNECTED:
+                    _forget_watch()
+                    continue
                 _tick_one(integration.id, integration.settings, when, failed_pulls)
             except Exception as exc:  # noqa: BLE001 - one integration must not stop the others
                 logger.warning("Gmail polling failed for %s: %s", integration.id, type(exc).__name__)
@@ -108,9 +115,18 @@ def on_resume() -> None:
 
 
 def on_delete() -> None:
-    """Stop the mailbox watch before the integration is removed."""
+    """Stop the mailbox watch before the integration is removed.
 
-    _stop_watch()
+    A failure is raised, so the delete job tries again and then names the step.
+    """
+
+    try:
+        GmailClient(interactive=True).stop()
+    except ApiError as exc:
+        if exc.code not in NOT_CONNECTED_CODES:
+            raise
+        return
+    _forget_shared_watches()
 
 
 def _loop() -> None:
@@ -168,7 +184,6 @@ def _tick_one(
     _save_state(state)
 
 
-
 def _ensure_watch(
     integration_id: UUID,
     settings: dict[str, Any],
@@ -207,7 +222,9 @@ def _ensure_watch(
     state["topic"] = topic
     _save_state(state)
     try:
-        result = GmailClient(interactive=False).watch(topic)
+        # Interactive, so a long backfill cannot use up the quota this waits for
+        # and hold up polling for every integration.
+        result = GmailClient(interactive=True).watch(topic)
     except Exception:  # noqa: BLE001 - a failed watch falls back to polling
         _fail_watch(integration_id, now)
         return
@@ -237,14 +254,41 @@ def _fail_watch(integration_id: UUID, now: datetime) -> None:
 def _stop_watch() -> None:
     try:
         GmailClient(interactive=True).stop()
-    except Exception:  # noqa: BLE001 - pause and delete still continue
-        pass
+    except Exception as exc:  # noqa: BLE001 - pause still continues
+        logger.warning("Gmail watch could not be stopped: %s", type(exc).__name__)
+    else:
+        _forget_shared_watches()
     state = _load_state()
     state["healthy"] = False
     try:
         _save_state(state)
     except VaultError:
         return
+
+
+def _forget_watch() -> None:
+    """Watch again at the next chance, and poll at the form interval until then."""
+
+    state = _load_state()
+    if not state.get("healthy"):
+        return
+    state["healthy"] = False
+    state["watch_attempt_at"] = None
+    _save_state(state)
+
+
+def _forget_shared_watches() -> None:
+    """Gmail stops the watch of the whole mailbox, so others on that address watch again."""
+
+    try:
+        stopped = _bound_id()
+        email = vault.get(CONNECTED_EMAIL)
+    except VaultError:
+        return
+    for integration_id in integrations_for_email(email if isinstance(email, str) else ""):
+        if integration_id != stopped:
+            with runtime.bind(integration_id):
+                _forget_watch()
 
 
 def _poll_interval(settings: dict[str, Any]) -> timedelta:

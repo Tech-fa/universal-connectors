@@ -143,7 +143,7 @@ def _pull_subscription(
             continue
         ack_id = str(item.get("ackId") or "")
         email = _email_from_message(item.get("message"))
-        integration_ids = _integrations_for_email(email)
+        integration_ids = integrations_for_email(email)
         for integration_id in integration_ids:
             if integration_id not in queued and _queue_sync(integration_id):
                 queued.add(integration_id)
@@ -190,7 +190,9 @@ def _email_from_message(raw: Any) -> str:
     return email.strip() if isinstance(email, str) else ""
 
 
-def _integrations_for_email(email: str) -> list[Any]:
+def integrations_for_email(email: str) -> list[Any]:
+    """Running integrations connected to this address."""
+
     wanted = email.strip().lower()
     if not wanted:
         return []

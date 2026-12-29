@@ -7,6 +7,7 @@ from collections.abc import Iterator
 from datetime import datetime, timedelta, timezone
 from typing import Any
 from urllib.parse import urlparse
+from uuid import UUID
 
 import httpx
 import psycopg
@@ -581,3 +582,75 @@ def test_idle_subscription_does_not_hold_up_polling(
         assert _read(api, integration_id, headers)["last_error"] is None
     finally:
         watch.stop()
+
+
+def test_stop_of_a_shared_address_watches_again(api: KeyApi, google: Any, clock: FakeClock) -> None:
+    """Gmail stops the watch of the whole mailbox, so the other integration must watch again."""
+    from app.connectors.gmail import watch
+
+    _seed(google, "7600")
+    headers, first = _connect(api, google, _pubsub_settings())
+    _headers, second = _connect(api, google, _pubsub_settings())
+    _wait_backfill(api, first)
+    _wait_backfill(api, second)
+    watch.tick(clock.now)
+    assert google.watched_topic == TOPIC
+
+    assert api.anonymous.post(f"/api/integrations/{first}/pause", headers=headers).status_code == 200
+    assert google.watched_topic == ""
+    watch.tick(clock.now)
+    assert google.watched_topic == TOPIC
+    assert _read(api, second, headers)["last_error"] is None
+
+
+def test_reconnected_account_is_watched_again(api: KeyApi, google: Any, clock: FakeClock) -> None:
+    from app.connectors.gmail import watch
+    from app.integrations.status import set_status
+
+    _seed(google, "7650")
+    _headers, integration_id = _connect(api, google, _pubsub_settings())
+    _wait_backfill(api, integration_id)
+    watch.tick(clock.now)
+    before = google.watch_calls
+    set_status(UUID(integration_id), "disconnected", reason="Access was revoked.")
+    watch.tick(clock.now)
+    assert google.watch_calls == before
+    set_status(UUID(integration_id), "active", reason="Connected again.")
+    watch.tick(clock.now)
+    assert google.watch_calls == before + 1
+
+
+def test_watch_does_not_wait_behind_a_backfill(
+    api: KeyApi, google: Any, clock: FakeClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The loop polls every integration, so a used-up sync quota must not hold up a watch."""
+    from app.connectors.gmail import watch
+    from app.connectors.gmail.client import limiter
+
+    _seed(google, "7700")
+    _headers, integration_id = _connect(api, google, _pubsub_settings())
+    _wait_backfill(api, integration_id)
+
+    def no_wait(_seconds: float) -> None:
+        raise AssertionError("the watch waited for sync quota")
+
+    monkeypatch.setattr(limiter(), "sleeper", no_wait)
+    monkeypatch.setattr(limiter(), "sync_share", 0.0)
+    watch.tick(clock.now)
+    assert google.watch_calls == 1
+    assert google.watched_topic == TOPIC
+
+
+def test_delete_retries_a_failed_stop(api: KeyApi, google: Any, clock: FakeClock) -> None:
+    _seed(google, "7800")
+    headers, integration_id = _connect(api, google, _pubsub_settings())
+    _wait_backfill(api, integration_id)
+    google.stop_failures = 1
+    assert api.anonymous.delete(f"/api/integrations/{integration_id}", headers=headers).status_code == 202
+    deadline = time.time() + WAIT_SECONDS
+    status = 0
+    while status != 404 and time.time() < deadline:
+        status = api.anonymous.get(f"/api/integrations/{integration_id}", headers=headers).status_code
+        time.sleep(0.1)
+    assert status == 404
+    assert google.stop_calls == 2

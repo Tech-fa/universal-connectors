@@ -55,6 +55,7 @@ class FakeGoogle:
         self.hosts: list[str] = []
         self.watch_calls = 0
         self.stop_calls = 0
+        self.stop_failures = 0
         self.watch_error: dict[str, Any] | None = None
         self.watch_expiration_ms: int | None = None
         self.pubsub_messages: dict[str, list[dict[str, Any]]] = {}
@@ -666,7 +667,14 @@ class FakeGoogle:
                     return
                 if path == "/gmail/v1/users/me/stop":
                     with provider._lock:
-                        provider.watched_topic = ""
+                        failing = provider.stop_failures > 0
+                        if failing:
+                            provider.stop_failures -= 1
+                        else:
+                            provider.watched_topic = ""
+                    if failing:
+                        self._json(500, {"error": {"code": 500, "message": "stop failed"}})
+                        return
                     self._json(200, {})
                     return
                 self.send_error(404)

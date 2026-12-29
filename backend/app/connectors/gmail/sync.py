@@ -35,10 +35,8 @@ crash_at: str | None = None
 def run_sync(payload: dict[str, Any]) -> dict[str, Any]:
     """Apply Gmail history since the saved historyId, or resync when it is too old."""
 
-    if crash_at == "during_sync":
-        raise RuntimeError("crash at during_sync")
+    _maybe_crash("during_sync")
     context = kit_jobs.job_context()
-
     settings = dict(context.settings)
     integration_id = context.integration_id
     client = GmailClient(interactive=False)
@@ -60,17 +58,26 @@ def run_sync(payload: dict[str, Any]) -> dict[str, Any]:
         integration_id,
         records,
     )
+    # Threads are rebuilt from the stored messages. Their ids are saved with the
+    # position, so a sync that stops before that work is done finishes it next time.
+    threads.update(str(item) for item in position.get("pending_threads") or [])
     position["history_id"] = history_id
     position["complete"] = True
+    if threads:
+        position["pending_threads"] = sorted(threads)
+    _maybe_crash("before_commit")
     kit_jobs.commit_progress(
         position,
         resource=MESSAGE,
         upserts=[{"external_id": item["id"], "data": item} for item in stored if item.get("id")],
         deletes=deleted,
     )
+    _maybe_crash("after_commit")
     _store_labels(client, integration_id)
     for thread_id in threads:
         _refresh_thread(integration_id, context.connector_slug, thread_id)
+    if position.pop("pending_threads", None):
+        kit_jobs.save_position(position, resource=MESSAGE)
     return {"ok": True, "history_id": history_id, "resync": False}
 
 
@@ -110,8 +117,8 @@ def _resync(
             stored.append(parsed)
             stored_ids.add(str(parsed["id"]))
         position = _position()
+        # "complete" stays as it is: a resync that fails must not stop polling.
         position["history_id"] = old_id
-        position["complete"] = False
         position["page_token"] = None
         kit_jobs.commit_progress(
             position,
@@ -133,11 +140,8 @@ def _resync(
             threads.add(thread_id)
         if external_id and external_id not in stored_ids:
             deletes.append(external_id)
-    position = _position()
-    position["history_id"] = history_id
-    position["complete"] = True
-    position["page_token"] = None
-    kit_jobs.commit_progress(position, resource=MESSAGE, deletes=deletes)
+    kit_jobs.commit_progress(_position(), resource=MESSAGE, deletes=deletes)
+    _maybe_crash("resync")
     _store_labels(client, integration_id)
     for thread_id in threads:
         _refresh_thread(integration_id, connector_slug, thread_id)
@@ -145,7 +149,19 @@ def _resync(
         thread_id = str(row.get("external_id") or "")
         if thread_id:
             _refresh_thread(integration_id, connector_slug, thread_id)
+    # The new historyId is saved last, so a resync that stops early runs again.
+    position = _position()
+    position["history_id"] = history_id
+    position["complete"] = True
+    position["page_token"] = None
+    position.pop("pending_threads", None)
+    kit_jobs.save_position(position, resource=MESSAGE)
     return {"ok": True, "history_id": history_id, "resync": True}
+
+
+def _maybe_crash(step: str) -> None:
+    if crash_at == step:
+        raise RuntimeError(f"crash at {step}")
 
 
 def _read_history(client: GmailClient, start_id: str) -> tuple[list[dict[str, Any]], str]:

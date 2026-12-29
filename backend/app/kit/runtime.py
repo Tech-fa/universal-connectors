@@ -13,8 +13,8 @@ from sqlalchemy import select
 
 from app.db import get_session_factory
 from app.integrations.models import Integration
-from app.kit.context import set_vault_integration
-from app.vault import decrypt_integration_settings
+from app.kit.context import get_vault_integration, set_vault_integration
+from app.vault import VaultError, decrypt_integration_settings
 
 Clock = Callable[[], datetime]
 
@@ -78,13 +78,18 @@ def list_integrations(connector_slug: str) -> list[ConnectorIntegrationInfo]:
 
 @contextmanager
 def bind(integration_id: UUID) -> Iterator[None]:
-    """Bind vault and OAuth helpers to one integration for the current task."""
+    """Bind vault and OAuth helpers to one integration, then restore the earlier binding."""
 
+    previous: UUID | None
+    try:
+        previous = get_vault_integration()
+    except VaultError:
+        previous = None
     set_vault_integration(integration_id)
     try:
         yield
     finally:
-        set_vault_integration(None)
+        set_vault_integration(previous)
 
 
 def note_warning(integration_id: UUID, *, field: str, message: str, hint: str) -> None:
