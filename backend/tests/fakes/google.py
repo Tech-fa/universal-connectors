@@ -6,6 +6,7 @@ import base64
 import hashlib
 import json
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urlparse
@@ -55,6 +56,9 @@ class FakeGoogle:
         self.pubsub_messages: dict[str, list[dict[str, Any]]] = {}
         self.acked: list[str] = []
         self.pull_error: dict[str, Any] | None = None
+        self.pull_hold_seconds = 0.0
+        self.watched_topic = ""
+        self.paths: list[str] = []
         self._ack_seq = 0
         self._token_seq = 0
 
@@ -115,6 +119,7 @@ class FakeGoogle:
                 parsed = urlparse(self.path)
                 with provider._lock:
                     provider.hosts.append(self.headers.get("Host", ""))
+                    provider.paths.append(parsed.path)
 
                 query = {key: values[0] for key, values in parse_qs(parsed.query).items()}
                 if parsed.path == "/authorize":
@@ -160,6 +165,7 @@ class FakeGoogle:
                 parsed = urlparse(self.path)
                 with provider._lock:
                     provider.hosts.append(self.headers.get("Host", ""))
+                    provider.paths.append(parsed.path)
                 length = int(self.headers.get("Content-Length", "0"))
                 body = self.rfile.read(length).decode("utf-8")
                 form = {key: values[0] for key, values in parse_qs(body).items()}
@@ -173,7 +179,7 @@ class FakeGoogle:
                     self._json(200, {"ok": True})
                     return
                 if parsed.path.startswith("/gmail/"):
-                    self._gmail(parsed.path)
+                    self._gmail(parsed.path, body=body)
                     return
                 if parsed.path != "/token":
                     self.send_error(404)
@@ -232,7 +238,7 @@ class FakeGoogle:
                     }
                 self._json(200, payload)
 
-            def _gmail(self, path: str, query: dict[str, str] | None = None) -> None:
+            def _gmail(self, path: str, query: dict[str, str] | None = None, body: str = "") -> None:
                 header = self.headers.get("Authorization", "")
                 token = header.removeprefix("Bearer ").strip()
                 params = query or {}
@@ -403,12 +409,22 @@ class FakeGoogle:
                         status = int(watch_error.get("status") or 400)
                         self._json(status, {"error": watch_error.get("error") or watch_error})
                         return
+                    topic = str(json.loads(body or "{}").get("topicName") or "")
+                    with provider._lock:
+                        refused = provider.watched_topic not in {"", topic}
+                        if not refused:
+                            provider.watched_topic = topic
+                    if refused:
+                        self._json(400, {"error": {"code": 400, "message": "Only one user push notification client allowed"}})
+                        return
                     expiration = watch_expiration_ms
                     if expiration is None:
                         expiration = 1_893_456_000_000
                     self._json(200, {"historyId": history_id, "expiration": str(expiration)})
                     return
                 if path == "/gmail/v1/users/me/stop":
+                    with provider._lock:
+                        provider.watched_topic = ""
                     self._json(200, {})
                     return
                 self.send_error(404)
@@ -424,6 +440,9 @@ class FakeGoogle:
                 if resource.endswith(":pull"):
                     subscription = resource[: -len(":pull")]
                     max_messages = int(payload.get("maxMessages") or 10)
+                    held_until = time.monotonic() + provider.pull_hold_seconds
+                    while time.monotonic() < held_until and not provider.pubsub_messages.get(subscription):
+                        time.sleep(0.02)
                     with provider._lock:
                         pull_error = provider.pull_error
                         queue = list(provider.pubsub_messages.get(subscription) or [])

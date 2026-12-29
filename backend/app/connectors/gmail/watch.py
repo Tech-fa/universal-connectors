@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import threading
 from datetime import datetime, timedelta
 from typing import Any
@@ -10,13 +11,14 @@ from uuid import UUID
 
 from app.kit import jobs as kit_jobs
 from app.kit import runtime, vault
-from app.kit.errors import ApiError
 from app.kit.vault import VaultError
 
 from .client import GmailClient
 from .connection_test import _subscription_name, pubsub_in_use
-from .pubsub import pull_notifications
+from .pubsub import backfill_ready, listen, pull_notifications, stop_listening
 from .resources import MESSAGE
+
+logger = logging.getLogger(__name__)
 
 WATCH_STATE = "gmail_watch"
 WARNING_FIELD = "watch"
@@ -25,6 +27,7 @@ WARNING_HINT = "Check the Pub/Sub topic, subscription, and service account, then
 RENEW_EVERY = timedelta(days=1)
 CATCH_UP = timedelta(hours=1)
 LOOP_WAIT_SECONDS = 0.25
+FAILED_LOOP_WAIT_SECONDS = 5.0
 
 _stop = threading.Event()
 _thread: threading.Thread | None = None
@@ -54,6 +57,7 @@ def stop() -> None:
         _thread = None
     if thread is not None:
         thread.join(timeout=5)
+    stop_listening()
 
 
 def use_manual_clock() -> None:
@@ -67,19 +71,18 @@ def use_manual_clock() -> None:
 def tick(now: datetime | None = None) -> None:
     """Run one poll, watch, renewal, and Pub/Sub pass."""
 
-    when = now or runtime.now()
-    failed_pulls = pull_notifications()
+    _poll_all(now or runtime.now(), pull_notifications())
+
+
+def _poll_all(when: datetime, failed_pulls: set[str]) -> None:
     for integration in runtime.list_integrations("gmail"):
         if integration.status not in {"active", "error"}:
             continue
         with runtime.bind(integration.id):
-            _tick_one(
-                integration.id,
-                integration.settings,
-                integration.last_sync_at,
-                when,
-                failed_pulls,
-            )
+            try:
+                _tick_one(integration.id, integration.settings, when, failed_pulls)
+            except Exception as exc:  # noqa: BLE001 - one integration must not stop the others
+                logger.warning("Gmail polling failed for %s: %s", integration.id, type(exc).__name__)
 
 
 def on_pause() -> None:
@@ -98,10 +101,10 @@ def on_resume() -> None:
     settings = _settings_for(integration_id)
     if settings is None:
         return
-    _ensure_watch(integration_id, settings, runtime.now(), force=True)
-    if _backfill_ready():
+    if pubsub_in_use(settings):
+        _ensure_watch(integration_id, settings, runtime.now(), force=True)
+    if backfill_ready(integration_id):
         kit_jobs.request_sync(integration_id, MESSAGE, mode="incremental")
-
 
 
 def on_delete() -> None:
@@ -110,46 +113,41 @@ def on_delete() -> None:
     _stop_watch()
 
 
-def watch_healthy(integration_id: UUID) -> bool:
-    state = _load_state()
-    return bool(state.get("healthy"))
-
-
 def _loop() -> None:
     while not _stop.is_set():
+        wait = LOOP_WAIT_SECONDS
         if not _manual:
             try:
-                tick()
-            except Exception:  # noqa: BLE001 - the loop must outlive any one failure
-                pass
-        _stop.wait(LOOP_WAIT_SECONDS)
+                _poll_all(runtime.now(), listen())
+            except Exception as exc:  # noqa: BLE001 - the loop must outlive any one failure
+                logger.warning("Gmail polling failed: %s", type(exc).__name__)
+                wait = FAILED_LOOP_WAIT_SECONDS
+        _stop.wait(wait)
 
 
 def _tick_one(
     integration_id: UUID,
     settings: dict[str, Any],
-    last_sync_at: datetime | None,
     now: datetime,
     failed_pulls: set[str],
 ) -> None:
-    del last_sync_at
-
     if pubsub_in_use(settings):
         subscription = _subscription_name(settings)
         if not subscription or subscription in failed_pulls:
-            _fail_watch(integration_id, now)
+            state = _load_state()
+            attempted = _parse_time(state.get("watch_attempt_at"))
+            if state.get("healthy") or attempted is None or attempted + _form_interval(settings) <= now:
+                _fail_watch(integration_id, now)
         else:
             _ensure_watch(integration_id, settings, now)
     else:
         state = _load_state()
-        if state.get("healthy"):
+        if state.get("watch_attempt_at"):
             _stop_watch()
-            state = _load_state()
-            state["healthy"] = False
-            _save_state(state)
+            _save_state({"last_poll_at": state.get("last_poll_at")})
             runtime.clear_warning(integration_id, field=WARNING_FIELD, message=WARNING_MESSAGE)
 
-    if not _backfill_ready():
+    if not backfill_ready(integration_id):
         return
     interval = _poll_interval(settings)
     state = _load_state()
@@ -158,12 +156,13 @@ def _tick_one(
         state["last_poll_at"] = now.isoformat()
         _save_state(state)
         return
-    if last_poll.tzinfo is None:
-        last_poll = last_poll.replace(tzinfo=now.tzinfo)
     if last_poll + interval > now:
         return
 
-    kit_jobs.request_sync(integration_id, MESSAGE, mode="incremental")
+    if kit_jobs.request_sync(integration_id, MESSAGE, mode="incremental") is None:
+        # A sync is already queued or running. It may have read history before
+        # the newest mail, so poll again as soon as it ends.
+        return
     state = _load_state()
     state["last_poll_at"] = now.isoformat()
     _save_state(state)
@@ -182,6 +181,11 @@ def _ensure_watch(
         _fail_watch(integration_id, now)
         return
     state = _load_state()
+    if state.get("topic") and state["topic"] != topic:
+        # Gmail refuses a second topic until the first watch is stopped.
+        _stop_watch()
+        state = _load_state()
+        force = True
     renewed = _parse_time(state.get("renewed_at"))
     attempted = _parse_time(state.get("watch_attempt_at"))
     if (
@@ -200,6 +204,7 @@ def _ensure_watch(
     ):
         return
     state["watch_attempt_at"] = now.isoformat()
+    state["topic"] = topic
     _save_state(state)
     try:
         result = GmailClient(interactive=False).watch(topic)
@@ -232,7 +237,7 @@ def _fail_watch(integration_id: UUID, now: datetime) -> None:
 def _stop_watch() -> None:
     try:
         GmailClient(interactive=True).stop()
-    except (ApiError, Exception):  # noqa: BLE001 - pause and delete still continue
+    except Exception:  # noqa: BLE001 - pause and delete still continue
         pass
     state = _load_state()
     state["healthy"] = False
@@ -255,16 +260,6 @@ def _form_interval(settings: dict[str, Any]) -> timedelta:
     except (TypeError, ValueError):
         value = 1
     return timedelta(minutes=max(value, 1))
-
-
-def _backfill_ready() -> bool:
-    try:
-        context_id = _bound_id()
-    except VaultError:
-        return False
-    position = kit_jobs.read_position(context_id, MESSAGE)
-    return isinstance(position, dict) and bool(position.get("history_id")) and bool(position.get("complete"))
-
 
 
 def _load_state() -> dict[str, Any]:

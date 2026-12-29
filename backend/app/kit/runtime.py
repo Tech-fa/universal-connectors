@@ -94,7 +94,8 @@ def note_warning(integration_id: UUID, *, field: str, message: str, hint: str) -
         integration = session.get(Integration, integration_id)
         if integration is None:
             return
-        integration.last_error = message
+        if integration.status != "error":
+            integration.last_error = message
         current: dict[str, Any] = (
             dict(integration.last_test) if isinstance(integration.last_test, dict) else {"ok": True}
         )

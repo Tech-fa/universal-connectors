@@ -361,10 +361,12 @@ def test_hosts(api: KeyApi, google: Any, clock: FakeClock) -> None:
     )
     unexpected = [
         path
-        for path in google.gmail_calls
+        for path in google.paths
         if not any(path.startswith(prefix) for prefix in allowed_prefixes)
     ]
     assert unexpected == []
+    assert any(path.endswith(":pull") for path in google.paths)
+    assert "/gmail/v1/users/me/watch" in google.paths
     assert gmail.GMAIL_API_BASE.startswith(google.base_url)
     assert gmail.PUBSUB_API_BASE.startswith(google.base_url)
     assert gmail.TOKEN_URL.startswith(google.base_url)
@@ -433,3 +435,149 @@ def test_pull_failure_keeps_polling(api: KeyApi, google: Any, clock: FakeClock) 
     clock.advance(minutes=1)
     watch.tick(clock.now)
     _wait_message(api, integration_id, "m-pull-fail")
+
+
+def _seed(google: Any, history_id: str) -> None:
+    google.mailbox = [make_message("m-old", thread_id="thr-old", subject="Old", labels=["INBOX"], when=START)]
+    google.history_id = history_id
+    google.history = []
+    _arm_pubsub(google)
+
+
+def _read(api: KeyApi, integration_id: str, headers: dict[str, str]) -> dict[str, Any]:
+    response = api.anonymous.get(f"/api/integrations/{integration_id}", headers=headers)
+    assert response.status_code == 200, response.text
+    body: dict[str, Any] = response.json()
+    return body
+
+
+def test_resume_without_pubsub_shows_no_warning(api: KeyApi, google: Any, clock: FakeClock) -> None:
+    from app.connectors.gmail import watch
+
+    _seed(google, "7000")
+    headers, integration_id = _connect(api, google)
+    _wait_backfill(api, integration_id)
+    assert api.anonymous.post(f"/api/integrations/{integration_id}/pause", headers=headers).status_code == 200
+    assert api.anonymous.post(f"/api/integrations/{integration_id}/resume", headers=headers).status_code == 200
+    watch.tick(clock.now)
+    body = _read(api, integration_id, headers)
+    assert body["last_error"] is None
+    assert not (body["last_test"] or {}).get("warnings")
+    assert google.watch_calls == 0
+
+
+def test_changed_topic_is_watched_at_once(api: KeyApi, google: Any, clock: FakeClock) -> None:
+    from app.connectors.gmail import watch
+
+    _seed(google, "7100")
+    headers, integration_id = _connect(api, google, _pubsub_settings())
+    _wait_backfill(api, integration_id)
+    watch.tick(clock.now)
+    assert google.watched_topic == TOPIC
+
+    other = "projects/demo/topics/other"
+    google.topics[other] = {"name": other}
+    patched = api.anonymous.patch(
+        f"/api/integrations/{integration_id}",
+        json={"settings": {**OAUTH_SETTINGS, **_pubsub_settings(), "pubsub_topic": other}},
+        headers=headers,
+    )
+    assert patched.status_code == 200, patched.text
+    watch.tick(clock.now)
+    assert google.watched_topic == other
+
+
+def test_notification_reaches_every_integration_of_the_address(
+    api: KeyApi, google: Any, clock: FakeClock
+) -> None:
+    from app.connectors.gmail import watch
+
+    _seed(google, "7200")
+    _headers, first = _connect(api, google, _pubsub_settings())
+    _headers, second = _connect(api, google, _pubsub_settings())
+    _wait_backfill(api, first)
+    _wait_backfill(api, second)
+    watch.tick(clock.now)
+    _add_mail(google, "m-both", "7201")
+    google.publish(SUBSCRIPTION_FULL, EMAIL, "7201")
+    watch.tick(clock.now)
+    _wait_message(api, first, "m-both")
+    _wait_message(api, second, "m-both")
+
+
+def test_notification_waits_for_the_backfill(
+    api: KeyApi, google: Any, clock: FakeClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.connectors.gmail import pubsub, watch
+
+    _seed(google, "7300")
+    _headers, integration_id = _connect(api, google, _pubsub_settings())
+    _wait_backfill(api, integration_id)
+    watch.tick(clock.now)
+    _add_mail(google, "m-early", "7301")
+    google.publish(SUBSCRIPTION_FULL, EMAIL, "7301")
+    with monkeypatch.context() as patch:
+        patch.setattr(pubsub, "backfill_ready", lambda _id: False)
+        watch.tick(clock.now)
+    assert google.acked == []
+    assert not any(row["job_type"] == "gmail.sync" for row in _runs(api, integration_id))
+    watch.tick(clock.now)
+    _wait_message(api, integration_id, "m-early")
+    assert len(google.acked) == 1
+
+
+def test_one_broken_integration_does_not_stop_the_others(
+    api: KeyApi, google: Any, clock: FakeClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.connectors.gmail import watch
+
+    _seed(google, "7400")
+    _headers, first = _connect(api, google)
+    _headers, second = _connect(api, google)
+    _wait_backfill(api, first)
+    _wait_backfill(api, second)
+    real = watch._tick_one
+    called: list[str] = []
+
+    def tick_one(integration_id: Any, *args: Any) -> None:
+        called.append(str(integration_id))
+        if len(called) == 1:
+            raise RuntimeError("broken")
+        real(integration_id, *args)
+
+    monkeypatch.setattr(watch, "_tick_one", tick_one)
+    watch.tick(clock.now)
+    assert sorted(called) == sorted([first, second])
+
+
+def test_idle_subscription_does_not_hold_up_polling(
+    api: KeyApi, google: Any, clock: FakeClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Google holds an empty pull open. That is neither a failure nor a reason to stop polling."""
+    from app.connectors.gmail import pubsub, watch
+
+    _seed(google, "7500")
+    headers, integration_id = _connect(api, google, _pubsub_settings())
+    _wait_backfill(api, integration_id)
+    monkeypatch.setattr(pubsub, "PULL_TIMEOUT_SECONDS", 0.5)
+    google.pull_hold_seconds = 3.0
+    monkeypatch.setattr(watch, "_manual", False)
+    watch.stop()
+    watch.start()
+    try:
+        time.sleep(1.5)
+        assert pubsub.listen() == set()
+        assert _read(api, integration_id, headers)["last_error"] is None
+
+        _add_mail(google, "m-catch-up", "7501")
+        clock.advance(hours=1)
+        _wait_message(api, integration_id, "m-catch-up")
+
+        monkeypatch.setattr(pubsub, "PULL_TIMEOUT_SECONDS", 10.0)
+        time.sleep(1.0)
+        _add_mail(google, "m-instant", "7502")
+        google.publish(SUBSCRIPTION_FULL, EMAIL, "7502")
+        _wait_message(api, integration_id, "m-instant")
+        assert _read(api, integration_id, headers)["last_error"] is None
+    finally:
+        watch.stop()
