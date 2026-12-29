@@ -39,6 +39,6 @@ These writes return a secret, so they refuse the header with 400 `invalid_reques
 - `POST /api/keys`
 - `POST /api/keys/{id}/rotate`
 
-The test fake connector has `POST /demo-integration/{integration_id}/send`, which accepts the header. This install ships the Gmail connector. See [Connectors](connectors.md).
+The test fake connector has `POST /demo-integration/{integration_id}/send`, which accepts the header. The Google Calendar connector has no write calls. See [Connectors](connectors.md).
 
 Every Gmail write accepts `Idempotency-Key`: send, reply, reply-all, forward, draft create, update, delete and send, modify, mark-read, mark-unread, archive, star, unstar, trash, untrash, and label create, rename and delete. The same key and body send one email.

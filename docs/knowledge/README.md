@@ -8,7 +8,7 @@ These pages describe the product as the code works now. They are written for a p
 - [Statuses](statuses.md) — job, API key, health, connection-test, and integration states.
 - [Settings and environment variables](settings.md) — every setting the process and the tests read. No secret values.
 - [Deployment](deployment.md) — Compose, the two services, one process and one port, backup, and HTTPS behind a proxy.
-- [Connectors](connectors.md) — how a connector is loaded, what it may import, how its routes are mounted, and that this install ships Gmail.
+- [Connectors](connectors.md) — how a connector is loaded, what it may import, how its routes are mounted, and that this install ships Gmail and Google Calendar.
 - [Stored records](records.md) — how provider items are stored, queried, searched, and caught up on.
 - [Integrations](integrations.md) — saving connector settings and running a connection test.
 - [Secrets](secrets.md) — how integration secrets are encrypted, and how master keys rotate.
@@ -25,4 +25,4 @@ The app sends no notification. Nothing posts to a chat, a webhook, or a phone.
 
 Three jobs repeat: the daily clean-up of the API call log, the daily clean-up of stored Idempotency-Key answers, and the daily clean-up of finished sync runs and jobs. Connector jobs with a schedule are queued when their interval has passed. Gmail also polls for new mail, and when Pub/Sub is set up it watches the mailbox and pulls notifications. Every other job runs only when something puts it on the queue, and only at or after the time stored on that job. See [What runs by itself](background.md).
 
-This install ships the Gmail connector. The catalogue lists Gmail. Setup steps are in [`backend/app/connectors/gmail/README.md`](../../backend/app/connectors/gmail/README.md).
+This install ships the Gmail and Google Calendar connectors, and the catalogue lists both. Setup steps are in [`backend/app/connectors/gmail/README.md`](../../backend/app/connectors/gmail/README.md) and [`backend/app/connectors/google_calendar/README.md`](../../backend/app/connectors/google_calendar/README.md).

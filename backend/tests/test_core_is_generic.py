@@ -3,24 +3,24 @@ from __future__ import annotations
 from pathlib import Path
 
 APP_DIR = Path(__file__).resolve().parents[1] / "app"
-GMAIL_PACKAGE = APP_DIR / "connectors" / "gmail"
-REGISTRY = APP_DIR / "connectors" / "registry.py"
-NEEDLES = ("gmail", "google mail")
+CONNECTORS_DIR = APP_DIR / "connectors"
+REGISTRY = CONNECTORS_DIR / "registry.py"
+# What each connector package may name and nothing else in the app may.
+NEEDLES = {
+    "gmail": ("gmail", "google mail"),
+    "google_calendar": ("google calendar", "google-calendar", "google_calendar"),
+}
 
 
 def test_core_is_generic() -> None:
     matches: list[str] = []
     for path in sorted(APP_DIR.rglob("*.py")):
-        if GMAIL_PACKAGE in path.parents or path == GMAIL_PACKAGE:
-            continue
-        text = path.read_text(encoding="utf-8")
-        lowered = text.lower()
-        if path == REGISTRY:
-            for number, line in enumerate(text.splitlines(), start=1):
-                line_lower = line.lower()
-                if any(needle in line_lower for needle in NEEDLES) and "app.connectors.gmail" not in line:
-                    matches.append(f"{path.relative_to(APP_DIR)}:{number}:{line.strip()}")
-            continue
-        if any(needle in lowered for needle in NEEDLES):
-            matches.append(str(path.relative_to(APP_DIR)))
+        text = path.read_text(encoding="utf-8").lower()
+        for package, needles in NEEDLES.items():
+            if CONNECTORS_DIR / package in path.parents:
+                continue
+            if path == REGISTRY:
+                text = text.replace(f"app.connectors.{package}", "")  # its one line in CONNECTORS
+            if any(needle in text for needle in needles):
+                matches.append(f"{path.relative_to(APP_DIR)} names {package}")
     assert matches == []

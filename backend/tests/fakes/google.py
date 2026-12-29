@@ -12,6 +12,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlencode, urlparse
 
 from conftest import free_port
+from fakes.google_calendar import FakeCalendar
 
 GMAIL_PUSH_ACCOUNT = "gmail-api-push@system.gserviceaccount.com"
 
@@ -25,6 +26,7 @@ class FakeGoogle:
 
     def __init__(self) -> None:
         self.email = "first.user@gmail.com"
+        self.calendar = FakeCalendar()
         self.granted_scopes: str | None = None
         self.authorize_calls = 0
         self.token_calls = 0
@@ -165,6 +167,9 @@ class FakeGoogle:
                 if parsed.path.startswith("/gmail/"):
                     self._gmail(parsed.path, query)
                     return
+                if parsed.path.startswith("/calendar/"):
+                    self._calendar(parsed.path, query)
+                    return
                 if parsed.path.startswith("/v1/"):
                     self._pubsub_get(parsed.path)
                     return
@@ -189,6 +194,9 @@ class FakeGoogle:
                     return
                 if parsed.path.startswith("/gmail/"):
                     self._gmail(parsed.path, body=raw_body)
+                    return
+                if parsed.path.startswith("/calendar/"):
+                    self._calendar(parsed.path, {}, raw_body)
                     return
                 if parsed.path != "/token":
                     self.send_error(404)
@@ -248,6 +256,13 @@ class FakeGoogle:
                         "scope": scope,
                     }
                 self._json(200, payload)
+
+            def _calendar(self, path: str, query: dict[str, str], body: bytes = b"") -> None:
+                token = self.headers.get("Authorization", "").removeprefix("Bearer ").strip()
+                with provider._lock:
+                    known = token in provider._tokens
+                    status, payload, headers = provider.calendar.answer(self.command, path, query, body, known=known)
+                self._json(status, payload, headers=headers)
 
             def do_PUT(self) -> None:  # noqa: N802
                 parsed = urlparse(self.path)
