@@ -12,7 +12,7 @@ The body is hashed as the raw bytes that arrived. A different body with the same
 
 ## What is stored
 
-The process stores the key, the body hash, and the answer for 24 hours. The stored answer is the status, the body and the content type. A replay returns that status and body. The replay still gets its own `X-Request-Id`.
+The process stores the key, the body hash, and the answer for 24 hours. The stored answer is the status, the body and the content type. A replay returns that status and body. The replay still gets its own `X-Request-Id`. Only a write that claimed an `Idempotency-Key` has its answer held while it is sent. Other answers, including streamed downloads, are not kept in memory.
 
 An answer with status 500 or higher is not stored, so the caller can retry and the work can run.
 
