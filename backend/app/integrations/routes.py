@@ -405,7 +405,8 @@ SYNC_RUN_EXAMPLE = {
     dependencies=[Depends(require_integration("read"))],
     **endpoint_docs(
         summary="List sync runs",
-        what="Returns the sync runs of one integration, newest first, with their result and how many records changed.",
+        what="Returns the sync runs of one integration, newest first, with their result and how many records changed."
+        " Finished runs are kept for 7 days, and the latest finished run of each job type is always kept.",
         when="Use it to follow a sync you started, or to find out why stored records are old.",
         side_effects="None. It only reads.",
         errors={"integration_not_found": NOT_FOUND},

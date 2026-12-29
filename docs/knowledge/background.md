@@ -9,8 +9,9 @@ When `connectors serve` starts, the process does this without a person clicking 
 5. It mounts each enabled connector router at `/{slug}-integration/{integration_id}/`. See [`backend/app/connectors/mount.py`](../../backend/app/connectors/mount.py).
 6. It queues the API call log clean-up, unless a run is already waiting. See [`backend/app/call_log/retention.py`](../../backend/app/call_log/retention.py).
 7. It queues the Idempotency-Key clean-up, unless a run is already waiting. See [`backend/app/idempotency.py`](../../backend/app/idempotency.py).
-8. It starts one background thread named `job-worker`. See [`backend/app/jobs/worker.py`](../../backend/app/jobs/worker.py).
-9. It calls each enabled connector's `start` hook when one is declared. Gmail starts a loop that polls and renews mailbox watches, and one listener thread for each Pub/Sub subscription in use. See [`backend/app/connectors/gmail/watch.py`](../../backend/app/connectors/gmail/watch.py) and [`backend/app/connectors/gmail/pubsub.py`](../../backend/app/connectors/gmail/pubsub.py).
+8. It queues the clean-up of finished sync runs and jobs, unless a run is already waiting. See [`backend/app/jobs/retention.py`](../../backend/app/jobs/retention.py).
+9. It starts one background thread named `job-worker`. See [`backend/app/jobs/worker.py`](../../backend/app/jobs/worker.py).
+10. It calls each enabled connector's `start` hook when one is declared. Gmail starts a loop that polls and renews mailbox watches, and one listener thread for each Pub/Sub subscription in use. See [`backend/app/connectors/gmail/watch.py`](../../backend/app/connectors/gmail/watch.py) and [`backend/app/connectors/gmail/pubsub.py`](../../backend/app/connectors/gmail/pubsub.py).
 
 When the process stops, it calls each connector's `stop` hook, then asks that worker to stop and waits up to five seconds.
 
@@ -22,7 +23,7 @@ If no job is due, it waits a quarter of a second and looks again.
 
 On start, and after a worker error, any job still marked running is put back to queued so it can run again. See `requeue_interrupted_jobs` in [`backend/app/jobs/worker.py`](../../backend/app/jobs/worker.py). Each worker loop also recovers connector runs: a queued or running run whose worker job is gone is given a new job, a failed run with no later try is retried, a rate-limit failure is queued again with the same try number, and after the fifth failure the integration is moved to `error`. A finished run is not executed again. See `recover_connector_runs` in [`backend/app/jobs/connector_jobs.py`](../../backend/app/jobs/connector_jobs.py).
 
-There are four built-in job types, `test`, `call_log.retention`, `idempotency.retention` and `integration.delete`. `test` copies the payload, optionally sleeps, and sets `ran` to true. See [`backend/app/jobs/handlers.py`](../../backend/app/jobs/handlers.py). An unknown type is marked failed.
+There are five built-in job types, `test`, `call_log.retention`, `idempotency.retention`, `jobs.retention` and `integration.delete`. `test` copies the payload, optionally sleeps, and sets `ran` to true. See [`backend/app/jobs/handlers.py`](../../backend/app/jobs/handlers.py). An unknown type is marked failed.
 
 `integration.delete` finishes a delete that `DELETE /api/integrations/{id}` accepted. It stops any remaining jobs for that integration, calls the connector `on_delete` hook, revokes the OAuth token, and deletes the stored rows. A provider step is tried 3 times. If it still fails, local data is deleted anyway and the log names the failed step. See [`backend/app/integrations/delete.py`](../../backend/app/integrations/delete.py) and [Integrations](integrations.md).
 
@@ -32,7 +33,7 @@ If the handler raises, the job is marked failed and the error text is stored, wi
 
 `enqueue` writes a queued job. `schedule` in [`backend/app/jobs/queue.py`](../../backend/app/jobs/queue.py) is the same write with a chosen `run_at`. Connector code calls `kit.jobs.enqueue` or `kit.jobs.schedule`. See [`backend/app/kit/jobs.py`](../../backend/app/kit/jobs.py).
 
-`call_log.retention` and `idempotency.retention` are the repeating jobs. Each run first queues the next one for a day later, then deletes old rows. `call_log.retention` deletes [API call log](call-log.md) rows older than `CALL_LOG_RETENTION_DAYS`. `idempotency.retention` deletes [Idempotency-Key](idempotency.md) rows older than 24 hours. If the next run could not be queued because the database was down, the runs continue after the next start. See [`backend/app/call_log/retention.py`](../../backend/app/call_log/retention.py) and [`backend/app/idempotency.py`](../../backend/app/idempotency.py). There is no cron.
+`call_log.retention`, `idempotency.retention` and `jobs.retention` are the repeating jobs. Each run first queues the next one for a day later, then deletes old rows. `call_log.retention` deletes [API call log](call-log.md) rows older than `CALL_LOG_RETENTION_DAYS`. `idempotency.retention` deletes [Idempotency-Key](idempotency.md) rows older than 24 hours. `jobs.retention` deletes `sync_runs` and `jobs` rows that finished more than 7 days ago. It keeps the latest finished run of each job type for each integration, however old, because scheduling and recovery read it. It never deletes a queued or running row. If the next run could not be queued because the database was down, the runs continue after the next start. See [`backend/app/call_log/retention.py`](../../backend/app/call_log/retention.py), [`backend/app/idempotency.py`](../../backend/app/idempotency.py) and [`backend/app/jobs/retention.py`](../../backend/app/jobs/retention.py). There is no cron.
 
 ## Connector jobs
 
