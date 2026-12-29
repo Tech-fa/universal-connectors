@@ -24,10 +24,11 @@ from .resources import LABEL, MESSAGE, RESOURCE_TYPES, THREAD
 router = APIRouter()
 
 STORE_FRESHNESS = (
-    "Stored mail may be out of date until the next successful sync. Incremental sync is not"
-    " scheduled yet, so a stored message, thread or label can stay unchanged until"
-    " `POST /api/integrations/{id}/sync` runs. The Gmail form polling interval defaults to"
-    " 1 minute for when a schedule is added. Profile, `live=true`, raw, attachments and"
+    "Stored mail may be out of date until the next successful sync. Without Pub/Sub,"
+    " incremental sync runs every polling interval (default 1 minute). With a healthy"
+    " watch and a working pull subscription, a notification starts the sync and polling"
+    " is an hourly catch-up. You can also start a sync with"
+    " `POST /api/integrations/{id}/sync`. Profile, `live=true`, raw, attachments and"
     " search call Gmail and are current."
 )
 SAFE_FILENAME = re.compile(r"[^A-Za-z0-9._-]+")

@@ -16,6 +16,11 @@ from .resources import MESSAGE, RESOURCE_TYPES
 from .routes_read import router as read_router
 from .routes_write import router as write_router
 from .sync import run_sync
+from .watch import on_delete as on_delete
+from .watch import on_pause as on_pause
+from .watch import on_resume as on_resume
+from .watch import start as start
+from .watch import stop as stop
 
 AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"

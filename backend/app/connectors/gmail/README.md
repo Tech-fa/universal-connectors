@@ -43,7 +43,7 @@ The connection test reads the Gmail profile through the Gmail client. A passing 
 
 After the account is connected, a backfill job loads mail into the store as `gmail.message`, `gmail.thread` and `gmail.label`. It follows the form: since a date, the last N messages, or the last days (30 by default), and only the chosen labels. SPAM and TRASH are left out unless those labels were chosen. Messages are fetched in batches of at most 50. Attachment names and sizes are stored; the files are not. The integration page shows how many messages are done out of the total.
 
-After backfill, an incremental sync reads Gmail history from the saved `historyId`. New messages are stored, deleted messages are soft-deleted, and label changes update the stored message. A message moved to SPAM, TRASH, or another excluded label is soft-deleted, and comes back if it is moved out. Threads and labels are updated to match. If Gmail says the `historyId` is too old, the job resyncs in-scope mail without the original backfill window, including deletions. The incremental job is not scheduled yet. Start it with `POST /api/integrations/{id}/sync` and `{ "resource": "gmail.message", "mode": "incremental" }`.
+After backfill, an incremental sync reads Gmail history from the saved `historyId`. New messages are stored, deleted messages are soft-deleted, and label changes update the stored message. A message moved to SPAM, TRASH, or another excluded label is soft-deleted, and comes back if it is moved out. Threads and labels are updated to match. If Gmail says the `historyId` is too old, the job resyncs in-scope mail without the original backfill window, including deletions. After backfill, that incremental sync runs every polling interval (default 1 minute). You can also start it with `POST /api/integrations/{id}/sync` and `{ "resource": "gmail.message", "mode": "incremental" }`.
 
 ## Write mail
 
@@ -58,7 +58,7 @@ An API key with `write` can send, reply, forward, manage drafts and change label
 
 ## Read mail
 
-An API key with `read` can use these paths. Stored lists may stay unchanged until the next successful sync, because incremental sync is not scheduled yet. The polling interval defaults to 1 minute for when a schedule is added.
+An API key with `read` can use these paths. Stored lists may stay unchanged until the next successful sync. Without Pub/Sub that sync runs every polling interval (default 1 minute). With Pub/Sub, a notification starts the sync.
 
 - `GET /gmail-integration/{id}/profile` — live mailbox profile
 - `GET /gmail-integration/{id}/messages` — stored messages. Filters: `from`, `to`, `subject`, `label` (id or name), `unread`, `has_attachment`, `thread_id`, `after`, `before`, `q`. Pages with `limit` and `cursor`.
@@ -71,6 +71,8 @@ An API key with `read` can use these paths. Stored lists may stay unchanged unti
 
 If any Pub/Sub field is filled in, the test also checks that the topic exists, that the pull subscription exists, and that `gmail-api-push@system.gserviceaccount.com` may publish to the topic. Each failure has its own fix hint. A failed Pub/Sub check does not block the integration: the test still passes, the integration stays usable, and the result carries a warning. Until Pub/Sub works, the connector polls on the polling interval.
 
+When Pub/Sub is filled in, Gmail calls `users.watch` on the topic and renews that watch every day. A watch lasts 7 days. Notifications are read from the pull subscription, so this install does not need a public address. A notification only starts an incremental sync. Several notifications close together start one sync. A notification is acknowledged only after that sync is queued; until then Pub/Sub delivers it again. While the watch is healthy and the pull subscription can be read, polling drops to an hourly catch-up so nothing is missed. A failed watch, a missing pull subscription, or a failed pull falls back to the form interval and shows a warning on the dashboard. Pausing or deleting the integration calls `users.stop`.
+
 ## Quota and errors
 
 All Gmail calls go through one client. Google's quota page, checked on 28 December 2026 (page last updated 12 December 2026), sets **6,000 quota units per user per minute**. Method costs used by the client:
@@ -80,6 +82,8 @@ All Gmail calls go through one client. Google's quota page, checked on 28 Decemb
 | `getProfile` | 1 |
 | `messages.list` | 5 |
 | `history.list` | 2 |
+| `watch` | 100 |
+| `stop` | 50 |
 | `messages.get` | 20, or 60 when `format` is `full`, `raw`, or `html` |
 | `messages.send` | 100 |
 | `labels.list` / `labels.get` | 1 |

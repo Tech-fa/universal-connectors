@@ -6,6 +6,7 @@ import base64
 import hashlib
 import json
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urlparse
@@ -51,11 +52,25 @@ class FakeGoogle:
         self.subscriptions: dict[str, dict[str, Any]] = {}
         self.topic_iam: dict[str, list[dict[str, Any]]] = {}
         self.gmail_calls: list[str] = []
+        self.hosts: list[str] = []
+        self.watch_calls = 0
+        self.stop_calls = 0
+        self.stop_failures = 0
+        self.watch_error: dict[str, Any] | None = None
+        self.watch_expiration_ms: int | None = None
+        self.pubsub_messages: dict[str, list[dict[str, Any]]] = {}
+        self.acked: list[str] = []
+        self.pull_error: dict[str, Any] | None = None
+        self.pull_hold_seconds = 0.0
+        self.watched_topic = ""
+        self.paths: list[str] = []
+        self._ack_seq = 0
         self.send_count = 0
         self.upload_count = 0
         self.drafts: list[dict[str, Any]] = []
         self._id_seq = 0
         self._token_seq = 0
+
         self._codes: dict[str, dict[str, str]] = {}
         self._tokens: dict[str, dict[str, str]] = {}
         self._lock = threading.Lock()
@@ -83,8 +98,27 @@ class FakeGoogle:
     def api_base(self) -> str:
         return self.base_url
 
+    def publish(self, subscription: str, email: str, history_id: str) -> None:
+        payload = json.dumps({"emailAddress": email, "historyId": history_id}).encode("utf-8")
+        data = base64.urlsafe_b64encode(payload).decode("ascii").rstrip("=")
+        with self._lock:
+            self._ack_seq += 1
+            ack_id = f"ack-{self._ack_seq}"
+            queue = self.pubsub_messages.setdefault(subscription, [])
+            queue.append(
+                {
+                    "ackId": ack_id,
+                    "message": {
+                        "data": data,
+                        "messageId": str(self._ack_seq),
+                        "publishTime": "2026-12-28T12:00:00Z",
+                    },
+                }
+            )
+
     def start(self) -> FakeGoogle:
         provider = self
+
 
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, format: str, *args: Any) -> None:  # noqa: A003
@@ -92,6 +126,10 @@ class FakeGoogle:
 
             def do_GET(self) -> None:  # noqa: N802
                 parsed = urlparse(self.path)
+                with provider._lock:
+                    provider.hosts.append(self.headers.get("Host", ""))
+                    provider.paths.append(parsed.path)
+
                 query = {key: values[0] for key, values in parse_qs(parsed.query).items()}
                 if parsed.path == "/authorize":
                     with provider._lock:
@@ -134,9 +172,16 @@ class FakeGoogle:
 
             def do_POST(self) -> None:  # noqa: N802
                 parsed = urlparse(self.path)
+                with provider._lock:
+                    provider.hosts.append(self.headers.get("Host", ""))
+                    provider.paths.append(parsed.path)
                 length = int(self.headers.get("Content-Length", "0"))
                 raw_body = self.rfile.read(length)
+                if parsed.path.startswith("/v1/") and parsed.path.endswith((":pull", ":acknowledge")):
+                    self._pubsub_post(parsed.path, raw_body.decode("utf-8"))
+                    return
                 if parsed.path == "/revoke":
+
                     self._json(200, {"ok": True})
                     return
                 if parsed.path.startswith("/upload/gmail/"):
@@ -206,6 +251,9 @@ class FakeGoogle:
 
             def do_PUT(self) -> None:  # noqa: N802
                 parsed = urlparse(self.path)
+                with provider._lock:
+                    provider.hosts.append(self.headers.get("Host", ""))
+                    provider.paths.append(parsed.path)
                 length = int(self.headers.get("Content-Length", "0"))
                 raw_body = self.rfile.read(length)
                 if parsed.path.startswith("/upload/gmail/"):
@@ -234,6 +282,9 @@ class FakeGoogle:
 
             def do_DELETE(self) -> None:  # noqa: N802
                 parsed = urlparse(self.path)
+                with provider._lock:
+                    provider.hosts.append(self.headers.get("Host", ""))
+                    provider.paths.append(parsed.path)
                 if parsed.path.startswith("/gmail/"):
                     self._gmail(parsed.path)
                     return
@@ -267,8 +318,15 @@ class FakeGoogle:
                     history_too_old = provider.history_too_old
                     history_page_size = provider.history_page_size
                     fail_gets_after = provider.fail_gets_after
+                    watch_error = provider.watch_error
+                    watch_expiration_ms = provider.watch_expiration_ms
                     drafts = list(provider.drafts)
                     provider.gmail_calls.append(path)
+                    if path == "/gmail/v1/users/me/watch":
+                        provider.watch_calls += 1
+                    if path == "/gmail/v1/users/me/stop":
+                        provider.stop_calls += 1
+
                     retry_after = provider.retry_after
                     if (
                         path.startswith("/gmail/v1/users/me/messages/")
@@ -589,7 +647,74 @@ class FakeGoogle:
                         provider.labels = [item for item in current if item.get("id") != label_id]
                     self._json(200, {})
                     return
+                if path == "/gmail/v1/users/me/watch":
+                    if watch_error is not None:
+                        status = int(watch_error.get("status") or 400)
+                        self._json(status, {"error": watch_error.get("error") or watch_error})
+                        return
+                    topic = str(payload.get("topicName") or "")
+                    with provider._lock:
+                        refused = provider.watched_topic not in {"", topic}
+                        if not refused:
+                            provider.watched_topic = topic
+                    if refused:
+                        self._json(400, {"error": {"code": 400, "message": "Only one user push notification client allowed"}})
+                        return
+                    expiration = watch_expiration_ms
+                    if expiration is None:
+                        expiration = 1_893_456_000_000
+                    self._json(200, {"historyId": history_id, "expiration": str(expiration)})
+                    return
+                if path == "/gmail/v1/users/me/stop":
+                    with provider._lock:
+                        failing = provider.stop_failures > 0
+                        if failing:
+                            provider.stop_failures -= 1
+                        else:
+                            provider.watched_topic = ""
+                    if failing:
+                        self._json(500, {"error": {"code": 500, "message": "stop failed"}})
+                        return
+                    self._json(200, {})
+                    return
                 self.send_error(404)
+
+            def _pubsub_post(self, path: str, body: str) -> None:
+                resource = path.removeprefix("/v1/")
+                try:
+                    payload = json.loads(body) if body else {}
+                except ValueError:
+                    payload = {}
+                if not isinstance(payload, dict):
+                    payload = {}
+                if resource.endswith(":pull"):
+                    subscription = resource[: -len(":pull")]
+                    max_messages = int(payload.get("maxMessages") or 10)
+                    held_until = time.monotonic() + provider.pull_hold_seconds
+                    while time.monotonic() < held_until and not provider.pubsub_messages.get(subscription):
+                        time.sleep(0.02)
+                    with provider._lock:
+                        pull_error = provider.pull_error
+                        queue = list(provider.pubsub_messages.get(subscription) or [])
+                        taken = queue[:max_messages]
+                    if pull_error is not None:
+                        status = int(pull_error.get("status") or 403)
+                        self._json(status, {"error": pull_error.get("error") or pull_error})
+                        return
+                    self._json(200, {"receivedMessages": taken})
+                    return
+                if resource.endswith(":acknowledge"):
+                    subscription = resource[: -len(":acknowledge")]
+                    ack_ids = {str(item) for item in (payload.get("ackIds") or [])}
+                    with provider._lock:
+                        queue = list(provider.pubsub_messages.get(subscription) or [])
+                        kept = [item for item in queue if str(item.get("ackId")) not in ack_ids]
+                        provider.pubsub_messages[subscription] = kept
+                        provider.acked.extend(sorted(ack_ids))
+                    self._json(200, {})
+                    return
+                self._json(404, {"error": {"code": 404, "message": "Not found"}})
+
 
             def _pubsub_get(self, path: str) -> None:
                 resource = path.removeprefix("/v1/")

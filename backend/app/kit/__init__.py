@@ -10,7 +10,7 @@ from app.connectors.base import (
     ui_field,
 )
 from app.endpoint_docs import endpoint_docs
-from app.kit import errors, http, idempotency, jobs, oauth, store, vault
+from app.kit import errors, http, idempotency, jobs, oauth, runtime, store, vault
 from app.kit.context import (
     ConnectorIntegration,
     ProviderClient,
@@ -46,7 +46,9 @@ __all__ = [
     "jobs",
     "oauth",
     "require_idempotency",
+    "runtime",
     "store",
     "ui_field",
     "vault",
 ]
+

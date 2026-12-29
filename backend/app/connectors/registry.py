@@ -42,7 +42,12 @@ class LoadedConnector:
     module: str
     oauth: OAuthConfig | bool = False
     on_delete: Any = None
+    on_pause: Any = None
+    on_resume: Any = None
+    start: Any = None
+    stop: Any = None
     workflows: list[Workflow] = field(default_factory=list)
+
 
 
 @dataclass
@@ -176,7 +181,12 @@ def _load_one(module_path: str) -> tuple[LoadedConnector | None, DisabledConnect
             module=module_path,
             oauth=parse_oauth(getattr(module, "oauth", False)),
             on_delete=getattr(module, "on_delete", None),
+            on_pause=getattr(module, "on_pause", None),
+            on_resume=getattr(module, "on_resume", None),
+            start=getattr(module, "start", None),
+            stop=getattr(module, "stop", None),
             workflows=parse_workflows(getattr(module, "workflows", None)),
+
         ),
         None,
     )
