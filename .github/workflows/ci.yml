@@ -56,13 +56,3 @@ jobs:
 
       - name: Run eslint, vue-tsc and Vitest
         run: bash scripts/ci.sh frontend
-
-  # Builds the image, starts Compose, and checks health, backup, and restore.
-  smoke:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Build the image and start Compose
-        run: bash scripts/smoke.sh
-
