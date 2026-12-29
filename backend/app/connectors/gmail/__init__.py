@@ -13,6 +13,7 @@ from .backfill import run_backfill
 from .connection_test import requested_scopes, test_connection
 from .form import GmailForm
 from .resources import MESSAGE, RESOURCE_TYPES
+from .sync import run_sync
 
 AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
@@ -74,6 +75,13 @@ jobs = [
         kind="backfill",
         resource=MESSAGE,
         trigger="connect",
+    ),
+    ConnectorJob(
+        type="gmail.sync",
+        handler=run_sync,
+        kind="incremental",
+        resource=MESSAGE,
+        trigger="sync",
     ),
 ]
 connection_test = test_connection

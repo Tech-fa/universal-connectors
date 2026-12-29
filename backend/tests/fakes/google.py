@@ -32,6 +32,9 @@ class FakeGoogle:
         self.history_id = "1000"
         self.mailbox: list[dict[str, Any]] | None = None
         self.labels: list[dict[str, Any]] | None = None
+        self.history: list[dict[str, Any]] = []
+        self.history_too_old = False
+        self.history_page_size: int | None = None
         self.fail_gets_after: int | None = None
         self.get_count = 0
         self.gmail_error: dict[str, Any] | None = None
@@ -201,6 +204,9 @@ class FakeGoogle:
                     history_id = provider.history_id
                     mailbox = None if provider.mailbox is None else list(provider.mailbox)
                     labels = None if provider.labels is None else list(provider.labels)
+                    history = list(provider.history)
+                    history_too_old = provider.history_too_old
+                    history_page_size = provider.history_page_size
                     fail_gets_after = provider.fail_gets_after
                     provider.gmail_calls.append(path)
                     retry_after = provider.retry_after
@@ -280,7 +286,32 @@ class FakeGoogle:
                     self._json(200, payload)
                     return
                 if path == "/gmail/v1/users/me/history":
-                    self._json(200, {"historyId": history_id, "history": []})
+                    if history_too_old:
+                        self._json(404, {"error": {"code": 404, "message": "Requested entity was not found."}})
+                        return
+                    start = str(params.get("startHistoryId") or "0")
+                    try:
+                        start_id = int(start)
+                    except ValueError:
+                        start_id = 0
+                    records = []
+                    for item in history:
+                        try:
+                            item_id = int(str(item.get("id") or 0))
+                        except ValueError:
+                            continue
+                        if item_id > start_id:
+                            records.append(item)
+                    size = history_page_size if history_page_size and history_page_size > 0 else max(len(records), 1)
+                    try:
+                        offset = int(params.get("pageToken") or 0)
+                    except ValueError:
+                        offset = 0
+                    page = records[offset : offset + size]
+                    history_payload: dict[str, Any] = {"historyId": history_id, "history": page}
+                    if offset + size < len(records):
+                        history_payload["nextPageToken"] = str(offset + size)
+                    self._json(200, history_payload)
                     return
                 if path == "/gmail/v1/users/me/messages/send":
                     self._json(200, {"id": "sent-1"})

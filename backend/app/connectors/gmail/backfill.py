@@ -191,7 +191,13 @@ def _message_limit(settings: dict[str, Any]) -> int | None:
     return None
 
 
-def _list_params(settings: dict[str, Any], page_token: Any, page_size: int) -> dict[str, Any]:
+def _list_params(
+    settings: dict[str, Any],
+    page_token: Any,
+    page_size: int,
+    *,
+    window: bool = True,
+) -> dict[str, Any]:
     params: dict[str, Any] = {"maxResults": page_size}
     if page_token:
         params["pageToken"] = str(page_token)
@@ -199,7 +205,7 @@ def _list_params(settings: dict[str, Any], page_token: Any, page_size: int) -> d
     if any(label.upper() in SPAM_TRASH for label in labels):
         params["includeSpamTrash"] = "true"
     query: list[str] = []
-    after = _after_date(settings)
+    after = _after_date(settings) if window else None
     if after is not None:
         query.append(_after_query(after))
     if len(labels) == 1:
