@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import time
 from collections.abc import Iterator
@@ -654,3 +655,70 @@ def test_delete_retries_a_failed_stop(api: KeyApi, google: Any, clock: FakeClock
         time.sleep(0.1)
     assert status == 404
     assert google.stop_calls == 2
+
+
+def test_unreadable_integration_does_not_stop_polling(
+    api: KeyApi, google: Any, clock: FakeClock, caplog: pytest.LogCaptureFixture
+) -> None:
+    """One integration whose secrets cannot be decrypted must not hold up the others."""
+    from app.connectors.gmail import watch
+    from app.kit import runtime
+
+    _seed(google, "7900")
+    headers, broken = _connect(api, google)
+    _headers, healthy = _connect(api, google)
+    _wait_backfill(api, broken)
+    _wait_backfill(api, healthy)
+    watch.tick(clock.now)
+
+    with psycopg.connect(api.database_url) as connection:
+        connection.execute(
+            "UPDATE integration_secrets SET ciphertext = %s WHERE integration_id = %s",
+            (b"unreadable", broken),
+        )
+        connection.commit()
+
+    listed = runtime.list_integrations("gmail")
+    assert {str(item.id) for item in listed} == {healthy}
+
+    _add_mail(google, "m-after-vault", "7901")
+    clock.advance(minutes=1)
+    with caplog.at_level(logging.WARNING):
+        watch.tick(clock.now)
+        watch.tick(clock.now)
+    _wait_message(api, healthy, "m-after-vault")
+
+    vault_logs = [record.getMessage() for record in caplog.records if "VaultError" in record.getMessage()]
+    assert vault_logs == []
+    unread_logs = [
+        record.getMessage()
+        for record in caplog.records
+        if "could not be read" in record.getMessage() and broken in record.getMessage()
+    ]
+    assert len(unread_logs) == 1
+
+    with psycopg.connect(api.database_url) as connection:
+        row = connection.execute(
+            "SELECT last_error, last_test FROM integrations WHERE id = %s",
+            (broken,),
+        ).fetchone()
+    assert row is not None
+    last_error, last_test = row
+    warnings = (last_test or {}).get("warnings") or []
+    warning_text = " ".join(
+        f"{item.get('message', '')} {item.get('hint', '')}" for item in warnings if isinstance(item, dict)
+    )
+    shown = f"{last_error or ''} {warning_text}".lower()
+    assert last_error or warning_text
+    assert "secret" in shown or "read" in shown
+
+    listed_api = api.anonymous.get("/api/integrations", headers=headers)
+    assert listed_api.status_code == 200, listed_api.text
+    broken_api = api.anonymous.get(f"/api/integrations/{broken}", headers=headers)
+    assert broken_api.status_code == 200, broken_api.text
+    broken_body = broken_api.json()
+    api_warnings = (broken_body.get("last_test") or {}).get("warnings") or []
+    api_warning_text = " ".join(
+        f"{item.get('message', '')} {item.get('hint', '')}" for item in api_warnings if isinstance(item, dict)
+    )
+    assert broken_body.get("last_error") or api_warning_text

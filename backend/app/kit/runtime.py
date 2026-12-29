@@ -50,16 +50,39 @@ def set_clock(clock: Clock | None) -> None:
 
 
 def list_integrations(connector_slug: str) -> list[ConnectorIntegrationInfo]:
-    """Return every saved integration of this connector, with decrypted settings."""
+    """Return saved integrations of this connector whose settings can be read.
 
+    One integration whose secrets cannot be decrypted is left out, so it does
+    not hide the others.
+    """
+
+    readable, _unreadable = _load_integrations(connector_slug)
+    return readable
+
+
+def unreadable_integration_ids(connector_slug: str) -> list[UUID]:
+    """Return ids of saved integrations of this connector whose settings cannot be read."""
+
+    _readable, unreadable = _load_integrations(connector_slug)
+    return unreadable
+
+
+def _load_integrations(
+    connector_slug: str,
+) -> tuple[list[ConnectorIntegrationInfo], list[UUID]]:
     session = get_session_factory()()
     try:
         rows = session.scalars(
             select(Integration).where(Integration.connector_slug == connector_slug)
         ).all()
         found: list[ConnectorIntegrationInfo] = []
+        unreadable: list[UUID] = []
         for row in rows:
-            settings = decrypt_integration_settings(row.id, row.settings, row.connector_slug)
+            try:
+                settings = decrypt_integration_settings(row.id, row.settings, row.connector_slug)
+            except VaultError:
+                unreadable.append(row.id)
+                continue
             found.append(
                 ConnectorIntegrationInfo(
                     id=row.id,
@@ -71,7 +94,7 @@ def list_integrations(connector_slug: str) -> list[ConnectorIntegrationInfo]:
                     last_test=dict(row.last_test) if isinstance(row.last_test, dict) else None,
                 )
             )
-        return found
+        return found, unreadable
     finally:
         session.close()
 
