@@ -24,9 +24,10 @@ MAX_MESSAGES = 20
 crash_at: str | None = None
 
 
-def pull_notifications() -> None:
-    """Pull each configured subscription once and queue a sync per known address."""
+def pull_notifications() -> set[str]:
+    """Pull each configured subscription once. Return subscriptions whose pull failed."""
 
+    failed: set[str] = set()
     seen: set[str] = set()
     for integration in runtime.list_integrations("gmail"):
         if integration.status not in {"active", "error"}:
@@ -37,18 +38,22 @@ def pull_notifications() -> None:
         if not subscription or subscription in seen:
             continue
         seen.add(subscription)
-        _pull_subscription(subscription, integration.settings)
+        if not _pull_subscription(subscription, integration.settings):
+            failed.add(subscription)
+    return failed
 
 
-def _pull_subscription(subscription: str, settings: dict[str, Any]) -> None:
+def _pull_subscription(subscription: str, settings: dict[str, Any]) -> bool:
     token = _pubsub_token(settings)
     if token is None:
-        return
-    received = _pubsub_post(f"{subscription}:pull", token, {"maxMessages": MAX_MESSAGES})
+        return False
+    ok, received = _pubsub_post(f"{subscription}:pull", token, {"maxMessages": MAX_MESSAGES})
+    if not ok:
+        return False
     _maybe_crash("after_pull")
     messages = received.get("receivedMessages") if isinstance(received, dict) else None
     if not isinstance(messages, list) or not messages:
-        return
+        return True
 
     queued: list[str] = []
     ack_ids: list[str] = []
@@ -74,6 +79,7 @@ def _pull_subscription(subscription: str, settings: dict[str, Any]) -> None:
     if ack_ids:
         _pubsub_post(f"{subscription}:acknowledge", token, {"ackIds": ack_ids})
         _maybe_crash("after_ack")
+    return True
 
 
 def _email_from_message(raw: Any) -> str:
@@ -115,7 +121,7 @@ def _integration_for_email(email: str) -> Any:
     return None
 
 
-def _pubsub_post(resource: str, token: str, body: dict[str, Any]) -> dict[str, Any]:
+def _pubsub_post(resource: str, token: str, body: dict[str, Any]) -> tuple[bool, dict[str, Any]]:
     from app.connectors.gmail import PUBSUB_API_BASE
 
     url = f"{PUBSUB_API_BASE.rstrip('/')}/v1/{resource}"
@@ -127,14 +133,14 @@ def _pubsub_post(resource: str, token: str, body: dict[str, Any]) -> dict[str, A
             timeout=30.0,
         )
     except httpx.HTTPError:
-        return {}
+        return False, {}
     if response.status_code >= 400:
-        return {}
+        return False, {}
     try:
         payload = response.json()
     except ValueError:
-        return {}
-    return payload if isinstance(payload, dict) else {}
+        return True, {}
+    return True, payload if isinstance(payload, dict) else {}
 
 
 def _maybe_crash(step: str) -> None:

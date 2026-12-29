@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
+import threading
 import time
 from typing import Any
 
@@ -28,6 +29,9 @@ PUBLISH_ROLES = {
     "roles/owner",
     "roles/editor",
 }
+_TOKEN_SKEW_SECONDS = 60.0
+_token_cache: dict[str, tuple[str, float]] = {}
+_token_lock = threading.Lock()
 
 
 def requested_scopes(settings: dict[str, Any]) -> tuple[str, ...]:
@@ -275,11 +279,18 @@ def _pubsub_token(config: dict[str, Any]) -> str | None:
     info = _service_account_info(raw)
     if info is None:
         return None
+    from app.connectors.gmail import TOKEN_URL
+
+    cache_key = f"{info['client_email']}|{TOKEN_URL}"
+    now = time.time()
+    with _token_lock:
+        cached = _token_cache.get(cache_key)
+        if cached is not None and cached[1] > now:
+            return cached[0]
     try:
         assertion = _service_account_jwt(info)
     except Exception:  # noqa: BLE001 - a bad key is a warning, not a crash
         return None
-    from app.connectors.gmail import TOKEN_URL
 
     try:
         response = httpx.post(
@@ -296,7 +307,16 @@ def _pubsub_token(config: dict[str, Any]) -> str | None:
         return None
     payload = _json(response)
     token = payload.get("access_token")
-    return token if isinstance(token, str) and token else None
+    if not isinstance(token, str) or not token:
+        return None
+    expires_in = payload.get("expires_in")
+    try:
+        lifetime = float(expires_in) if expires_in is not None else 3600.0
+    except (TypeError, ValueError):
+        lifetime = 3600.0
+    with _token_lock:
+        _token_cache[cache_key] = (token, now + max(lifetime - _TOKEN_SKEW_SECONDS, 1.0))
+    return token
 
 
 def _service_account_info(raw: Any) -> dict[str, Any] | None:

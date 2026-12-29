@@ -53,6 +53,7 @@ class FakeGoogle:
         self.watch_expiration_ms: int | None = None
         self.pubsub_messages: dict[str, list[dict[str, Any]]] = {}
         self.acked: list[str] = []
+        self.pull_error: dict[str, Any] | None = None
         self._ack_seq = 0
         self._token_seq = 0
 
@@ -389,8 +390,13 @@ class FakeGoogle:
                     subscription = resource[: -len(":pull")]
                     max_messages = int(payload.get("maxMessages") or 10)
                     with provider._lock:
+                        pull_error = provider.pull_error
                         queue = list(provider.pubsub_messages.get(subscription) or [])
                         taken = queue[:max_messages]
+                    if pull_error is not None:
+                        status = int(pull_error.get("status") or 403)
+                        self._json(status, {"error": pull_error.get("error") or pull_error})
+                        return
                     self._json(200, {"receivedMessages": taken})
                     return
                 if resource.endswith(":acknowledge"):

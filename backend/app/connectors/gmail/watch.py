@@ -14,7 +14,7 @@ from app.kit.errors import ApiError
 from app.kit.vault import VaultError
 
 from .client import GmailClient
-from .connection_test import pubsub_in_use
+from .connection_test import _subscription_name, pubsub_in_use
 from .pubsub import pull_notifications
 from .resources import MESSAGE
 
@@ -68,12 +68,18 @@ def tick(now: datetime | None = None) -> None:
     """Run one poll, watch, renewal, and Pub/Sub pass."""
 
     when = now or runtime.now()
-    pull_notifications()
+    failed_pulls = pull_notifications()
     for integration in runtime.list_integrations("gmail"):
         if integration.status not in {"active", "error"}:
             continue
         with runtime.bind(integration.id):
-            _tick_one(integration.id, integration.settings, integration.last_sync_at, when)
+            _tick_one(
+                integration.id,
+                integration.settings,
+                integration.last_sync_at,
+                when,
+                failed_pulls,
+            )
 
 
 def on_pause() -> None:
@@ -124,11 +130,16 @@ def _tick_one(
     settings: dict[str, Any],
     last_sync_at: datetime | None,
     now: datetime,
+    failed_pulls: set[str],
 ) -> None:
     del last_sync_at
 
     if pubsub_in_use(settings):
-        _ensure_watch(integration_id, settings, now)
+        subscription = _subscription_name(settings)
+        if not subscription or subscription in failed_pulls:
+            _fail_watch(integration_id, now)
+        else:
+            _ensure_watch(integration_id, settings, now)
     else:
         state = _load_state()
         if state.get("healthy"):
@@ -167,7 +178,7 @@ def _ensure_watch(
     force: bool = False,
 ) -> None:
     topic = str(settings.get("pubsub_topic") or "").strip()
-    if not topic:
+    if not topic or not _subscription_name(settings):
         _fail_watch(integration_id, now)
         return
     state = _load_state()

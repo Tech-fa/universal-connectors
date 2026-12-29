@@ -46,7 +46,7 @@ The sync position for an integration and resource lives in `sync_state`. A conne
 
 `POST /api/integrations/{id}/sync` with `{resource, mode}` starts a run now. `mode` is `incremental` or `full`. The call needs `manage` and answers 202 with the run id. See [Integrations](integrations.md).
 
-Gmail also queues incremental syncs from its own loop. Without Pub/Sub, that loop runs the sync every polling interval. With a healthy watch, a Pub/Sub notification queues the sync and polling becomes an hourly catch-up. A failed watch returns polling to the form interval. See [Connectors](connectors.md).
+Gmail also queues incremental syncs from its own loop. Without Pub/Sub, that loop runs the sync every polling interval. With a healthy watch and a working pull, a Pub/Sub notification queues the sync and polling becomes an hourly catch-up. A failed watch, a missing pull subscription, or a failed pull returns polling to the form interval. See [Connectors](connectors.md).
 
 ## Other automatic checks
 

@@ -392,3 +392,44 @@ def test_hosts(api: KeyApi, google: Any, clock: FakeClock) -> None:
     }
     assert hosts <= {urlparse(item).hostname for item in production}
     assert None not in hosts
+
+
+def test_incomplete_pubsub_keeps_polling(api: KeyApi, google: Any, clock: FakeClock) -> None:
+    from app.connectors.gmail import watch
+
+    first = make_message("m-old", thread_id="thr-old", subject="Old", labels=["INBOX"], when=START)
+    google.mailbox = [first]
+    google.history_id = "5000"
+    google.history = []
+    _arm_pubsub(google)
+    settings = _pubsub_settings()
+    settings["pubsub_subscription"] = ""
+    _headers, integration_id = _connect(api, google, settings)
+    _wait_backfill(api, integration_id)
+    watch.tick(clock.now)
+
+    _add_mail(google, "m-partial", "5001")
+    clock.advance(minutes=1)
+    watch.tick(clock.now)
+    _wait_message(api, integration_id, "m-partial")
+
+
+def test_pull_failure_keeps_polling(api: KeyApi, google: Any, clock: FakeClock) -> None:
+    from app.connectors.gmail import watch
+
+    first = make_message("m-old", thread_id="thr-old", subject="Old", labels=["INBOX"], when=START)
+    google.mailbox = [first]
+    google.history_id = "6000"
+    google.history = []
+    _arm_pubsub(google)
+    _headers, integration_id = _connect(api, google, _pubsub_settings())
+    _wait_backfill(api, integration_id)
+    watch.tick(clock.now)
+    assert google.watch_calls >= 1
+
+    google.pull_error = {"status": 403, "error": {"code": 403, "message": "pull failed"}}
+    watch.tick(clock.now)
+    _add_mail(google, "m-pull-fail", "6001")
+    clock.advance(minutes=1)
+    watch.tick(clock.now)
+    _wait_message(api, integration_id, "m-pull-fail")
