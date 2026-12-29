@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
 import ApiError from '../components/ApiError.vue'
+import FirstRun from '../components/FirstRun.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import { INTEGRATION_STATUSES, statusLook } from '../status'
 import { useIntegrationsStore } from '../stores/integrations'
@@ -19,6 +20,7 @@ function errorHint(hint: string | null, lastTestHint: string | undefined): strin
 <template>
   <section>
     <h1>Dashboard</h1>
+    <FirstRun />
     <p v-if="integrations.loading" role="status">Loading integrations…</p>
     <ApiError :error="integrations.error" />
     <template v-if="!integrations.loading && !integrations.error">

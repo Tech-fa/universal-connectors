@@ -3,6 +3,7 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
+from app import first_run as first_run_models  # noqa: F401
 from app import idempotency as idempotency_models  # noqa: F401
 from app import oauth as oauth_models  # noqa: F401
 from app import vault as vault_models  # noqa: F401

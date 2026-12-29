@@ -9,7 +9,7 @@ The server returns `index.html` for these addresses. Sign-in and first-run setup
 | Address | Page |
 | --- | --- |
 | `/sign-in` | Sign in. |
-| `/` | Dashboard: integration counts by status, recent errors with the reason and the fix hint, and a list of integrations. |
+| `/` | Dashboard: the first-run checklist on a new install, integration counts by status, recent errors with the reason and the fix hint, and a list of integrations. |
 | `/connectors` | Catalogue of enabled connectors, each with a Start button. |
 | `/connectors/{slug}/start` | Start an integration. The form is drawn from the connector schema. |
 | `/integrations/{id}` | One integration: status and status history, sync runs with counts, errors and hints, stored data, API examples, and API calls made to it. |
@@ -20,6 +20,25 @@ The server returns `index.html` for these addresses. Sign-in and first-run setup
 The signed-in menu has Dashboard, Connectors, API keys and Activity. Integrations are opened from the dashboard or the catalogue.
 
 Every page shows a loading message, an empty message, or the API error `message` and `hint`. Status text and colour come from [`frontend/src/status.ts`](../../frontend/src/status.ts). The layout works at 390px wide: the menu opens from a Menu button. Controls are buttons, links and fields, so they work with the keyboard.
+
+## First-run checklist
+
+The dashboard of a new install starts with four steps. Each one ticks itself off, in any order, from what is really there. Nothing is ticked by hand.
+
+| Step | Done when | Button |
+| --- | --- | --- |
+| Set the public address | The host of `PUBLIC_URL` is not `localhost`, `127.0.0.1` or `::1`. | The [settings page](settings.md#required-to-start) on GitHub, because `PUBLIC_URL` is set outside the app. |
+| Connect the first integration | An integration is or was `active`. Pausing it or a later error does not undo the step. Deleting the only integration does. | Connectors |
+| Make the first API key | An API key was made, also when it is revoked by now. | API keys |
+| Make the first call | The [call log](call-log.md) has a call made with an API key and answered with a 2xx status. Any call counts. | The API tab of the integration, or Connectors when no integration is active |
+
+The last step shows a curl command with Copy when an integration is active and a key exists. The command is for the oldest active integration. It comes from that [integration's OpenAPI document](api-docs.md#the-docs-of-one-integration), so it has the public address and the integration id, with `YOUR_API_KEY` in place of the key. It lists stored records when the connector has any.
+
+The app looks again when the person returns to the window. The time of the first call is saved when the checklist first sees it, because the call log is cleared.
+
+The checklist is hidden when all four steps are done. **Dismiss for everyone** hides it for every admin of the install, and there is no way to bring it back. An install that stays on `localhost` never finishes the first step, so it is dismissed instead.
+
+The page reads `GET /api/first-run` and dismisses with `POST /api/first-run/dismiss`. See [`backend/app/first_run.py`](../../backend/app/first_run.py) and [`frontend/src/components/FirstRun.vue`](../../frontend/src/components/FirstRun.vue).
 
 ## API keys page
 

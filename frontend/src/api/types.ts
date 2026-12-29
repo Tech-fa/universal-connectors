@@ -90,6 +90,19 @@ export type IntegrationDocument = {
   >
 }
 
+export type FirstRunStep = {
+  name: 'public_url' | 'integration' | 'api_key' | 'first_call'
+  done: boolean
+}
+
+export type FirstRun = {
+  steps: FirstRunStep[]
+  done: boolean
+  dismissed: boolean
+  public_url: string
+  integration: { id: string; connector_slug: string } | null
+}
+
 export type SyncRun = {
   id: string
   job_type: string
