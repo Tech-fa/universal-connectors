@@ -14,7 +14,7 @@ The body is hashed as the raw bytes that arrived. A different body with the same
 
 The process stores the key, the body hash, and the answer for 24 hours. The stored answer is the status, the body and the content type. A replay returns that status and body. The replay still gets its own `X-Request-Id`. Only a write that claimed an `Idempotency-Key` has its answer held while it is sent. Other answers, including streamed downloads, are not kept in memory.
 
-An answer with status 500 or higher is not stored, so the caller can retry and the work can run.
+An answer that says the work did not run and may be tried again is not stored, so the same key can run the work later. That covers status 500 or higher, 429 `rate_limited`, 409 `integration_disconnected`, `integration_paused` and `integration_not_ready`, and 403 `provider_scope_missing`. A 409 `conflict` stays stored, because the work may already have run. A Gmail send that Gmail did not confirm answers `conflict` and tells the caller to check Sent first.
 
 A daily job deletes rows older than 24 hours. A key used after that runs as a new request. See [What runs by itself](background.md).
 

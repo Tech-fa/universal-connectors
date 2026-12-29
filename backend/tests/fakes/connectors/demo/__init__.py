@@ -29,7 +29,7 @@ from app.kit import (
 )
 from app.kit import jobs as kit_jobs
 from app.kit import store as kit_store
-from app.kit.errors import RateLimitError, RetryableError
+from app.kit.errors import ApiError, RateLimitError, RetryableError
 
 logger = logging.getLogger("demo")
 
@@ -38,6 +38,7 @@ ping_calls: list[dict[str, Any]] = []
 send_calls: list[dict[str, Any]] = []
 send_sleep = 0.0
 send_fail = False
+send_code: str | None = None
 send_hold: threading.Event | None = None
 send_entered: threading.Event | None = None
 provider_messages: list[dict[str, Any]] = []
@@ -155,6 +156,8 @@ def send(body: SendBody) -> dict[str, Any]:
         time.sleep(send_sleep)
     if send_fail:
         raise RuntimeError("demo send failed")
+    if send_code is not None:
+        raise ApiError(send_code)
     send_calls.append(body.model_dump())
     return {"sent": True, "count": len(send_calls), "to": body.to}
 

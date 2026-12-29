@@ -25,12 +25,14 @@ def api(postgres_database: str) -> Iterator[KeyApi]:
         demo.send_calls.clear()
         demo.send_sleep = 0.0
         demo.send_fail = False
+        demo.send_code = None
         demo.send_hold = None
         demo.send_entered = None
         yield running
         demo.send_calls.clear()
         demo.send_sleep = 0.0
         demo.send_fail = False
+        demo.send_code = None
         demo.send_hold = None
         demo.send_entered = None
 
@@ -185,6 +187,93 @@ def test_two_callers_may_use_the_same_key_text(api: KeyApi) -> None:
     assert first.status_code == 200, first.text
     assert second.status_code == 200, second.text
     assert len(demo.send_calls) == 2
+
+
+def test_rate_limited_is_not_stored(api: KeyApi) -> None:
+    from fakes.connectors import demo
+
+    integration_id, headers = _writer(api)
+    demo.send_code = "rate_limited"
+    limited = _send(api, integration_id, headers)
+    assert limited.status_code == 429, limited.text
+    assert _error_code(limited) == "rate_limited"
+    assert demo.send_calls == []
+
+    demo.send_code = None
+    retry = _send(api, integration_id, headers)
+    assert retry.status_code == 200, retry.text
+    assert len(demo.send_calls) == 1
+
+
+def test_disconnected_is_not_stored(api: KeyApi) -> None:
+    from fakes.connectors import demo
+
+    integration_id, headers = _writer(api)
+    demo.send_code = "integration_disconnected"
+    refused = _send(api, integration_id, headers)
+    assert refused.status_code == 409, refused.text
+    assert _error_code(refused) == "integration_disconnected"
+    assert demo.send_calls == []
+
+    demo.send_code = None
+    retry = _send(api, integration_id, headers)
+    assert retry.status_code == 200, retry.text
+    assert len(demo.send_calls) == 1
+
+
+@pytest.mark.parametrize(
+    ("code", "status"),
+    [
+        ("integration_paused", 409),
+        ("integration_not_ready", 409),
+        ("provider_scope_missing", 403),
+    ],
+)
+def test_retry_later_answer_is_not_stored(api: KeyApi, code: str, status: int) -> None:
+    from fakes.connectors import demo
+
+    integration_id, headers = _writer(api)
+    demo.send_code = code
+    refused = _send(api, integration_id, headers)
+    assert refused.status_code == status, refused.text
+    assert _error_code(refused) == code
+    assert demo.send_calls == []
+
+    demo.send_code = None
+    retry = _send(api, integration_id, headers)
+    assert retry.status_code == 200, retry.text
+    assert len(demo.send_calls) == 1
+
+
+def test_conflict_is_stored(api: KeyApi) -> None:
+    from fakes.connectors import demo
+
+    integration_id, headers = _writer(api)
+    demo.send_code = "conflict"
+    first = _send(api, integration_id, headers)
+    demo.send_code = None
+    retry = _send(api, integration_id, headers)
+
+    assert first.status_code == 409, first.text
+    assert _error_code(first) == "conflict"
+    assert retry.status_code == 409, retry.text
+    assert retry.json() == first.json()
+    assert demo.send_calls == []
+
+
+def test_invalid_request_is_stored(api: KeyApi) -> None:
+    from fakes.connectors import demo
+
+    integration_id, headers = _writer(api)
+    demo.send_code = "invalid_request"
+    first = _send(api, integration_id, headers)
+    demo.send_code = None
+    retry = _send(api, integration_id, headers)
+
+    assert first.status_code == 400, first.text
+    assert retry.status_code == 400, retry.text
+    assert retry.json() == first.json()
+    assert demo.send_calls == []
 
 
 def test_server_error_is_not_stored(api: KeyApi) -> None:
