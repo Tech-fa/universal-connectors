@@ -4,6 +4,10 @@
 
 The image is built in two stages. Node builds the Vue app. A slim Python image installs the backend, copies the built files, and runs `connectors serve` as a normal user, not root. See [`Dockerfile`](../../Dockerfile).
 
+Every merge to `main` that changes what is in the image publishes it to Docker Hub as `techfa22/universal-connectors`, once CI passed, for amd64 and arm64. It gets the tag `latest` and a version. The version is counted from git: the one in `backend/pyproject.toml`, plus one for each such merge since that line changed. The release is tagged `v<version>`. See [`.github/workflows/image.yml`](../../.github/workflows/image.yml) and [`scripts/release_version.py`](../../scripts/release_version.py).
+
+The [`buho/`](../../buho/buho.json) folder lets Buho install the published image on a server. Buho writes the settings, runs [`install.sh`](../../buho/install.sh), and can turn on HTTPS with [`https.sh`](../../buho/https.sh): nginx with a Let's Encrypt certificate, and the app reachable only through it. nginx replaces `X-Forwarded-For`, because the app trusts the first address in it.
+
 Postgres is the only datastore. Records, jobs, sync state, and the API call log live there. The `db` service keeps its files in the `postgres-data` volume. Compose does not publish the Postgres port, so the database is not open to the network by default. The app reaches it at host `db` on the compose network. See [`docker-compose.yml`](../../docker-compose.yml) and [Settings](settings.md).
 
 Both services have health checks. The app check calls `GET /api/health`. Compose waits until Postgres accepts connections before it starts the app. See [`docker-compose.yml`](../../docker-compose.yml).

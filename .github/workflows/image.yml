@@ -1,0 +1,67 @@
+name: Image
+
+# Publishes techfa22/universal-connectors to Docker Hub after CI passed on main.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+# One release at a time, in order.
+concurrency:
+  group: image
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    # A pull request from a fork's own main branch also counts as "main" here: only a push to this repository may publish.
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # to push the version tag
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0 # the version is counted from the history
+
+      # main is not changed: the new version is written here, into the build.
+      - name: Set the version
+        id: version
+        shell: bash
+        run: python3 scripts/release_version.py --write | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
+
+      - uses: docker/setup-qemu-action@v3
+        if: steps.version.outputs.release == 'true'
+      - uses: docker/setup-buildx-action@v3
+        if: steps.version.outputs.release == 'true'
+      - uses: docker/login-action@v3
+        if: steps.version.outputs.release == 'true'
+        with:
+          username: techfa22
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        if: steps.version.outputs.release == 'true'
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            techfa22/universal-connectors:latest
+            techfa22/universal-connectors:${{ steps.version.outputs.version }}
+          cache-from: type=gha,scope=universal-connectors
+          cache-to: type=gha,scope=universal-connectors,mode=max
+
+      - name: Tag the release
+        if: steps.version.outputs.release == 'true'
+        env:
+          TAG: v${{ steps.version.outputs.version }}
+        run: |
+          git tag "$TAG"
+          git push origin "refs/tags/$TAG"

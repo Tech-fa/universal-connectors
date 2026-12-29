@@ -1,0 +1,83 @@
+{
+  "buho": 1,
+  "id": "universal-connectors",
+  "name": "Universal Connectors",
+  "summary": "Connects Gmail and other services, and gives your programs one API for them.",
+  "server": { "memoryMb": 1900, "diskGb": 20, "ports": [80, 443, 8000] },
+  "files": ["docker-compose.yml", "install.sh", "https.sh"],
+  "addresses": {
+    "web": { "port": 8000, "host": "{{input.host}}", "health": "/api/health", "secureStep": "https", "open": true }
+  },
+  "inputs": {
+    "adminEmail": { "label": "Your email", "type": "email", "help": "You sign in with it. Used once, when the app starts for the first time." },
+    "host": { "label": "Address", "type": "domain", "placeholder": "connectors.example.com", "help": "The whole name people will open, not only your domain." }
+  },
+  "generated": {
+    "dbPassword": { "length": 32, "keep": "forever", "why": "The database was created with it." },
+    "masterKey": { "length": 43, "keep": "forever", "why": "Encrypts the saved credentials. Without it they cannot be read." },
+    "adminPassword": { "length": 20, "keep": "forever", "why": "Only sets the first password.", "show": "First password for the email you gave" }
+  },
+  "env": {
+    "CONNECTORS_VERSION": "{{version.app}}",
+    "CONNECTORS_BIND": { "value": "8000", "secure": "127.0.0.1:8000" },
+    "POSTGRES_PASSWORD": "{{generated.dbPassword}}",
+    "MASTER_KEYS": "{{generated.masterKey}}=",
+    "PUBLIC_URL": "{{url.web}}",
+    "ADMIN_EMAIL": "{{input.adminEmail}}",
+    "ADMIN_PASSWORD": "{{generated.adminPassword}}",
+    "TRUSTED_PROXIES": { "value": "", "secure": "127.0.0.1,172.16.0.0/12,192.168.0.0/16" }
+  },
+  "versions": { "app": { "image": "techfa22/universal-connectors" } },
+  "steps": [
+    {
+      "id": "admin",
+      "title": "First account",
+      "kind": "form",
+      "help": "Buho makes the password and shows it after the install. Change it once you signed in.",
+      "inputs": ["adminEmail"],
+      "required": ["adminEmail"]
+    },
+    {
+      "id": "install",
+      "title": "Install",
+      "kind": "run",
+      "after": ["admin"],
+      "script": "install.sh",
+      "instructions": "Use install.sh of this project as it is, on Ubuntu 24.04. It installs Docker when missing, starts docker-compose.yml with the .env that Buho wrote, and waits until http://127.0.0.1:8000/api/health answers 200. The app migrates the database on start. It must also apply a changed .env when it runs again.",
+      "checks": [{ "type": "http", "address": "web" }]
+    },
+    {
+      "id": "domain",
+      "title": "Your address",
+      "kind": "form",
+      "optional": true,
+      "after": ["install"],
+      "help": "Where you manage your domain, add an A record for the address below that points at your server. Connecting Gmail needs this step and the next one.",
+      "copy": [{ "label": "Name", "value": "{{input.host}}" }, { "label": "Value", "value": "{{server.ip}}" }],
+      "inputs": ["host"],
+      "required": ["host"],
+      "checks": [{ "type": "dns", "address": "web" }, { "type": "port", "port": 80 }, { "type": "port", "port": 443 }]
+    },
+    {
+      "id": "https",
+      "title": "Turn on HTTPS",
+      "kind": "run",
+      "optional": true,
+      "after": ["domain"],
+      "script": "https.sh",
+      "instructions": "Use https.sh of this project as it is. It puts nginx in front of 127.0.0.1:8000 for $BUHO_HOST_WEB with a Let's Encrypt certificate that renews itself, and recreates the app with the .env for HTTPS. nginx must replace X-Forwarded-For, not add to it, because the app trusts the first address in it.",
+      "checks": [{ "type": "http", "address": "web" }]
+    },
+    {
+      "id": "google",
+      "title": "Connect Gmail",
+      "kind": "form",
+      "optional": true,
+      "after": ["https"],
+      "help": "In your Google Cloud project, turn on the Gmail API and create an OAuth client of the type Web application with the redirect URL below. Then open the app, choose Connectors and Gmail, and enter the client ID and secret there.",
+      "links": [{ "label": "Google Cloud credentials", "url": "https://console.cloud.google.com/apis/credentials" }],
+      "copy": [{ "label": "Redirect URL", "value": "{{url.web}}/api/oauth/callback" }],
+      "redoWhen": ["url.web"]
+    }
+  ]
+}
