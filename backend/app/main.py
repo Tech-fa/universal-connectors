@@ -50,6 +50,21 @@ INDEX_FILE = STATIC_DIR / "index.html"
 RESERVED_PREFIXES = ("/api", "/docs", "/redoc")
 
 
+def _start_connectors() -> None:
+    for connector in enabled_connectors():
+        hook = connector.start
+        if callable(hook):
+            hook()
+
+
+def _stop_connectors() -> None:
+    for connector in enabled_connectors():
+        hook = connector.stop
+        if callable(hook):
+            hook()
+
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = load_settings()
@@ -64,11 +79,14 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     start_retention()
     start_idempotency_retention()
     start_worker()
+    _start_connectors()
     try:
         yield
     finally:
+        _stop_connectors()
         stop_worker()
         dispose_engine()
+
 
 
 app = FastAPI(

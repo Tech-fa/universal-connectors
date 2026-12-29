@@ -98,12 +98,15 @@ def pause_integration(integration_id: uuid.UUID) -> Integration:
             "Only an active or error integration can be paused.",
             hint="Finish or resume the integration, then pause it.",
         )
-    return set_status(
+    paused = set_status(
         integration_id,
         "paused",
         reason="Paused by a user.",
         fix_hint="Resume the integration to use it again.",
     )
+    _call_connector_hook(paused, "on_pause")
+    return paused
+
 
 
 def resume_integration(integration_id: uuid.UUID) -> Integration:
@@ -114,12 +117,30 @@ def resume_integration(integration_id: uuid.UUID) -> Integration:
             "Only a paused integration can be resumed.",
             hint="Pause the integration first, then resume it.",
         )
-    return set_status(
+    resumed = set_status(
         integration_id,
         "active",
         reason="Resumed by a user.",
         fix_hint="Call the integration endpoints again.",
     )
+    _call_connector_hook(resumed, "on_resume")
+    return resumed
+
+
+def _call_connector_hook(integration: Integration, name: str) -> None:
+    from app.connectors.registry import get_enabled
+    from app.kit.context import set_vault_integration
+
+    connector = get_enabled(integration.connector_slug)
+    hook = None if connector is None else getattr(connector, name, None)
+    if not callable(hook):
+        return
+    set_vault_integration(integration.id)
+    try:
+        hook()
+    finally:
+        set_vault_integration(None)
+
 
 
 def apply_submit_status(

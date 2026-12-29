@@ -10,8 +10,9 @@ When `connectors serve` starts, the process does this without a person clicking 
 6. It queues the API call log clean-up, unless a run is already waiting. See [`backend/app/call_log/retention.py`](../../backend/app/call_log/retention.py).
 7. It queues the Idempotency-Key clean-up, unless a run is already waiting. See [`backend/app/idempotency.py`](../../backend/app/idempotency.py).
 8. It starts one background thread named `job-worker`. See [`backend/app/jobs/worker.py`](../../backend/app/jobs/worker.py).
+9. It calls each enabled connector's `start` hook when one is declared. Gmail starts a loop that polls, renews a mailbox watch, and pulls Pub/Sub notifications. See [`backend/app/connectors/gmail/watch.py`](../../backend/app/connectors/gmail/watch.py).
 
-When the process stops, it asks that worker to stop and waits up to five seconds.
+When the process stops, it calls each connector's `stop` hook, then asks that worker to stop and waits up to five seconds.
 
 ## Job worker
 
@@ -44,6 +45,8 @@ Each try is a row in `sync_runs`: start, end, status, records added, updated and
 The sync position for an integration and resource lives in `sync_state`. A connector reads and writes it with `kit.jobs.get_position` and `kit.jobs.save_position`, and must save it only after the records for that page are written. `kit.jobs.commit_progress` writes records and the position in one transaction. A full resync marks stored records the job did not see as deleted. See [`backend/app/kit/jobs.py`](../../backend/app/kit/jobs.py) and [Stored records](records.md).
 
 `POST /api/integrations/{id}/sync` with `{resource, mode}` starts a run now. `mode` is `incremental` or `full`. The call needs `manage` and answers 202 with the run id. See [Integrations](integrations.md).
+
+Gmail also queues incremental syncs from its own loop. Without Pub/Sub, that loop runs the sync every polling interval. With a healthy watch, a Pub/Sub notification queues the sync and polling becomes an hourly catch-up. A failed watch returns polling to the form interval. See [Connectors](connectors.md).
 
 ## Other automatic checks
 

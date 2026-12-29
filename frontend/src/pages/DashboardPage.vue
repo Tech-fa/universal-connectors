@@ -12,8 +12,12 @@ onMounted(() => {
   void integrations.loadList()
 })
 
-function errorHint(hint: string | null, lastTestHint: string | undefined): string {
-  return hint || lastTestHint || ''
+function errorHint(
+  hint: string | null,
+  lastTestHint: string | undefined,
+  warningHint: string | undefined,
+): string {
+  return hint || lastTestHint || warningHint || ''
 }
 </script>
 
@@ -44,10 +48,22 @@ function errorHint(hint: string | null, lastTestHint: string | undefined): strin
           </p>
           <p v-if="item.last_error" class="error">{{ item.last_error }}</p>
           <p
-            v-if="errorHint(item.last_error_hint, item.last_test?.problems?.[0]?.hint)"
+            v-if="
+              errorHint(
+                item.last_error_hint,
+                item.last_test?.problems?.[0]?.hint,
+                item.last_test?.warnings?.[0]?.hint,
+              )
+            "
             class="hint"
           >
-            {{ errorHint(item.last_error_hint, item.last_test?.problems?.[0]?.hint) }}
+            {{
+              errorHint(
+                item.last_error_hint,
+                item.last_test?.problems?.[0]?.hint,
+                item.last_test?.warnings?.[0]?.hint,
+              )
+            }}
           </p>
         </li>
       </ul>

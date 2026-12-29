@@ -315,6 +315,12 @@ def declaration_problems(module: Any) -> list[str]:
     if on_delete is not None and not callable(on_delete):
         problems.append("on_delete is invalid")
 
+    for hook_name in ("on_pause", "on_resume", "start", "stop"):
+        hook = getattr(module, hook_name, None)
+        if hook is not None and not callable(hook):
+            problems.append(f"{hook_name} is invalid")
+
+
     try:
         parse_workflows(getattr(module, "workflows", None))
     except Exception:  # noqa: BLE001 - declaration check must stay up

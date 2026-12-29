@@ -52,7 +52,7 @@ HELP_POLL = (
     f"{CONSOLE} is not used for this field."
 )
 HELP_PUBSUB_PROJECT = (
-    f"Optional. Google Cloud project ID from {CONSOLE} if you will use Pub/Sub push later. "
+    f"Optional. Google Cloud project ID from {CONSOLE} if you will use Pub/Sub. "
     "Only the OAuth fields are needed to start."
 )
 HELP_PUBSUB_TOPIC = (

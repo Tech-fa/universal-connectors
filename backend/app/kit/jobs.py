@@ -35,6 +35,32 @@ def job_context() -> Any:
     return current_job()
 
 
+def read_position(integration_id: Any, resource: str) -> Any:
+    """Return the saved sync position for an integration and resource."""
+
+    from app.jobs.connector_jobs import get_position as load_position
+
+    return load_position(integration_id, resource)
+
+
+def request_sync(integration_id: Any, resource: str, *, mode: str = "incremental") -> Any:
+    """Queue a sync. Returns None when that job is already queued or running."""
+
+    from uuid import UUID
+
+    from app.jobs.connector_jobs import start_sync
+    from app.kit.errors import ApiError
+
+    wanted = integration_id if isinstance(integration_id, UUID) else UUID(str(integration_id))
+    try:
+        return start_sync(wanted, resource, mode)
+    except ApiError as exc:
+        if exc.code == "conflict":
+            return None
+        raise
+
+
+
 def get_position(resource: str | None = None) -> Any:
     """Return the saved sync position for this job's integration and resource."""
 

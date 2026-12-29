@@ -49,6 +49,9 @@ COST_MESSAGES_SEND = 100
 COST_MESSAGES_GET_METADATA = 20
 COST_MESSAGES_GET_FULL = 60
 COST_LABELS_LIST = 1
+COST_WATCH = 100
+COST_STOP = 50
+
 
 Clock = Callable[[], float]
 Sleeper = Callable[[float], None]
@@ -305,7 +308,30 @@ class GmailClient:
             raise ApiError("invalid_request", "Gmail did not return history.")
         return payload
 
+    def watch(self, topic_name: str) -> dict[str, Any]:
+        payload = self.request(
+            "POST",
+            "/gmail/v1/users/me/watch",
+            units=COST_WATCH,
+            json={"topicName": topic_name},
+        )
+        if not isinstance(payload, dict):
+            raise ApiError("invalid_request", "Gmail did not return a watch.")
+        return payload
+
+    def stop(self) -> dict[str, Any]:
+        payload = self.request(
+            "POST",
+            "/gmail/v1/users/me/stop",
+            units=COST_STOP,
+            json={},
+        )
+        if not isinstance(payload, dict):
+            return {}
+        return payload
+
     def send_message(self, raw: str) -> dict[str, Any]:
+
         payload = self.request(
             "POST",
             "/gmail/v1/users/me/messages/send",

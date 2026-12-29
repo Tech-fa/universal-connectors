@@ -29,10 +29,16 @@ class _Page:
     cursor: str | None
 
 
+crash_at: str | None = None
+
+
 def run_sync(payload: dict[str, Any]) -> dict[str, Any]:
     """Apply Gmail history since the saved historyId, or resync when it is too old."""
 
+    if crash_at == "during_sync":
+        raise RuntimeError("crash at during_sync")
     context = kit_jobs.job_context()
+
     settings = dict(context.settings)
     integration_id = context.integration_id
     client = GmailClient(interactive=False)

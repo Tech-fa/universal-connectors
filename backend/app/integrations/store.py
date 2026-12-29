@@ -185,6 +185,19 @@ def _latest_fix_hint(integration_id: uuid.UUID) -> str | None:
         return None if row is None else row.fix_hint
 
 
+def _error_hint(integration: Integration) -> str | None:
+    last_test = integration.last_test if isinstance(integration.last_test, dict) else {}
+    for item in last_test.get("warnings") or []:
+        if not isinstance(item, dict):
+            continue
+        if item.get("message") != integration.last_error:
+            continue
+        hint = item.get("hint")
+        if isinstance(hint, str) and hint.strip():
+            return hint
+    return _latest_fix_hint(integration.id)
+
+
 def serialize_integration(
     integration: Integration,
     *,
@@ -202,7 +215,7 @@ def serialize_integration(
         "updated_at": integration.updated_at.isoformat(),
         "last_sync_at": integration.last_sync_at.isoformat() if integration.last_sync_at else None,
         "last_error": integration.last_error,
-        "last_error_hint": _latest_fix_hint(integration.id) if integration.last_error else None,
+        "last_error_hint": _error_hint(integration) if integration.last_error else None,
         "last_test": integration.last_test if test is None else test,
     }
     if test is not None:
