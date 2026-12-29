@@ -243,7 +243,10 @@ class IdempotencyMiddleware:
                         content_type = value.decode("latin-1")
                         break
             elif message["type"] == "http.response.body":
-                chunks.append(message.get("body", b""))
+                # Only a claimed write needs the body later. Other answers, including
+                # streamed downloads, must not be held in memory.
+                if scope.get("state", {}).get("idempotency_id") is not None:
+                    chunks.append(message.get("body", b""))
             await send(message)
 
         try:
