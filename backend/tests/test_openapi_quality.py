@@ -18,11 +18,9 @@ from app.endpoint_docs import endpoint_docs
 # Catch-all routes that only refuse unknown paths.
 FALLBACKS = {"unknown_api_path", "connector_endpoint"}
 PUBLIC_PATH = re.compile(r"^/api/|^/[^/]+-integration/")
-# The Gmail docs ticket documents these. Only these operations are let through, and only
-# until they are complete: test_complete then fails until the entry is removed.
-NOT_DOCUMENTED_YET = {
-    "GET /gmail-integration/{integration_id}/account",
-}
+# Operations whose docs are not complete yet. Empty now that every Gmail route is documented.
+# test_complete fails when an entry here is already complete.
+NOT_DOCUMENTED_YET: set[str] = set()
 
 
 @pytest.fixture

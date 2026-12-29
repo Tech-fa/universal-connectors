@@ -47,7 +47,7 @@ After backfill, an incremental sync reads Gmail history from the saved `historyI
 
 ## Write mail
 
-An API key with `write` can send, reply, forward, manage drafts and change labels when the integration has read and write access. A read-only integration answers 403 `provider_scope_missing`. The server builds the MIME message. Attachments are standard base64. The finished message is at most 25 MB. Send an `Idempotency-Key` so a retry does not send twice. If Gmail does not confirm a send, check Sent before sending again.
+An API key with `write` can send, reply, forward, manage drafts and change labels when the integration has read and write access. A read-only integration answers 403 `provider_scope_missing`. The server builds the MIME message. Attachments are standard base64. The finished message is at most 25 MB. Send, reply, reply-all, forward and draft send each send a real email. Send an `Idempotency-Key` so a retry does not send twice. If Gmail does not confirm a send, check Sent before sending again. The agent guide at `/docs/agents.md` has workflows for finding unread mail, reading a thread, replying, sending with an attachment, and labelling and archiving.
 
 - `POST /gmail-integration/{id}/messages/send`
 - `POST /gmail-integration/{id}/messages/{mid}/reply` and `/reply-all`

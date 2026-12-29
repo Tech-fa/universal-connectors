@@ -372,7 +372,8 @@ def _send_raw(
     dependencies=[Depends(require_read_write), Depends(require_idempotency)],
     **endpoint_docs(
         summary="Send a Gmail message",
-        what="Builds a MIME message from the fields and sends it through Gmail. The server sets the From address.",
+        what="This sends a real email. Builds a MIME message from the fields and sends it through Gmail."
+        " The server sets the From address.",
         when="Use it to send a new message. Send an `Idempotency-Key` so a retry does not send twice.",
         side_effects="Gmail sends the message. The stored message and thread are written at once.",
         errors=WRITE_ERRORS,
@@ -393,7 +394,7 @@ def send_message(request: Request, body: ComposeIn) -> dict[str, Any]:
     dependencies=[Depends(require_read_write), Depends(require_idempotency)],
     **endpoint_docs(
         summary="Reply to a Gmail message",
-        what="Sends a reply in the same thread, with In-Reply-To and References set from the original.",
+        what="This sends a real email. Sends a reply in the same thread, with In-Reply-To and References set from the original.",
         when="Use it to answer the sender. Send an `Idempotency-Key` so a retry does not send twice.",
         side_effects="Gmail sends the reply. The stored message and thread are written at once.",
         errors=WRITE_ERRORS,
@@ -425,7 +426,7 @@ def reply_message(request: Request, message_id: MessageId, body: ReplyIn) -> dic
     dependencies=[Depends(require_read_write), Depends(require_idempotency)],
     **endpoint_docs(
         summary="Reply to every recipient of a Gmail message",
-        what="Sends a reply-all in the same thread. The connected address and repeated addresses are left out.",
+        what="This sends a real email. Sends a reply-all in the same thread. The connected address and repeated addresses are left out.",
         when="Use it to answer everyone on the message. Send an `Idempotency-Key` so a retry does not send twice.",
         side_effects="Gmail sends the reply. The stored message and thread are written at once.",
         errors=WRITE_ERRORS,
@@ -458,7 +459,7 @@ def reply_all_message(request: Request, message_id: MessageId, body: ReplyIn) ->
     dependencies=[Depends(require_read_write), Depends(require_idempotency)],
     **endpoint_docs(
         summary="Forward a Gmail message",
-        what="Forwards the message in the same thread, with In-Reply-To and References set from the original."
+        what="This sends a real email. Forwards the message in the same thread, with In-Reply-To and References set from the original."
         " `text` and `html` go above the original message. The files on the original are sent too.",
         when="Use it to pass a message on. Send an `Idempotency-Key` so a retry does not send twice.",
         side_effects="Gmail sends the forward. The stored message and thread are written at once.",
@@ -627,7 +628,7 @@ def delete_draft(request: Request, draft_id: DraftId) -> dict[str, Any]:
     dependencies=[Depends(require_read_write), Depends(require_idempotency)],
     **endpoint_docs(
         summary="Send a Gmail draft",
-        what="Sends one draft. The draft is removed after Gmail accepts it.",
+        what="This sends a real email. Sends one draft. The draft is removed after Gmail accepts it.",
         when="Use it to send a draft that was saved earlier. Send an `Idempotency-Key` so a retry does not send twice.",
         side_effects="Gmail sends the message. The stored message and thread are written at once.",
         errors=WRITE_ERRORS,

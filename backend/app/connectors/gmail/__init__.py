@@ -5,8 +5,9 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter
+from pydantic import BaseModel, Field
 
-from app.kit import ConnectorJob, OAuthConfig, vault
+from app.kit import ConnectorJob, OAuthConfig, endpoint_docs, vault
 from app.kit.vault import VaultError
 
 from .backfill import run_backfill
@@ -21,6 +22,7 @@ from .watch import on_pause as on_pause
 from .watch import on_resume as on_resume
 from .watch import start as start
 from .watch import stop as stop
+from .workflows import workflows as workflows
 
 AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
@@ -32,7 +34,21 @@ PUBSUB_API_BASE = "https://pubsub.googleapis.com"
 router = APIRouter()
 
 
-@router.get("/account")
+class AccountOut(BaseModel):
+    email: str = Field(description="The connected Gmail address.", examples=["ada@example.com"])
+
+
+@router.get(
+    "/account",
+    **endpoint_docs(
+        summary="Read the connected Gmail address",
+        what="Returns the Gmail address stored when this integration was connected.",
+        when="Use it to confirm which account this integration holds. The answer comes from this install, not from a live Gmail call.",
+        side_effects="None. It only reads the stored address.",
+        response=AccountOut,
+        response_example={"email": "ada@example.com"},
+    ),
+)
 def read_account() -> dict[str, str]:
     try:
         email = vault.get("connected_email")
