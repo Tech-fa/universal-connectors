@@ -167,6 +167,8 @@ def test_a_live_read_shows_what_google_has_now(week: Account, google: Any) -> No
     google.calendar.cancel(EMAIL, "planning")
     path = f"/calendars/{EMAIL}/events"
     assert "was cancelled" in week.refused(f"{path}/planning", 404, live=True)["message"]
+    google.calendar.cancel(EMAIL, "series", keep_details=True)
+    assert "was cancelled" in week.refused(f"{path}/series", 404, live=True)["message"]
     assert week.refused(f"{path}/unknown", 404)["code"] == "not_found"
     assert week.refused(f"{path}/unknown", 404, live=True)["code"] == "not_found"
     assert week.refused("/calendars/nobody/events/planning", 404)["code"] == "not_found"
@@ -175,6 +177,15 @@ def test_a_live_read_shows_what_google_has_now(week: Account, google: Any) -> No
 
 def _busy(*spans: tuple[str, str]) -> dict[str, Any]:
     return {"busy": [{"start": start, "end": end} for start, end in spans]}
+
+
+def test_a_busy_time_before_the_range_does_not_widen_it() -> None:
+    from app.connectors.google_calendar.times import free_between
+
+    nine = datetime(2026, 1, 5, 9, tzinfo=timezone.utc)
+    hour = timedelta(hours=1)
+    early = (nine - 3 * hour, nine - 2 * hour)
+    assert free_between(nine, nine + hour, [early], at_least=hour) == [(nine, nine + hour)]
 
 
 def test_free_busy_finds_when_everyone_is_free(week: Account, google: Any) -> None:

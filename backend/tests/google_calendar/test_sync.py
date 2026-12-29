@@ -159,6 +159,13 @@ def test_a_calendar_that_left_the_account_is_removed(account: Account, google: A
     assert [item["name"] for item in account.read("/calendars")["items"]] == ["Ada Lovelace"]
 
 
+def test_a_list_of_blank_lines_means_every_calendar(account: Account, google: Any) -> None:
+    google.calendar.put(TEAM, on("shared", "2026-01-09"))
+    account.connect(calendars=" \n\n")
+    assert account.titles() == ["shared"]
+    assert not account.detail()["last_test"].get("warnings")
+
+
 def test_a_name_two_calendars_have_means_both(account: Account, google: Any) -> None:
     google.calendar.add_calendar("second-team", summary="Team")
     google.calendar.put(TEAM, on("first", "2026-01-08"))
