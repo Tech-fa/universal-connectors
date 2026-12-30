@@ -24,6 +24,15 @@ export function asApiError(error: unknown): ApiRequestError {
 export async function readApiError(response: Response): Promise<ApiRequestError> {
   try {
     const body = (await response.json()) as ApiErrorBody
+    if (body?.error?.code === 'invalid_api_key') {
+      // The web app sends no API key, so here it means that the session ended.
+      return new ApiRequestError(
+        response.status,
+        body.error.code,
+        'You are signed out.',
+        'Reload the page, then sign in again.',
+      )
+    }
     if (body?.error?.message) {
       return new ApiRequestError(
         response.status,

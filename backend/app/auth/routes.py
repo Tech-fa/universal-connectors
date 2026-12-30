@@ -1,21 +1,27 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Request, Response
+from datetime import datetime
+
+from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field
 
+from app.auth.errors import invalid_api_key
 from app.auth.models import User
+from app.auth.passwords import verify_password
 from app.auth.rate_limit import clear_failures, is_rate_limited, record_failure
+from app.auth.scopes import require_all_integrations
 from app.auth.service import (
+    SESSION_LIFETIME,
     authenticate,
     clear_session_cookie,
     client_ip,
     create_admin,
     create_session_for_user,
     delete_session,
-    find_user_by_email,
     load_session,
-    lock_first_admin,
+    lock_people,
     normalize_email,
+    set_password,
     set_session_cookie,
     setup_required,
     user_count,
@@ -24,6 +30,7 @@ from app.db import get_session_factory
 from app.endpoint_docs import endpoint_docs
 from app.errors import ApiError
 from app.logging import remember_secret
+from app.people.service import INVITE_LIFETIME, accept_invite, find_invite
 
 router = APIRouter(prefix="/auth", tags=["Sign-in"])
 
@@ -67,6 +74,48 @@ class SignedInOut(BaseModel):
 
 class SignedOutOut(BaseModel):
     signed_out: bool = Field(description="Always true.", examples=[True])
+
+
+class InviteToken(BaseModel):
+    token: str = Field(
+        min_length=1, description="The part of the invite link after `#`.", examples=["made-up-invite-token"]
+    )
+
+
+class AcceptInvite(InviteToken):
+    password: str = Field(
+        min_length=1,
+        description="The password the person chooses.",
+        examples=["made-up-password"],
+        json_schema_extra={"format": "password"},
+    )
+
+
+class OpenInviteOut(BaseModel):
+    email: str = Field(description="The email of the account that the link makes.", examples=["sam@example.com"])
+    expires_at: datetime = Field(description="When the link stops working.", examples=["2026-01-09T03:04:05+00:00"])
+
+
+class ChangePassword(BaseModel):
+    current_password: str = Field(
+        min_length=1,
+        description="The password that works now.",
+        examples=["made-up-password"],
+        json_schema_extra={"format": "password"},
+    )
+    new_password: str = Field(
+        min_length=1,
+        description="The password to use from now on.",
+        examples=["another-made-up-password"],
+        json_schema_extra={"format": "password"},
+    )
+
+
+class PasswordChangedOut(BaseModel):
+    changed: bool = Field(description="Always true.", examples=[True])
+    ended_sessions: int = Field(
+        description="How many other browsers of this person were signed out.", examples=[1]
+    )
 
 
 def _session_payload(request: Request) -> dict[str, object]:
@@ -118,7 +167,7 @@ def setup(body: Credentials, response: Response) -> dict[str, object]:
     remember_secret(body.password)
     db = get_session_factory()()
     try:
-        lock_first_admin(db)
+        lock_people(db)
         if user_count(db) > 0:
             raise ApiError("setup_already_complete")
         user = create_admin(db, body.email, body.password)
@@ -142,7 +191,8 @@ def setup(body: Credentials, response: Response) -> dict[str, object]:
         summary="Sign in",
         what="Checks the email and password of an admin and starts a web session.",
         when="Use it to sign a person in to the web app. A program uses an API key instead.",
-        side_effects="Creates a session and sets the `uc_session` cookie. A wrong password is counted: five"
+        side_effects="Creates a session and sets the `uc_session` cookie. The session ends after"
+        f" {SESSION_LIFETIME.days} days. A wrong password is counted: five"
         " within 15 minutes block the same email and address.",
         errors={
             "invalid_credentials": "The email or the password is wrong.",
@@ -170,8 +220,9 @@ def sign_in(body: Credentials, request: Request, response: Response) -> dict[str
     clear_failures(email, ip)
     db = get_session_factory()()
     try:
-        stored = find_user_by_email(db, email)
-        if stored is None:
+        # The password was checked before this lock. If it changed since, the session would outlive the old one.
+        stored = db.get(User, user.id, with_for_update={"read": True})
+        if stored is None or stored.password_hash != user.password_hash:
             raise ApiError("invalid_credentials")
         auth_session = create_session_for_user(db, stored)
         db.commit()
@@ -200,3 +251,83 @@ def sign_out(request: Request, response: Response) -> dict[str, bool]:
         delete_session(token)
     clear_session_cookie(response)
     return {"signed_out": True}
+
+
+@router.post(
+    "/invite",
+    **endpoint_docs(
+        summary="Read an invite",
+        what="Says for which email an invite link is, when the link still works.",
+        when="Use it when a person opens an invite link, before they choose a password. The token is in the body,"
+        " so that it is in no address and no log.",
+        side_effects="None. It only reads. The link can still be used.",
+        errors={"invalid_invite": "The link was used, changed or cancelled, or has expired."},
+        response=OpenInviteOut,
+    ),
+)
+def read_invite(body: InviteToken) -> dict[str, object]:
+    with get_session_factory()() as db:
+        invite = find_invite(db, body.token)
+        return {"email": invite.email, "expires_at": invite.expires_at.isoformat()}
+
+
+@router.post(
+    "/accept-invite",
+    **endpoint_docs(
+        summary="Join with an invite",
+        what="Creates the account of an invited person and signs this browser in.",
+        when=f"Use it once, within {INVITE_LIFETIME.days} days after the invite was made.",
+        side_effects="Creates an account and a session, and sets the `uc_session` cookie. The link stops working.",
+        errors={"invalid_invite": "The link was used, changed or cancelled, or has expired."},
+        response=SignedInOut,
+    ),
+)
+def join(body: AcceptInvite, response: Response) -> dict[str, object]:
+    remember_secret(body.password)
+    with get_session_factory().begin() as db:
+        user = accept_invite(db, body.token, body.password)
+        auth_session = create_session_for_user(db, user)
+        answer: dict[str, object] = {"email": user.email, "csrf_token": auth_session.csrf_token}
+        token = auth_session.token
+    set_session_cookie(response, token)
+    return answer
+
+
+@router.post(
+    "/password",
+    dependencies=[Depends(require_all_integrations("manage"))],
+    **endpoint_docs(
+        summary="Change your password",
+        what="Changes the password of the signed-in person.",
+        when="Use it to choose a new password. A person who forgot theirs runs `connectors reset-password` on the"
+        " server.",
+        side_effects="Signs the person out of every other browser. This one stays signed in. API keys keep"
+        " working. A wrong current password counts as a failed sign-in.",
+        errors={
+            "invalid_credentials": "`current_password` is wrong.",
+            "rate_limited": "Five wrong passwords within 15 minutes for this person and address.",
+        },
+        response=PasswordChangedOut,
+    ),
+)
+def change_password(body: ChangePassword, request: Request) -> dict[str, object]:
+    remember_secret(body.current_password)
+    remember_secret(body.new_password)
+    auth_session = request.state.auth_session
+    ip = client_ip(request)
+    with get_session_factory().begin() as db:
+        user = db.get(User, auth_session.user_id, with_for_update=True)
+        if user is None:
+            raise invalid_api_key()
+        if is_rate_limited(user.email, ip):
+            raise ApiError(
+                "rate_limited", "Too many wrong passwords.", hint="Wait 15 minutes, then try again."
+            )
+        if not verify_password(user.password_hash, body.current_password):
+            record_failure(user.email, ip)
+            raise ApiError(
+                "invalid_credentials", "The current password is not correct.", hint="Check it, then try again."
+            )
+        clear_failures(user.email, ip)
+        ended = set_password(db, user, body.new_password, keep_session=auth_session.id)
+    return {"changed": True, "ended_sessions": ended}

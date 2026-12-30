@@ -1,14 +1,16 @@
 from __future__ import annotations
 
 import secrets
-from datetime import datetime, timezone
+import uuid
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urlparse
 
-from sqlalchemy import func, select, text
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.orm import Session
 from starlette.requests import Request
 from starlette.responses import Response
 
+from app.auth.errors import invalid_api_key
 from app.auth.models import AuthSession, User
 from app.auth.passwords import hash_password, verify_password
 from app.db import get_session_factory
@@ -17,6 +19,8 @@ from app.settings import Settings, load_settings
 
 SESSION_COOKIE = "uc_session"
 CSRF_HEADER = "X-CSRF-Token"
+# Counted from the sign-in. Using the app does not make a session longer.
+SESSION_LIFETIME = timedelta(days=7)
 
 
 def utcnow() -> datetime:
@@ -42,6 +46,7 @@ def set_session_cookie(response: Response, token: str, settings: Settings | None
     response.set_cookie(
         key=SESSION_COOKIE,
         value=token,
+        max_age=int(SESSION_LIFETIME.total_seconds()),
         httponly=True,
         secure=cookie_secure(settings),
         samesite="lax",
@@ -63,9 +68,23 @@ def user_count(session: Session) -> int:
     return int(session.scalar(select(func.count()).select_from(User)) or 0)
 
 
-def lock_first_admin(session: Session) -> None:
-    # Empty tables have no rows to lock, so serialize first-admin creation.
+def lock_people(session: Session) -> None:
+    """Let one change to the people run at a time.
+
+    A table lock also covers the first admin, when there is no row to lock yet, and counting the last one.
+    """
+
     session.execute(text("LOCK TABLE users IN EXCLUSIVE MODE"))
+
+
+def hold_user(session: Session, user_id: uuid.UUID) -> None:
+    """Keep the person from being removed until this transaction ends, or raise 401 when they are gone.
+
+    Call it before anything else that writes a row of this person. Later it could deadlock with the removal.
+    """
+
+    if session.get(User, user_id, with_for_update={"read": True, "key_share": True}) is None:
+        raise invalid_api_key()
 
 
 def setup_required() -> bool:
@@ -98,7 +117,7 @@ def bootstrap_admin(settings: Settings) -> None:
     remember_secret(settings.ADMIN_PASSWORD)
     db = get_session_factory()()
     try:
-        lock_first_admin(db)
+        lock_people(db)
         if user_count(db) > 0:
             return
         create_admin(db, settings.ADMIN_EMAIL, settings.ADMIN_PASSWORD)
@@ -111,15 +130,34 @@ def bootstrap_admin(settings: Settings) -> None:
 
 
 def create_session_for_user(session: Session, user: User) -> AuthSession:
+    now = utcnow()
+    # Two sign-ins at once must not wait for each other's old rows.
+    expired = select(AuthSession.id).where(AuthSession.expires_at <= now).with_for_update(skip_locked=True)
+    session.execute(
+        delete(AuthSession).where(AuthSession.id.in_(expired)).execution_options(synchronize_session=False)
+    )
     auth_session = AuthSession(
         user_id=user.id,
         token=secrets.token_urlsafe(32),
         csrf_token=secrets.token_urlsafe(32),
-        created_at=utcnow(),
+        created_at=now,
+        expires_at=now + SESSION_LIFETIME,
     )
     session.add(auth_session)
     session.flush()
     return auth_session
+
+
+def set_password(session: Session, user: User, password: str, *, keep_session: uuid.UUID | None = None) -> int:
+    """Store a new password and end the sessions of the person, except ``keep_session``. Return how many ended."""
+
+    user.password_hash = hash_password(password)
+    ended = delete(AuthSession).where(AuthSession.user_id == user.id, AuthSession.expires_at > utcnow())
+    if keep_session is not None:
+        ended = ended.where(AuthSession.id != keep_session)
+    rows = session.scalars(ended.returning(AuthSession.id).execution_options(synchronize_session=False)).all()
+    session.flush()
+    return len(rows)
 
 
 def load_session(request: Request) -> AuthSession | None:
@@ -128,7 +166,9 @@ def load_session(request: Request) -> AuthSession | None:
         return None
     db = get_session_factory()()
     try:
-        auth_session = db.scalar(select(AuthSession).where(AuthSession.token == token))
+        auth_session = db.scalar(
+            select(AuthSession).where(AuthSession.token == token, AuthSession.expires_at > utcnow())
+        )
         if auth_session is None:
             return None
         db.expunge(auth_session)

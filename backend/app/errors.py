@@ -44,6 +44,11 @@ ERROR_CODES: dict[str, ErrorCode] = {
         "The cursor is not valid.",
         "Send next_cursor from the previous page unchanged, or leave cursor out to start at the first page.",
     ),
+    "invalid_invite": ErrorCode(
+        400,
+        "The invite link does not work. It was used, cancelled or replaced, has expired, or is not complete.",
+        "Copy the whole link again, or ask an admin for a new invite.",
+    ),
     "https_required": ErrorCode(
         400,
         "OAuth callbacks need an https PUBLIC_URL.",
@@ -104,6 +109,9 @@ ERROR_CODES: dict[str, ErrorCode] = {
         "This path does not accept this HTTP method.",
         "See /openapi.json for the methods of this path.",
     ),
+    "person_not_found": ErrorCode(
+        404, "Person not found.", "Get the ids of the people from GET /api/people."
+    ),
     "conflict": ErrorCode(
         409,
         "The call does not fit the current state.",
@@ -136,6 +144,11 @@ ERROR_CODES: dict[str, ErrorCode] = {
         409,
         "The integration is being deleted.",
         "Wait until the delete finishes. The integration cannot be used again.",
+    ),
+    "last_admin": ErrorCode(
+        409,
+        "The last admin cannot be removed.",
+        "Invite another person first. When they have joined, try again.",
     ),
     "setup_already_complete": ErrorCode(
         409, "Setup is already complete.", "Sign in with the existing admin account."

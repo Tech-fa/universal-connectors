@@ -36,6 +36,7 @@ If an error `message`, `hint` or `details` contains a secret that this request d
 | --- | --- | --- |
 | `invalid_request` | 400 | A value is well formed but not allowed, such as an expiry in the past or an OAuth state that is changed, expired, already used, or finished by a different signed-in user. |
 | `invalid_limit` | 400 | `limit` is not from 1 to 500. |
+| `invalid_invite` | 400 | The invite link was used, cancelled, replaced or changed, or has expired. |
 | `invalid_cursor` | 400 | `cursor` is not one that this list returned. |
 | `https_required` | 400 | An OAuth callback arrived, but `PUBLIC_URL` is not https. |
 | `unauthorized` | 401 | A connector refused the call as not authenticated. |
@@ -52,13 +53,15 @@ If an error `message`, `hint` or `details` contains a secret that this request d
 | `connector_not_found` | 404 | No enabled connector has this slug. |
 | `integration_not_found` | 404 | No integration has this id, or it belongs to another connector. |
 | `method_not_allowed` | 405 | The path exists, but not with this HTTP method. |
-| `conflict` | 409 | A connector refused the call because of the current state. |
+| `person_not_found` | 404 | Nobody has this id. |
+| `conflict` | 409 | A connector refused the call because of the current state, or the invited email has an account. |
 | `idempotency_key_reused` | 409 | The same Idempotency-Key was sent with a different body. |
 | `idempotency_in_progress` | 409 | A request with this Idempotency-Key is still running. |
 | `integration_paused` | 409 | The integration is paused. |
 | `integration_not_ready` | 409 | The integration is a draft or is waiting for OAuth consent. |
 | `integration_disconnected` | 409 | The integration is disconnected. |
 | `integration_deleting` | 409 | The integration is being deleted. |
+| `last_admin` | 409 | The only account cannot be removed. |
 | `setup_already_complete` | 409 | The first admin already exists. |
 | `validation_failed` | 422 | Fields are missing or have the wrong type. |
 | `payload_too_large` | 413 | The finished Gmail message is larger than 25 MB. |
