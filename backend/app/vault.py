@@ -7,6 +7,7 @@ import json
 import logging
 import os
 import uuid
+from collections.abc import Iterable, Mapping
 from typing import Any
 
 from cryptography.exceptions import InvalidTag
@@ -168,10 +169,7 @@ def encrypt_secret(integration_id: uuid.UUID, name: str, value: Any) -> None:
 def decrypt_secret(integration_id: uuid.UUID, name: str) -> Any:
     session = get_session_factory()()
     try:
-        row = session.get(IntegrationSecret, (integration_id, name))
-        if row is None:
-            raise VaultError(f"Secret {name} is not stored for this integration")
-        return _decrypt_row(session, row)
+        return read_secret(session, integration_id, name)
     finally:
         session.close()
 
@@ -191,6 +189,28 @@ def delete_secret(integration_id: uuid.UUID, name: str) -> None:
         raise
     finally:
         session.close()
+
+
+def store_secrets(session: Session, integration_id: uuid.UUID, values: Mapping[str, Any]) -> None:
+    """Encrypt secrets of one integration in the transaction of the caller."""
+
+    for name, value in values.items():
+        _store_secret(session, integration_id, name, value)
+
+
+def read_secret(session: Session, integration_id: uuid.UUID, name: str) -> Any:
+    row = session.get(IntegrationSecret, (integration_id, name))
+    if row is None:
+        raise VaultError(f"Secret {name} is not stored for this integration")
+    return _decrypt_row(session, row)
+
+
+def delete_secrets(session: Session, integration_id: uuid.UUID, names: Iterable[str]) -> None:
+    session.execute(
+        delete(IntegrationSecret).where(
+            IntegrationSecret.integration_id == integration_id, IntegrationSecret.name.in_(list(names))
+        )
+    )
 
 
 def store_install_secret(session: Session, name: str, value: Any) -> None:

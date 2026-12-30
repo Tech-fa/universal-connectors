@@ -1,4 +1,4 @@
-"""Delete old finished sync runs and worker jobs once a day."""
+"""Delete old finished sync runs, worker jobs and webhook deliveries once a day."""
 
 from __future__ import annotations
 
@@ -63,7 +63,10 @@ def run_retention_job(_payload: dict[str, Any]) -> dict[str, Any]:
         .group_by(SyncRun.integration_id, SyncRun.job_type)
         .subquery()
     )
+    from app.webhooks.deliver import delete_old_deliveries
+
     with get_session_factory().begin() as session:
+        delete_old_deliveries(session, cutoff)
         runs = session.scalars(
             delete(SyncRun)
             .where(

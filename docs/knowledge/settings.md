@@ -23,7 +23,7 @@ Compose also reads `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, and `APP
 | `CORS_ORIGINS` | empty | Comma-separated browser origins allowed to call the API with credentials. They may also call the [MCP endpoint](mcp.md). Empty means same-origin only. `*` is refused. |
 | `TRUSTED_PROXIES` | empty | Comma-separated proxy IP addresses or CIDR ranges whose forwarded headers are trusted. |
 | `CALL_LOG_RETENTION_DAYS` | `30` | Days to keep [API call log](call-log.md) rows, 1 to 3650. See [`backend/app/call_log/retention.py`](../../backend/app/call_log/retention.py). |
-| `ALLOW_PRIVATE_WEBHOOKS` | `false` | `true` lets the [alert](alerts.md#the-address) webhook use `http` and private addresses, for a chat server on the same network. See [`backend/app/outbound.py`](../../backend/app/outbound.py). |
+| `ALLOW_PRIVATE_WEBHOOKS` | `false` | `true` lets the [alert](alerts.md#the-address) address and [webhooks](webhooks.md#the-address) use `http` and private addresses, for a receiver on the same network. See [`backend/app/outbound.py`](../../backend/app/outbound.py). |
 
 ## Development and tests
 

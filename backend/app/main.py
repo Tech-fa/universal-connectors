@@ -47,6 +47,7 @@ from app.security_headers import security_middleware
 from app.settings import load_settings
 from app.store.management import router as records_management_router
 from app.store.schemas import sync_resource_schemas
+from app.webhooks.routes import router as webhooks_router
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 INDEX_FILE = STATIC_DIR / "index.html"
@@ -124,6 +125,7 @@ api_router.include_router(integrations_router)
 api_router.include_router(records_management_router)
 api_router.include_router(first_run_router)
 api_router.include_router(alerts_router)
+api_router.include_router(webhooks_router)
 
 
 class HealthOut(BaseModel):

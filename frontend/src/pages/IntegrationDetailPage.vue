@@ -8,6 +8,7 @@ import { ApiRequestError, asApiError, fetchAll } from '../api/client'
 import type { SyncRun } from '../api/types'
 import IntegrationApi from './IntegrationApi.vue'
 import IntegrationData from './IntegrationData.vue'
+import IntegrationWebhooks from './IntegrationWebhooks.vue'
 import { statusLook } from '../status'
 import { useConnectorsStore } from '../stores/connectors'
 import { useIntegrationsStore } from '../stores/integrations'
@@ -17,6 +18,7 @@ const TABS = [
   { id: 'runs', label: 'Sync runs' },
   { id: 'data', label: 'Data' },
   { id: 'api', label: 'API' },
+  { id: 'webhooks', label: 'Webhooks' },
 ] as const
 
 type TabId = (typeof TABS)[number]['id']
@@ -28,7 +30,7 @@ const connectors = useConnectorsStore()
 
 const tab = computed<TabId>(() => {
   const value = route.query.tab
-  if (value === 'runs' || value === 'data' || value === 'api') return value
+  if (value === 'runs' || value === 'data' || value === 'api' || value === 'webhooks') return value
   return 'status'
 })
 const actionError = ref<ApiRequestError | null>(null)
@@ -305,6 +307,10 @@ function selectTab(id: TabId) {
         <IntegrationApi :integration-id="integration.id" :connector-slug="integration.connector_slug" />
         <h2>API calls</h2>
         <IntegrationActivity :integration-id="integration.id" kind="calls" :refresh="activityRefresh" />
+      </div>
+
+      <div v-if="tab === 'webhooks'" id="panel-webhooks" role="tabpanel" aria-labelledby="tab-webhooks">
+        <IntegrationWebhooks :integration-id="integration.id" :resources="connectors.current?.resources ?? []" />
       </div>
     </template>
   </section>

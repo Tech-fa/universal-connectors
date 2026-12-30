@@ -73,6 +73,9 @@ with the same filters, until it is `null`.
 **Retries.** Where an operation accepts `Idempotency-Key`, send a new unique value for each piece of
 work, and the same value when you retry it.
 
+**Webhooks.** `POST /api/integrations/{integration_id}/webhooks` tells your address when a stored record is
+added, updated or deleted, so that you need not poll. That operation says how to verify a signature.
+
 **Request ids.** Every response has an `X-Request-Id` header. You may choose the id by sending that
 header with up to 128 letters, digits, `.`, `_`, `:` or `-`.
 
@@ -83,6 +86,8 @@ TAGS = {
     "Connectors": "The connectors of this install, and the form each one needs.",
     "Integrations": "Create, change, test, connect, sync, pause and delete integrations, and read their stored records.",
     "Integration docs": "The API description of one integration, with its id filled in.",
+    "Webhooks": "Signed calls to your address when stored records change. Creating a webhook explains how to"
+    " verify a signature.",
     "Call log": "What was called, by which key, and how it was answered.",
     "People": "See who has an account, invite a person, and remove one. For a signed-in admin only.",
     "API keys": "Create and manage API keys. For a signed-in admin only.",

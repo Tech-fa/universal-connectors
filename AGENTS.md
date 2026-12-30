@@ -20,7 +20,8 @@ How the product behaves is in [docs/knowledge/](docs/knowledge/README.md).
 - `backend/app/endpoint_docs.py` — `endpoint_docs(...)`, the rest of a route's documentation. The kit exposes it.
 - `backend/app/first_run.py` — the first-run checklist: `GET /api/first-run`, `POST /api/first-run/dismiss`, and the one-row `first_run` table.
 - `backend/app/alerts/` — tells an admin when an integration stops working: `incidents.py` follows status changes and delivers through the job queue, `messages.py` has the text, `routes.py` has `/api/alerts`.
-- `backend/app/outbound.py` — `check_url` and `post_json`, the only way to call an address that a person typed in. It refuses private networks.
+- `backend/app/webhooks/` — tells another system when stored records change: `events.py` saves the events in the transaction of the record, `deliver.py` sends them through the job queue, `signing.py` signs them and has the text on how to verify, `routes.py` has `/api/integrations/{id}/webhooks`.
+- `backend/app/outbound.py` — `check_url`, `post_json` and `post_bytes`, the only way to call an address that a person typed in. It refuses private networks.
 - `backend/app/idempotency.py` — `Idempotency-Key` store, the `require_idempotency` dependency, and the daily clean-up of rows older than 24 hours. The kit exposes the dependency as `require_idempotency`.
 - `backend/app/request_id.py` — the outermost middleware. It sets `request.state.request_id` and the `X-Request-Id` response header.
 - `backend/app/logging.py` — JSON logs on stdout, request/integration/job ids, and the secret redaction filter.

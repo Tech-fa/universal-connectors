@@ -117,6 +117,33 @@ export type AlertTest = {
   hint: string | null
 }
 
+export type Webhook = {
+  id: string
+  integration_id: string
+  host: string
+  resource_types: string[]
+  events: string[]
+  enabled: boolean
+  disabled_reason: string | null
+  waiting: number
+  retry_at: string | null
+  created_at: string
+}
+
+export type CreatedWebhook = Webhook & { secret: string }
+
+export type WebhookDelivery = {
+  id: string
+  type: string
+  resource_type: string
+  external_id: string
+  time: string
+  status: 'queued' | 'failed' | 'delivered'
+  attempts: number
+  last_attempt_at: string | null
+  last_error: string | null
+}
+
 export type SyncRun = {
   id: string
   job_type: string

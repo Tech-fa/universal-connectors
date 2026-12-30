@@ -87,6 +87,20 @@ def save_position(position: Any, resource: str | None = None) -> None:
     write_position(context.integration_id, name, position)
 
 
+def begin_full_load() -> None:
+    """Say that this job reads everything again from here on, so webhooks get no event per record.
+
+    A backfill and a full resync are marked already. An incremental job calls this when it falls back
+    to a full load.
+    """
+
+    from app.store.tracking import current_tracker
+
+    tracker = current_tracker()
+    if tracker is not None:
+        tracker.full_load = True
+
+
 def commit_progress(
     position: Any,
     *,

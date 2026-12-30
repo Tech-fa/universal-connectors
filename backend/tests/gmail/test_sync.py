@@ -366,6 +366,58 @@ def test_too_old(api: KeyApi, google: Any) -> None:
     assert position["history_id"] != before["history_id"]
 
 
+def test_new_message_calls_a_webhook(api: KeyApi, google: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    from fakes.webhook_receiver import FakeReceiver
+    from test_webhooks import verify
+
+    from app.settings import reset_settings_cache
+
+    monkeypatch.setenv("ALLOW_PRIVATE_WEBHOOKS", "true")
+    reset_settings_cache()
+    receiver = FakeReceiver()
+    try:
+        now = datetime(2026, 12, 21, 12, 0, tzinfo=timezone.utc)
+        old = make_message("m-old", thread_id="thr-old", subject="Old", labels=["INBOX"], when=now)
+        google.mailbox = [old]
+        google.history_id = "7000"
+        google.history = []
+        headers, integration_id = _connect(api, google, {"backfill": "last_messages", "backfill_count": 10})
+        created = api.anonymous.post(
+            f"/api/integrations/{integration_id}/webhooks",
+            json={"url": receiver.url, "resource_types": ["gmail.message"], "events": ["record.added"]},
+            headers=headers,
+        )
+        assert created.status_code == 201, created.text
+        _wait_backfill(api, integration_id)
+
+        added = make_message("m-new", thread_id="thr-new", subject="New", labels=["INBOX"], when=now)
+        google.mailbox = [old, added]
+        google.history = [{"id": "7001", "messagesAdded": [{"message": _history_message(added)}]}]
+        google.history_id = "7001"
+        _sync_now(api, headers, integration_id)
+        deadline = time.time() + WAIT_SECONDS
+        while not receiver.messages and time.time() < deadline:
+            time.sleep(0.05)
+
+        # The history is too old, so the sync reads the whole mailbox again. That sends nothing.
+        google.mailbox = [old, added, make_message("m-3", thread_id="thr-3", subject="3", labels=["INBOX"], when=now)]
+        google.history = []
+        google.history_too_old = True
+        google.history_id = "8000"
+        _sync_now(api, headers, integration_id)
+        assert {row["external_id"] for row in _records(api, integration_id, "gmail.message")} >= {"m-3"}
+        with psycopg.connect(api.database_url) as connection:
+            events = connection.execute("SELECT external_id FROM webhook_deliveries").fetchall()
+        assert events == [("m-new",)]
+
+        assert [message["external_id"] for message in receiver.messages] == ["m-new"]
+        assert receiver.messages[0]["resource_type"] == "gmail.message"
+        assert "subject" not in str(receiver.messages[0]).lower()
+        verify(created.json()["secret"], *receiver.requests[0])
+    finally:
+        receiver.stop()
+
+
 def test_too_old_keeps_mail_still_in_the_mailbox(api: KeyApi, google: Any) -> None:
     older = datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc)
     newer = datetime(2026, 12, 27, 12, 0, tzinfo=timezone.utc)
