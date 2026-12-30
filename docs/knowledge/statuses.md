@@ -65,6 +65,8 @@ An integration row uses one status. Only `set_status` changes it. Each change wr
 
 After a submit: `connecting` when the connector uses OAuth and has no token, `active` when the test passes, and `error` when it fails. After a successful OAuth callback the connection test runs and the status becomes `active` or `error`. A callback that arrives while the integration is paused leaves it paused. `POST /api/integrations/{id}/pause` moves `active` or `error` to `paused`. `POST /api/integrations/{id}/resume` moves `paused` to `active`. A successful sync run moves `error` back to `active`. A provider rate limit leaves the status as it is and holds the integration's jobs until the provider's retry time. `DELETE /api/integrations/{id}` moves any saved status to `deleting`. From `deleting` the row is removed; it does not move to another status.
 
+A move to `error` or `disconnected`, and the move back to `active`, can send an [alert](alerts.md).
+
 ## Connectors
 
 A connector is either enabled or disabled. A disabled connector is left out of the catalogue. The process logs why it was disabled. See [`backend/app/connectors/registry.py`](../../backend/app/connectors/registry.py).

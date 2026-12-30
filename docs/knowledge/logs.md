@@ -13,3 +13,5 @@ A secret decrypted during a request or a job is remembered until that request or
 The password typed at sign-in or setup is treated the same way for that request. It is stored only as an Argon2 hash. An API key is stored only as a hash and a prefix. The full key is shown once, in the create or rotate response. See [API keys](api-keys.md) and [Who may do what](access.md).
 
 Logs are not sent to another service.
+
+A database error in the log shows the query without its values, so search words and stored data are not in it. The package behind the [MCP endpoint](mcp.md) never logs below `INFO`, because its `DEBUG` lines hold parts of what a caller sent.

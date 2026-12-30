@@ -57,6 +57,32 @@ curl -H "Authorization: Bearer YOUR_API_KEY" \
 
 The answer includes the connected Gmail address. More Gmail routes are in [`backend/app/connectors/gmail/README.md`](backend/app/connectors/gmail/README.md).
 
+## Connect an AI agent
+
+Agents that speak the [Model Context Protocol](https://modelcontextprotocol.io/), such as Claude Code and Cursor, connect to `PUBLIC_URL` plus `/mcp`. Create an API key with **read** for the agent, limited to the integrations it may see.
+
+Claude Code:
+
+```bash
+claude mcp add --transport http universal-connectors http://localhost:8000/mcp \
+  --header "Authorization: Bearer YOUR_API_KEY"
+```
+
+Cursor and other clients with a JSON file (`.cursor/mcp.json` for Cursor):
+
+```json
+{
+  "mcpServers": {
+    "universal-connectors": {
+      "url": "http://localhost:8000/mcp",
+      "headers": { "Authorization": "Bearer YOUR_API_KEY" }
+    }
+  }
+}
+```
+
+The agent can then list integrations, see what they store, search records, and read one. It cannot change anything. See [`docs/knowledge/mcp.md`](docs/knowledge/mcp.md). An agent without MCP reads `/llms.txt` instead.
+
 ## Update
 
 ```bash
@@ -125,7 +151,7 @@ backend/.venv/bin/connectors serve --reload
 cd frontend && npm run dev
 ```
 
-The Vite dev server proxies `/api`, `/docs`, `/redoc`, `/openapi.json`, `/llms.txt`, and `/{connector}-integration/` to FastAPI.
+The Vite dev server proxies `/api`, `/docs`, `/redoc`, `/openapi.json`, `/llms.txt`, `/mcp`, and `/{connector}-integration/` to FastAPI.
 
 ## Tests
 

@@ -1,6 +1,6 @@
 # API call log
 
-Every call to `/api` and to `/{slug}-integration/` leaves one row in the `api_call_log` table, whether it succeeds, is refused, or fails. `GET /api/health` is not logged. Pages of the web app, `/docs`, `/redoc` and `/openapi.json` are not logged. Opening the docs of one integration is logged, because they are under `/{slug}-integration/`. See [`backend/app/call_log/middleware.py`](../../backend/app/call_log/middleware.py) and [`backend/app/call_log/models.py`](../../backend/app/call_log/models.py).
+Every call to `/api`, to `/{slug}-integration/` and to `/mcp` leaves one row in the `api_call_log` table, whether it succeeds, is refused, or fails. `GET /api/health` is not logged. Pages of the web app, `/docs`, `/redoc` and `/openapi.json` are not logged. Opening the docs of one integration is logged, because they are under `/{slug}-integration/`. See [`backend/app/call_log/middleware.py`](../../backend/app/call_log/middleware.py) and [`backend/app/call_log/models.py`](../../backend/app/call_log/models.py).
 
 ## What a row holds
 
@@ -8,9 +8,9 @@ Every call to `/api` and to `/{slug}-integration/` leaves one row in the `api_ca
 | --- | --- |
 | `time` | When the call arrived. |
 | `key_id` | The API key that was sent. Empty for a web session, a missing key, and an unknown key. An expired or revoked key is still named. |
-| `integration_id` | The integration id in the path, or the new id when the call created an integration. Otherwise empty. An id in the path is stored even when no such integration exists. |
-| `method`, `path` | The path has no query string. It is cut after 2048 characters. |
-| `status` | The HTTP status that was sent. |
+| `integration_id` | The integration id in the path, the id in the arguments of an MCP tool, or the new id when the call created an integration. Otherwise empty. An id in the path is stored even when no such integration exists. |
+| `method`, `path` | The path has no query string. It is cut after 2048 characters. A call of an [MCP](mcp.md) tool has the path `/mcp/` plus the name of the tool. |
+| `status` | The HTTP status that was sent. For a call of an MCP tool that failed, the status that belongs to the error code, although MCP sends 200. |
 | `duration_ms` | Milliseconds until the response was complete. |
 | `request_id` | The id sent back in the `X-Request-Id` header. See [Request ids](api-responses.md#request-ids). |
 

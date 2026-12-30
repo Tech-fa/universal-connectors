@@ -23,9 +23,11 @@ If no job is due, it waits a quarter of a second and looks again.
 
 On start, and after a worker error, any job still marked running is put back to queued so it can run again. See `requeue_interrupted_jobs` in [`backend/app/jobs/worker.py`](../../backend/app/jobs/worker.py). Each worker loop also recovers connector runs: a queued or running run whose worker job is gone is given a new job, a failed run with no later try is retried, a rate-limit failure is queued again with the same try number, and after the fifth failure the integration is moved to `error`. A finished run is not executed again. See `recover_connector_runs` in [`backend/app/jobs/connector_jobs.py`](../../backend/app/jobs/connector_jobs.py).
 
-There are five built-in job types, `test`, `call_log.retention`, `idempotency.retention`, `jobs.retention` and `integration.delete`. `test` copies the payload, optionally sleeps, and sets `ran` to true. See [`backend/app/jobs/handlers.py`](../../backend/app/jobs/handlers.py). An unknown type is marked failed.
+There are six built-in job types, `test`, `call_log.retention`, `idempotency.retention`, `jobs.retention`, `integration.delete` and `alerts.deliver`. `test` copies the payload, optionally sleeps, and sets `ran` to true. See [`backend/app/jobs/handlers.py`](../../backend/app/jobs/handlers.py). An unknown type is marked failed.
 
 `integration.delete` finishes a delete that `DELETE /api/integrations/{id}` accepted. It stops any remaining jobs for that integration, calls the connector `on_delete` hook, revokes the OAuth token, and deletes the stored rows. A provider step is tried 3 times. If it still fails, local data is deleted anyway and the log names the failed step. See [`backend/app/integrations/delete.py`](../../backend/app/integrations/delete.py) and [Integrations](integrations.md).
+
+`alerts.deliver` sends one alert or recovery message, and queues the next try when the receiver does not accept it. See [`backend/app/alerts/incidents.py`](../../backend/app/alerts/incidents.py) and [Alerts](alerts.md).
 
 Each enabled connector job is also registered with the worker. See [`backend/app/jobs/connector_jobs.py`](../../backend/app/jobs/connector_jobs.py) and [`backend/app/connectors/registry.py`](../../backend/app/connectors/registry.py).
 

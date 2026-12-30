@@ -41,11 +41,13 @@ The server also returns the Vue page without checking the cookie. The Vue router
 
 ## What needs a session or an API key
 
-Every other `/api` call, and every `/{slug}-integration/` call, needs proof of identity. See [`backend/app/auth/middleware.py`](../../backend/app/auth/middleware.py).
+Every other `/api` call, every `/{slug}-integration/` call, and every `/mcp` call needs proof of identity. See [`backend/app/auth/middleware.py`](../../backend/app/auth/middleware.py).
 
 A caller may send an API key as `Authorization: Bearer` or as `X-API-Key`. `Authorization: Bearer` wins if both are present. A key that was sent decides the request, even when the browser also has a session. API key calls do not need the CSRF header. A missing, unknown, expired, or revoked key is refused with 401. The [error codes](api-responses.md#codes) tell these cases apart. See [`backend/app/auth/api_keys.py`](../../backend/app/auth/api_keys.py) and [`backend/app/auth/errors.py`](../../backend/app/auth/errors.py).
 
 If no key is sent, a `/api` call may use the `uc_session` cookie. A missing or unknown cookie is refused. Writes (`POST`, `PUT`, `PATCH`, `DELETE`) with a session also need the `X-CSRF-Token` header to match the session. A missing or wrong token is refused.
+
+The [MCP endpoint](mcp.md) `/mcp` accepts a key only. Its tools need `read`, and reach to the integration they read.
 
 Connector paths `/{slug}-integration/` accept a key only. A web session does not open them, except the two pages that describe one integration: `GET /{slug}-integration/{id}/openapi.json` and `GET /{slug}-integration/{id}/docs`. A key needs `read` and reach to the integration there, as on its other endpoints. See [API documentation](api-docs.md#the-docs-of-one-integration).
 
@@ -70,4 +72,5 @@ For an API key:
 - API key routes need a signed-in session. A key that calls them is refused with 403. Setup, sign-in, and sign-out also refuse a key.
 - Reading the API call log needs `read` and `integrations: all`.
 - Reading the [first-run checklist](web.md#first-run-checklist) needs `read` and `integrations: all`. Dismissing it needs `manage` and `integrations: all`.
+- Reading the [alert settings](alerts.md) needs `read` and `integrations: all`. Changing them or sending a test needs `manage` and `integrations: all`.
 - Connector paths need `read` for `GET`, `HEAD`, and `OPTIONS`, and `write` for other methods, plus reach to that connector slug. A key limited to ids passes this slug check. After the slug check, the core loads the integration named in the path. An unknown id, a value that is not an integration id, or an id that belongs to another connector, is 404 `integration_not_found`. A key whose scopes do not cover that integration is 403. A draft or connecting integration is 409 `integration_not_ready`. A paused integration is 409 `integration_paused`. A disconnected integration is 409 `integration_disconnected`. An integration being deleted is 409 `integration_deleting`. An integration in `error` stays callable. See [`backend/app/connectors/mount.py`](../../backend/app/connectors/mount.py). The stored-record list and read-one paths under `/{slug}-integration/{id}/records/` use the same checks. See [Stored records](records.md).

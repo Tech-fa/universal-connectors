@@ -214,6 +214,8 @@ def configure_logging(level: str) -> None:
         logger.propagate = True
         if name.startswith("uvicorn"):
             logger.setLevel(numeric)
+    # At DEBUG this package logs parts of what a caller sent.
+    logging.getLogger("mcp").setLevel(max(numeric, logging.INFO))
 
 
 def _json_handler(root: logging.Logger) -> logging.Handler | None:

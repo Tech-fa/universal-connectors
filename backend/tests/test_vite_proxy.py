@@ -12,7 +12,7 @@ VITE_CONFIG = FRONTEND_DIR / "vite.config.ts"
 
 def test_vite_config_lists_proxy_prefixes() -> None:
     config = VITE_CONFIG.read_text(encoding="utf-8")
-    for prefix in ("/api", "/docs", "/redoc", "/openapi.json", "/llms.txt"):
+    for prefix in ("/api", "/docs", "/redoc", "/openapi.json", "/llms.txt", "/mcp"):
         assert prefix in config
     assert "-integration" in config
 
@@ -64,7 +64,7 @@ def test_vite_proxies_api_docs_and_connector_paths() -> None:
 
         # An error body holds the request id, so both calls send the same one.
         headers = {"X-Request-Id": "proxied-and-direct"}
-        for path in ("/api", "/docs", "/llms.txt", "/demo-integration/abc/ping"):
+        for path in ("/api", "/docs", "/llms.txt", "/mcp", "/demo-integration/abc/ping"):
             proxied = httpx.get(f"http://127.0.0.1:{vite_port}{path}", headers=headers, timeout=5.0)
             direct = httpx.get(f"http://127.0.0.1:{backend_port}{path}", headers=headers, timeout=5.0)
             assert proxied.status_code == direct.status_code

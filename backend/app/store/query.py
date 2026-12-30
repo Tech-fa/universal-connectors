@@ -35,6 +35,7 @@ OPERATORS_FOR_TYPE = {
     "datetime": frozenset({"eq", "in", "gt", "gte", "lt", "lte"}),
     "string list": frozenset({"contains"}),
 }
+MAX_EXPONENT = 1000
 TRUE_VALUES = frozenset({"true", "1", "yes"})
 FALSE_VALUES = frozenset({"false", "0", "no"})
 
@@ -370,14 +371,12 @@ def _decode_record_cursor(cursor: str, sort_type: type) -> tuple[Any, uuid.UUID]
             restored, _ = decode_cursor(cursor, sort_type, uuid.UUID)
             return restored, restored_id
         if sort_type is Decimal:
-            return Decimal(str(value)), restored_id
+            return _number(str(value)), restored_id
         if sort_type is bool:
             if not isinstance(value, bool):
                 raise TypeError("expected bool")
             return value, restored_id
-        if not isinstance(value, str):
-            raise TypeError("expected text")
-        return value, restored_id
+        return decode_cursor(cursor, str, uuid.UUID)
     except (ValueError, TypeError, OverflowError, RecursionError, InvalidOperation) as exc:
         raise ApiError("invalid_cursor") from exc
 
@@ -430,12 +429,19 @@ def _coerce(raw: str, field_type: str, path: str) -> Any:
         if field_type == "string":
             return raw
         if field_type == "number":
-            return Decimal(raw)
+            return _number(raw)
         if field_type == "boolean":
             return _parse_bool(raw, path)
         return _parse_datetime(raw, path)
     except (InvalidOperation, ValueError) as exc:
         raise ApiError("invalid_request", f"{path} is not a valid {field_type}.") from exc
+
+
+def _number(raw: str) -> Decimal:
+    number = Decimal(raw)
+    if number.is_finite() and abs(number.adjusted()) > MAX_EXPONENT:  # Postgres refuses such numbers
+        raise ValueError("number out of range")
+    return number
 
 
 def _parse_bool(raw: str, name: str) -> bool:
@@ -450,11 +456,11 @@ def _parse_bool(raw: str, name: str) -> bool:
 def _parse_datetime(raw: str, name: str) -> datetime:
     try:
         moment = datetime.fromisoformat(raw.replace("Z", "+00:00"))
-    except ValueError as exc:
+        if moment.tzinfo is not None:
+            return moment.astimezone(timezone.utc)
+    except (ValueError, OverflowError) as exc:  # the first and last day have no UTC time in some zones
         raise ApiError("invalid_request", f"{name} must be an ISO-8601 time.") from exc
-    if moment.tzinfo is None:
-        raise ApiError("invalid_request", f"{name} must include a time zone.")
-    return moment.astimezone(timezone.utc)
+    raise ApiError("invalid_request", f"{name} must include a time zone.")
 
 
 def _read_path(data: dict[str, Any], path: str) -> Any:
