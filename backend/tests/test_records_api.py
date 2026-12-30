@@ -151,7 +151,7 @@ def test_filters(api: KeyApi) -> None:
             "labels": ["inbox"],
         },
     )
-    for sort in ("size", "-size"):
+    for sort in ("size", "-size", "id", "-id"):
         seen: list[str] = []
         cursor = None
         for _ in range(10):

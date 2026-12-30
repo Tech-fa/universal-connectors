@@ -65,9 +65,9 @@ If an error `message`, `hint` or `details` contains a secret that this request d
 | `setup_already_complete` | 409 | The first admin already exists. |
 | `validation_failed` | 422 | Fields are missing or have the wrong type. |
 | `payload_too_large` | 413 | The finished Gmail message is larger than 25 MB. |
-| `rate_limited` | 429 | Too many calls, such as failed sign-ins or a Gmail quota error after retries. The answer includes `Retry-After`. |
+| `rate_limited` | 429 | Too many calls, such as failed sign-ins or a Gmail or Google Calendar quota error after retries. The answer includes `Retry-After`. |
 | `internal_error` | 500 | The server failed. |
-| `service_unavailable` | 503 | The service is not ready, such as when the web app was not built. |
+| `service_unavailable` | 503 | The service is not ready, such as when the web app was not built, or a provider did not answer. |
 
 When a connector raises a plain HTTP error, the status stays as the connector set it, and the code is the general one for that status. Another 4xx status gets `invalid_request`, and another 5xx status gets `internal_error`.
 
@@ -105,3 +105,5 @@ A cursor marks the last item that was sent. Items added or removed between two c
 | `GET /gmail-integration/{id}/labels` | Stored labels, `updated_at` then `id`, newest first. |
 | `GET /gmail-integration/{id}/search` | Live Gmail search results, in the order Gmail returns. `cursor` is Gmail's page token. |
 | `GET /gmail-integration/{id}/drafts` | Live Gmail drafts, in the order Gmail returns. `cursor` is Gmail's page token. |
+| `GET /google-calendar-integration/{id}/calendars` | Stored calendars, by name. |
+| `GET /google-calendar-integration/{id}/events` | Stored events, `start` then `id`, earliest first. |
