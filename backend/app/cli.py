@@ -32,7 +32,7 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers.add_parser("migrate", help="Apply pending database migrations")
     subparsers.add_parser(
         "rotate-keys",
-        help="Re-encrypt every integration data key with the first MASTER_KEYS value",
+        help="Re-encrypt every data key with the first MASTER_KEYS value",
     )
     reset = subparsers.add_parser(
         "reset-password", help="Set a new password for a person who cannot sign in, and end their sessions"

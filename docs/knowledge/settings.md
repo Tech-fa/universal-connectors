@@ -10,7 +10,7 @@ Compose also reads `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, and `APP
 | --- | --- |
 | `DATABASE_URL` | Postgres URL. Schemes `postgres`, `postgresql`, and `postgresql+…` are accepted. See [`backend/app/settings.py`](../../backend/app/settings.py) and [`backend/app/db.py`](../../backend/app/db.py). |
 | `MASTER_KEYS` | One or more comma-separated standard-base64 keys. Each key must decode to 32 bytes. The first key encrypts. Every listed key can decrypt. The process refuses to start without a valid value. `connectors rotate-keys` re-wraps every integration data key with the first key so an old key can be removed. See [`backend/app/settings.py`](../../backend/app/settings.py), [`backend/app/vault.py`](../../backend/app/vault.py), and [`backend/app/cli.py`](../../backend/app/cli.py). |
-| `PUBLIC_URL` | Absolute `http` or `https` URL of this install. Used for the Secure cookie flag, HSTS, the OAuth HTTPS check, the OAuth redirect address `PUBLIC_URL` + `/api/oauth/callback`, the base URL in the [agent guide](api-docs.md#agent-guide), and the first step of the [first-run checklist](web.md#first-run-checklist). See [`backend/app/settings.py`](../../backend/app/settings.py), [`backend/app/auth/service.py`](../../backend/app/auth/service.py), [`backend/app/security_headers.py`](../../backend/app/security_headers.py), [`backend/app/oauth.py`](../../backend/app/oauth.py), and [`backend/app/agent_guide.py`](../../backend/app/agent_guide.py). |
+| `PUBLIC_URL` | Absolute `http` or `https` URL of this install. Used for the Secure cookie flag, HSTS, the OAuth HTTPS check, the OAuth redirect address `PUBLIC_URL` + `/api/oauth/callback`, the base URL in the [agent guide](api-docs.md#agent-guide), the origin whose pages may call the [MCP endpoint](mcp.md), and the first step of the [first-run checklist](web.md#first-run-checklist). See [`backend/app/settings.py`](../../backend/app/settings.py), [`backend/app/auth/service.py`](../../backend/app/auth/service.py), [`backend/app/security_headers.py`](../../backend/app/security_headers.py), [`backend/app/oauth.py`](../../backend/app/oauth.py), and [`backend/app/agent_guide.py`](../../backend/app/agent_guide.py). |
 
 ## Optional
 
@@ -20,9 +20,10 @@ Compose also reads `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, and `APP
 | `ADMIN_PASSWORD` | empty | Password for that first admin. |
 | `PORT` | `8000` | Listen port, 1 to 65535. `--port` on `connectors serve` overrides it. See [`backend/app/cli.py`](../../backend/app/cli.py). |
 | `LOG_LEVEL` | `INFO` | One of `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL`. Logs are JSON lines on stdout. See [Logs](logs.md). |
-| `CORS_ORIGINS` | empty | Comma-separated browser origins allowed to call the API with credentials. Empty means same-origin only. `*` is refused. |
+| `CORS_ORIGINS` | empty | Comma-separated browser origins allowed to call the API with credentials. They may also call the [MCP endpoint](mcp.md). Empty means same-origin only. `*` is refused. |
 | `TRUSTED_PROXIES` | empty | Comma-separated proxy IP addresses or CIDR ranges whose forwarded headers are trusted. |
 | `CALL_LOG_RETENTION_DAYS` | `30` | Days to keep [API call log](call-log.md) rows, 1 to 3650. See [`backend/app/call_log/retention.py`](../../backend/app/call_log/retention.py). |
+| `ALLOW_PRIVATE_WEBHOOKS` | `false` | `true` lets the [alert](alerts.md#the-address) webhook use `http` and private addresses, for a chat server on the same network. See [`backend/app/outbound.py`](../../backend/app/outbound.py). |
 
 ## Development and tests
 

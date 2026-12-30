@@ -16,6 +16,8 @@ from app.errors import ApiError, error_response
 INTEGRATION_PATH = re.compile(r"^/[^/]+-integration(?:/|$)")
 # The docs of one integration. A browser opens them, so they also accept the web session.
 INTEGRATION_DOCS_PATH = re.compile(r"/[^/]+-integration/[^/]+/(?:openapi\.json|docs)")
+# The MCP endpoint. An agent sends its key; a web session does not open it.
+MCP_PATH = "/mcp"
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 PUBLIC_API = {
     ("GET", "/api/health"),
@@ -58,8 +60,8 @@ def _normalized_path(path: str) -> str:
 
 async def auth_middleware(request: Request, call_next: RequestResponseEndpoint) -> Response:
     path = _normalized_path(request.url.path)
-    is_connector_path = INTEGRATION_PATH.match(path) is not None
-    if not is_connector_path and not path.startswith("/api"):
+    takes_key_only = path == MCP_PATH or INTEGRATION_PATH.match(path) is not None
+    if not takes_key_only and not path.startswith("/api"):
         return await call_next(request)
 
     # A key that was sent decides the request, even when the browser also has a session.
@@ -89,10 +91,11 @@ async def auth_middleware(request: Request, call_next: RequestResponseEndpoint) 
         request.state.api_key_id = request.state.api_key.id
         return await call_next(request)
 
-    # The web session is for the management API and the docs of an integration. Connector endpoints need a key.
+    # The web session is for the management API and the docs of an integration. Connector endpoints and MCP
+    # need a key.
     # The scope has the path that the router matches.
     is_docs = request.method == "GET" and is_integration_docs_path(request.scope["path"])
-    auth_session = load_session(request) if is_docs or not is_connector_path else None
+    auth_session = load_session(request) if is_docs or not takes_key_only else None
     if auth_session is None:
         return error_response(request, invalid_api_key())
 

@@ -19,8 +19,9 @@ The server returns `index.html` for these addresses. Sign-in, joining with an in
 | `/people` | People: who has an account, open invites, invite and remove. |
 | `/account` | Your account: change your password. It opens from your email at the top. |
 | `/activity` | Activity log. |
+| `/alerts` | [Alerts](alerts.md): the webhook address, a test, and how the latest message went. |
 
-The signed-in menu has Dashboard, Connectors, API keys, People and Activity. Integrations are opened from the dashboard or the catalogue.
+The signed-in menu has Dashboard, Connectors, API keys, People, Activity and Alerts. Integrations are opened from the dashboard or the catalogue.
 
 Every page shows a loading message, an empty message, or the API error `message` and `hint`. Status text and colour come from [`frontend/src/status.ts`](../../frontend/src/status.ts). The layout works at 390px wide: the menu opens from a Menu button. Controls are buttons, links and fields, so they work with the keyboard.
 

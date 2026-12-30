@@ -50,7 +50,7 @@ class ResourceOut(BaseModel):
     filterable_fields: list[FilterableFieldOut] = Field(description="The fields that the record list can filter by.")
 
 
-def _integration_connector(integration_id: UUID) -> tuple[Integration, LoadedConnector]:
+def integration_and_connector(integration_id: UUID) -> tuple[Integration, LoadedConnector]:
     integration = get_integration(integration_id)
     connector = get_enabled(integration.connector_slug)
     if connector is None:
@@ -106,7 +106,7 @@ def list_integration_resources(integration_id: IntegrationId, page: PageParams) 
     """Return this integration's resource types, with live record counts and declared fields."""
 
     set_integration_id(str(integration_id))
-    _integration, connector = _integration_connector(integration_id)
+    _integration, connector = integration_and_connector(integration_id)
     return paginate_items(
         connector.resource_types,
         page,
@@ -147,7 +147,7 @@ def list_integration_records(
     """List stored records of one resource. Filters, search, and paging match the connector path."""
 
     set_integration_id(str(integration_id))
-    integration, _connector = _integration_connector(integration_id)
+    integration, _connector = integration_and_connector(integration_id)
     declared = resource_for(integration.connector_slug, resource)
     query = parse_record_query(request.query_params, declared)
     return list_records(
@@ -183,5 +183,5 @@ def read_integration_record(
     """Return one stored record."""
 
     set_integration_id(str(integration_id))
-    integration, _connector = _integration_connector(integration_id)
+    integration, _connector = integration_and_connector(integration_id)
     return get_record(integration.id, integration.connector_slug, resource, external_id)

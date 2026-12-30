@@ -1,7 +1,7 @@
 """invites and session expiry
 
-Revision ID: 0017_people
-Revises: 0016_first_run
+Revision ID: 0018_people
+Revises: 0017_alerts
 Create Date: 2026-12-29 00:00:00.000000
 
 """
@@ -11,8 +11,8 @@ from typing import Sequence, Union
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0017_people"
-down_revision: Union[str, Sequence[str], None] = "0016_first_run"
+revision: str = "0018_people"
+down_revision: Union[str, Sequence[str], None] = "0017_alerts"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

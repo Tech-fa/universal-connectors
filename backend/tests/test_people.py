@@ -519,7 +519,7 @@ def test_upgrade_keeps_people_signed_in(postgres_database: str, monkeypatch: pyt
     reset_settings_cache()
     reset_database(postgres_database)
     config = alembic_config(postgres_database)
-    command.upgrade(config, "0016_first_run")
+    command.upgrade(config, "0017_alerts")
     with psycopg.connect(postgres_database) as connection:
         connection.execute(
             "INSERT INTO users (id, email, password_hash, is_admin, created_at)"
@@ -529,9 +529,9 @@ def test_upgrade_keeps_people_signed_in(postgres_database: str, monkeypatch: pyt
             "INSERT INTO sessions (id, user_id, token, csrf_token, created_at) VALUES"
             " (gen_random_uuid(), '2f6b1f0e-3c1d-4b6a-9d53-0a1b2c3d4e5f', 't', 'c', now() - interval '1 year')"
         )
-    command.upgrade(config, "0017_people")
+    command.upgrade(config, "0018_people")
     with psycopg.connect(postgres_database) as connection:
         row = connection.execute("SELECT expires_at - now() FROM sessions").fetchone()
     assert row is not None and timedelta(days=6, hours=23) < row[0] <= timedelta(days=7)
-    command.downgrade(config, "0016_first_run")
+    command.downgrade(config, "0017_alerts")
     reset_settings_cache()

@@ -13,9 +13,11 @@ from typing import Any
 from fastapi import FastAPI
 from starlette.responses import PlainTextResponse
 
+from app.auth.middleware import MCP_PATH
 from app.connectors.base import Workflow
 from app.connectors.registry import LoadedConnector, enabled_connectors
 from app.errors import ERROR_CODES
+from app.mcp_server.tools import TOOLS
 from app.settings import load_settings
 
 MARKDOWN = "text/markdown; charset=utf-8"
@@ -47,6 +49,7 @@ def render_guide(app: FastAPI, *, full: bool) -> str:
         _title(full, public_url),
         _authentication(full),
         _concepts(full),
+        _mcp(public_url, full),
         _finding_ids(connectors, full),
         _catalogue(document, full),
         _workflows(connectors, by_id, full),
@@ -119,6 +122,29 @@ def _authentication(full: bool) -> str:
             "Each operation in `/openapi.json` says whether it is public, needs a session, or needs a key,"
             " and which permission and reach that key must have."
         )
+    return "\n".join(lines) + "\n"
+
+
+def _mcp(public_url: str, full: bool) -> str:
+    lines = [
+        "## MCP\n",
+        f"An agent that speaks the Model Context Protocol can connect to `{public_url}{MCP_PATH}`"
+        " (Streamable HTTP) and use these read tools instead of the HTTP calls below. It sends the same API key,"
+        " which needs `read`. A web session does not open it.\n",
+        *(f"- `{tool.name}`: {tool.description if full else tool.title + '.'}" for tool in TOOLS.values()),
+    ]
+    if full:
+        lines += [
+            "",
+            "For example, with Claude Code:\n",
+            "```bash",
+            f"claude mcp add --transport http universal-connectors {public_url}{MCP_PATH}"
+            ' --header "Authorization: Bearer YOUR_API_KEY"',
+            "```",
+            "",
+            "A refused call is a tool result with `isError` and the same error object as the HTTP API. There are no"
+            " tools that write: use the HTTP API for that.",
+        ]
     return "\n".join(lines) + "\n"
 
 

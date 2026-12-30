@@ -49,15 +49,21 @@ def set_status(
     if not reason.strip():
         raise ApiError("invalid_request", "A status change needs a reason.", hint="Send a reason.")
 
+    # Imported here, because the alerts read the integration models of this package.
+    from app.alerts.incidents import note_reason, note_status
+
     now = datetime.now(timezone.utc)
     with get_session_factory().begin() as session:
-        integration = session.get(Integration, integration_id)
+        # Locked, so two changes at the same time cannot both start from the old status. The weaker lock
+        # does not wait for rows that are being added to the integration.
+        integration = session.get(Integration, integration_id, with_for_update={"key_share": True})
         if integration is None:
             raise ApiError("integration_not_found")
         old_status = integration.status or None
         if old_status == "":
             old_status = None
         if old_status == new_status:
+            note_reason(session, integration.id, new_status, reason=reason, fix_hint=fix_hint)
             session.refresh(integration)
             session.expunge(integration)
             return integration
@@ -84,6 +90,7 @@ def set_status(
                 changed_at=now,
             )
         )
+        note_status(session, integration.id, new_status, reason=reason, fix_hint=fix_hint, now=now)
         session.flush()
         session.refresh(integration)
         session.expunge(integration)
