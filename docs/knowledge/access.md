@@ -41,11 +41,13 @@ The server also returns the Vue page without checking the cookie. The Vue router
 
 ## What needs a session or an API key
 
-Every other `/api` call, and every `/{slug}-integration/` call, needs proof of identity. See [`backend/app/auth/middleware.py`](../../backend/app/auth/middleware.py).
+Every other `/api` call, every `/{slug}-integration/` call, and every `/mcp` call needs proof of identity. See [`backend/app/auth/middleware.py`](../../backend/app/auth/middleware.py).
 
 A caller may send an API key as `Authorization: Bearer` or as `X-API-Key`. `Authorization: Bearer` wins if both are present. A key that was sent decides the request, even when the browser also has a session. API key calls do not need the CSRF header. A missing, unknown, expired, or revoked key is refused with 401. The [error codes](api-responses.md#codes) tell these cases apart. See [`backend/app/auth/api_keys.py`](../../backend/app/auth/api_keys.py) and [`backend/app/auth/errors.py`](../../backend/app/auth/errors.py).
 
 If no key is sent, a `/api` call may use the `uc_session` cookie. A missing or unknown cookie is refused. Writes (`POST`, `PUT`, `PATCH`, `DELETE`) with a session also need the `X-CSRF-Token` header to match the session. A missing or wrong token is refused.
+
+The [MCP endpoint](mcp.md) `/mcp` accepts a key only. Its tools need `read`, and reach to the integration they read.
 
 Connector paths `/{slug}-integration/` accept a key only. A web session does not open them, except the two pages that describe one integration: `GET /{slug}-integration/{id}/openapi.json` and `GET /{slug}-integration/{id}/docs`. A key needs `read` and reach to the integration there, as on its other endpoints. See [API documentation](api-docs.md#the-docs-of-one-integration).
 

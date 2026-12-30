@@ -54,6 +54,7 @@ def configure_engine(database_url: str | None = None) -> Engine:
     _engine = create_engine(
         url,
         pool_pre_ping=True,
+        hide_parameters=True,  # an error in the log must not show search words or stored data
         connect_args={"connect_timeout": 3},
     )
     _session_factory = sessionmaker(_engine, expire_on_commit=False)

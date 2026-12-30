@@ -13,7 +13,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.api_keys.service import KEY_IN_TEXT
-from app.auth.middleware import INTEGRATION_PATH
+from app.auth.middleware import INTEGRATION_PATH, MCP_PATH
 from app.call_log.models import MAX_METHOD_LENGTH, ApiCall
 from app.db import get_session_factory
 
@@ -31,7 +31,9 @@ logger = logging.getLogger(__name__)
 def is_logged(method: str, path: str) -> bool:
     if method == "GET" and path.rstrip("/") == "/api/health":
         return False
-    return path == "/api" or path.startswith("/api/") or INTEGRATION_PATH.match(path) is not None
+    if path == "/api" or path.startswith("/api/") or path.rstrip("/") == MCP_PATH:
+        return True
+    return INTEGRATION_PATH.match(path) is not None
 
 
 def _loggable_path(path: str) -> str:
@@ -91,8 +93,9 @@ class CallLogMiddleware:
                 key_id=state.get("api_key_id"),
                 integration_id=_integration_id(path, state),
                 method=scope["method"][:MAX_METHOD_LENGTH],
-                path=_loggable_path(path),
-                status=status,
+                # An MCP tool call has the same path and status as any other, so it says what to log.
+                path=_loggable_path(state.get("logged_path", path)),
+                status=state.get("logged_status", status),
                 duration_ms=round((time.perf_counter() - started) * 1000),
                 request_id=state["request_id"],
             )

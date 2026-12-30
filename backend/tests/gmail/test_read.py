@@ -16,6 +16,7 @@ import pytest
 import uvicorn
 from fastapi.testclient import TestClient
 from key_auth import KeyApi, bearer
+from mcp_client import call as mcp_call
 
 from conftest import admin_environ, free_port, reset_database, wait_for_http
 from gmail.test_backfill import make_message
@@ -398,3 +399,25 @@ def test_missing_attachment(api: KeyApi, google: Any) -> None:
 
     assert response.status_code == 404, response.text
     assert response.json()["error"]["code"] == "not_found"
+
+
+def test_mcp_client_finds_a_message(api: KeyApi, google: Any) -> None:
+    integration_id = _synced(
+        api,
+        google,
+        [
+            make_message("m-1", subject="Lunch", body="See you at noon", unread=True),
+            make_message("m-2", subject="Invoice 42", body="Please pay", sender="bills@example.com"),
+        ],
+    )
+    key = api.create_key()
+    [integration] = mcp_call(api, key, "list_integrations")["items"]
+    assert (integration["id"], integration["connector_slug"]) == (integration_id, "gmail")
+
+    query = {"integration_id": integration_id, "resource_type": "gmail.message"}
+    found = mcp_call(api, key, "query_records", **query, q="invoice", fields=["subject", "from"])
+    assert [item["external_id"] for item in found["items"]] == ["m-2"]
+    unread = mcp_call(api, key, "query_records", **query, filters=[{"field": "isUnread", "value": True}])
+    assert [item["external_id"] for item in unread["items"]] == ["m-1"]
+    message = mcp_call(api, key, "read_record", **query, external_id="m-2")
+    assert message["data"]["subject"] == "Invoice 42"

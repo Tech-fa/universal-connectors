@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import base64
+import json
 import uuid
 from collections.abc import Iterator
 from datetime import datetime, timedelta, timezone
@@ -248,6 +250,28 @@ def test_string_list_eq_and_sort_are_refused(api: KeyApi) -> None:
         response = _list(api, integration_id, key, **params)
         assert response.status_code == 400, (params, response.text)
         assert response.json()["error"]["code"] == "invalid_request", (params, response.text)
+
+
+def test_values_postgres_cannot_hold_are_refused(api: KeyApi) -> None:
+    integration_id = api.create_integration("demo")
+    _seed_messages(integration_id)
+    key = api.create_key("all", ("read",))
+
+    def cursor(value: str) -> str:
+        pair = json.dumps([value, str(uuid.uuid4())])
+        return base64.urlsafe_b64encode(pair.encode()).decode().rstrip("=")
+
+    for params, code in (
+        ({"size": "1e200000"}, "invalid_request"),
+        ({"size": "1e-200000"}, "invalid_request"),
+        ({"sent_at[gt]": "0001-01-01T00:00:00+23:00"}, "invalid_request"),
+        ({"changed_since": "9999-12-31T23:59:59-23:00"}, "invalid_request"),
+        ({"sort": "subject", "cursor": cursor("a\x00")}, "invalid_cursor"),
+        ({"sort": "subject", "cursor": cursor("\ud800")}, "invalid_cursor"),
+        ({"sort": "size", "cursor": cursor("1e200000")}, "invalid_cursor"),
+    ):
+        response = _list(api, integration_id, key, **params)
+        assert (response.status_code, response.json()["error"]["code"]) == (400, code), params
 
 
 def test_read_one_record_whose_id_contains_a_slash(api: KeyApi) -> None:

@@ -239,18 +239,21 @@ def current_request_id(request: Request) -> str:
     return request_id
 
 
-def error_response(request: Request, exc: ApiError, *, status_code: int | None = None) -> JSONResponse:
-    request_id = current_request_id(request)
+def error_body(request: Request, exc: ApiError) -> dict[str, Any]:
     error = {
         "code": exc.code,
         "message": redact_value(exc.message, headers=False),
         "hint": redact_value(exc.hint, headers=False),
         "details": redact_value(exc.details, headers=False),
-        "request_id": request_id,
+        "request_id": current_request_id(request),
     }
+    return {"error": error}
+
+
+def error_response(request: Request, exc: ApiError, *, status_code: int | None = None) -> JSONResponse:
     # The middleware sets the header too, but the answer to an unhandled exception does not pass it.
-    headers = {**(exc.headers or {}), REQUEST_ID_HEADER: request_id}
-    return JSONResponse({"error": error}, status_code=status_code or exc.status_code, headers=headers)
+    headers = {**(exc.headers or {}), REQUEST_ID_HEADER: current_request_id(request)}
+    return JSONResponse(error_body(request, exc), status_code=status_code or exc.status_code, headers=headers)
 
 
 async def _handle_api_error(request: Request, exc: ApiError) -> Response:
