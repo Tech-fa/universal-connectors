@@ -84,6 +84,7 @@ TAGS = {
     "Integrations": "Create, change, test, connect, sync, pause and delete integrations, and read their stored records.",
     "Integration docs": "The API description of one integration, with its id filled in.",
     "Call log": "What was called, by which key, and how it was answered.",
+    "People": "See who has an account, invite a person, and remove one. For a signed-in admin only.",
     "API keys": "Create and manage API keys. For a signed-in admin only.",
     "Sign-in": "Setup, sign-in and sign-out of the web app. API keys cannot use these calls.",
     "System": "Health, the first-run checklist, and the address a provider sends the browser back to.",

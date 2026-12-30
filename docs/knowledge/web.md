@@ -2,22 +2,25 @@
 
 A signed-in person uses the Vue app to see integrations, start a connector, manage API keys, and read the activity log. Vue Router uses history mode, so a reload of an address opens the same page. Pinia holds session, connector, integration and API key state. See [`frontend/src/router/index.ts`](../../frontend/src/router/index.ts), [`frontend/src/layouts/AppLayout.vue`](../../frontend/src/layouts/AppLayout.vue), and [`frontend/src/main.ts`](../../frontend/src/main.ts).
 
-The server returns `index.html` for these addresses. Sign-in and first-run setup sit outside the signed-in layout. See [Who may do what](access.md).
+The server returns `index.html` for these addresses. Sign-in, joining with an invite, and first-run setup sit outside the signed-in layout. See [Who may do what](access.md).
 
 ## Pages
 
 | Address | Page |
 | --- | --- |
 | `/sign-in` | Sign in. |
+| `/invite` | Join with an invite link: choose a password. |
 | `/` | Dashboard: the first-run checklist on a new install, integration counts by status, recent errors and warnings with the reason and the fix hint, and a list of integrations. |
 | `/connectors` | Catalogue of enabled connectors, each with a Start button. |
 | `/connectors/{slug}/start` | Start an integration. The form is drawn from the connector schema. |
 | `/integrations/{id}` | One integration: status and status history, sync runs with counts, errors and hints, stored data, API examples, and API calls made to it. |
 | `/integrations/{id}/edit` | Edit an integration. The same schema form is used, with saved secrets shown as set. |
 | `/keys` | API keys: create, list, revoke and rotate. A new key is shown once. |
+| `/people` | People: who has an account, open invites, invite and remove. |
+| `/account` | Your account: change your password. It opens from your email at the top. |
 | `/activity` | Activity log. |
 
-The signed-in menu has Dashboard, Connectors, API keys and Activity. Integrations are opened from the dashboard or the catalogue.
+The signed-in menu has Dashboard, Connectors, API keys, People and Activity. Integrations are opened from the dashboard or the catalogue.
 
 Every page shows a loading message, an empty message, or the API error `message` and `hint`. Status text and colour come from [`frontend/src/status.ts`](../../frontend/src/status.ts). The layout works at 390px wide: the menu opens from a Menu button. Controls are buttons, links and fields, so they work with the keyboard.
 
@@ -29,7 +32,7 @@ The dashboard of a new install starts with four steps. Each one ticks itself off
 | --- | --- | --- |
 | Set the public address | The host of `PUBLIC_URL` is not `localhost`, `127.0.0.1` or `::1`. | The [settings page](settings.md#required-to-start) on GitHub, because `PUBLIC_URL` is set outside the app. |
 | Connect the first integration | An integration is or was `active`. Pausing it or a later error does not undo the step. Deleting the only integration does. | Connectors |
-| Make the first API key | An API key was made, also when it is revoked by now. | API keys |
+| Make the first API key | An API key was made, also when it is revoked by now. Removing the person who made the only key undoes the step. | API keys |
 | Make the first call | The [call log](call-log.md) has a call made with an API key and answered with a 2xx status. Any call counts. | The API tab of the integration, or Connectors when no integration is active |
 
 The last step shows a curl command with Copy when an integration is active and a key exists. The command is for the oldest active integration. It comes from that [integration's OpenAPI document](api-docs.md#the-docs-of-one-integration), so it has the public address and the integration id, with `YOUR_API_KEY` in place of the key. It lists stored records when the connector has any.

@@ -19,6 +19,7 @@ from app.api_keys.service import (
     serialize_key,
 )
 from app.auth.scopes import check_permission, current_user_id, require_all_integrations
+from app.auth.service import hold_user
 from app.db import get_session_factory
 from app.endpoint_docs import endpoint_docs
 from app.idempotency import refuse_idempotency_key, require_idempotency
@@ -154,6 +155,7 @@ def create_key(body: CreateKeyRequest, request: Request) -> dict[str, Any]:
     db = get_session_factory()()
     try:
         _check_grant(request, normalize_scopes(body.scopes)["permissions"])
+        hold_user(db, current_user_id(request))
         api_key, full_key = create_api_key(
             db,
             user_id=current_user_id(request),
@@ -237,6 +239,7 @@ def rotate_key(key_id: KeyId, body: RotateKeyRequest, request: Request) -> dict[
     db = get_session_factory()()
     try:
         user_id = current_user_id(request)
+        hold_user(db, user_id)
         _check_grant(request, get_api_key(db, user_id, key_id).scopes["permissions"])
         _old_key, new_key, full_key = rotate_api_key(
             db, user_id, key_id, body.grace_days

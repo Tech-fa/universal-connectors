@@ -111,7 +111,8 @@ def _authentication(full: bool) -> str:
         "Connector paths `/{slug}-integration/` accept a key only. A web session does not open them.",
         "An admin creates API keys in the web app. Those routes refuse an API key.",
         "Public calls, with no key and no session: `GET /api/health`, `GET /api/auth/session`,"
-        " `POST /api/auth/sign-in`, `POST /api/auth/setup`, and `GET /api/oauth/callback`.",
+        " `POST /api/auth/sign-in`, `POST /api/auth/setup`,"
+        " `POST /api/auth/invite`, `POST /api/auth/accept-invite`, and `GET /api/oauth/callback`.",
     ]
     if full:
         lines.append(

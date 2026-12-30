@@ -55,6 +55,16 @@ curl -H "Authorization: Bearer YOUR_API_KEY" \
 
 The answer includes the connected Gmail address. More Gmail routes are in [`backend/app/connectors/gmail/README.md`](backend/app/connectors/gmail/README.md).
 
+## Add people
+
+Open **People** in the menu, enter an email, and send the person the link. It works once, for 7 days. Everyone is an admin. See [Who may do what](docs/knowledge/access.md#adding-a-person).
+
+A person who lost their password gets a new one with:
+
+```bash
+docker compose exec app connectors reset-password admin@example.com
+```
+
 ## Update
 
 ```bash

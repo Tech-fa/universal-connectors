@@ -9,7 +9,7 @@ How the product behaves is in [docs/knowledge/](docs/knowledge/README.md).
 - `backend/` — Python 3.12+, FastAPI, Pydantic v2. Package `app`. Console script `connectors`.
 - `backend/app/main.py` — FastAPI app. Management API under `/api`. Docs at `/docs`, `/redoc`, `/openapi.json`. Agent guides at `/llms.txt` and `/docs/agents.md`. Connector paths match `/{slug}-integration/`.
 - `backend/app/static/` — production Vue build output. `npm run build` writes here.
-- `backend/app/cli.py` — `connectors serve` (default port 8000), `connectors migrate`, and `connectors rotate-keys`.
+- `backend/app/cli.py` — `connectors serve` (default port 8000), `connectors migrate`, `connectors rotate-keys`, and `connectors reset-password`.
 - `backend/app/vault.py` — envelope encryption for integration secrets. The kit exposes it as `vault`.
 - `backend/app/db.py` — SQLAlchemy 2 engine and session bound to `DATABASE_URL`.
 - `backend/app/errors.py` — `ApiError`, the documented error-code list `ERROR_CODES`, and the handlers that give every error one JSON shape.
@@ -24,6 +24,7 @@ How the product behaves is in [docs/knowledge/](docs/knowledge/README.md).
 - `backend/app/pagination.py` — `PageParams`, `paginate` (database query) and `paginate_items` (list in memory) for every list endpoint.
 - `backend/app/settings.py` — settings from the process environment and `.env`. Process environment wins.
 - `backend/app/auth/` — first-admin setup, sign-in, sessions, CSRF, sign-in rate limit, API key authentication (`api_keys.py`), and scopes (`scopes.py`). `middleware.py` authenticates every `/api` and `/{slug}-integration` request by API key or, for `/api` only, by web session. Every new route must also declare its scope with a dependency from `scopes.py`: `require_permission`, `require_integration`, `require_all_integrations` or `require_connector`.
+- `backend/app/people/` — invites, the list of people, and removing a person. Joining with an invite and changing a password are in `auth/routes.py`.
 - `backend/app/api_keys/` — create, list, revoke, and rotate API keys.
 - `backend/app/call_log/` — `api_call_log` table, the middleware that records each API call, the daily retention job, and `GET /api/call-log`.
 - `backend/app/security_headers.py` — security headers, CORS, trusted proxies, and the OAuth-callback HTTPS check.
@@ -91,7 +92,7 @@ The project suite starts `postgres:16` with Docker. To run the database tests wi
 - Every `/api` or `/{slug}-integration` route passes `endpoint_docs(...)` to its decorator, and every parameter, body field and response field has a `description` and `examples`. `backend/tests/test_openapi_quality.py` names what is missing.
 - Raise `ApiError` with a code from `ERROR_CODES` for every refused call. A new code also needs a row in `docs/knowledge/api-responses.md`; a test compares the two.
 - Every list endpoint takes `page: PageParams` and returns `paginate` or `paginate_items`: `{items, next_cursor}`.
-- Public API routes: `GET /api/health`, `GET /api/auth/session`, `POST /api/auth/sign-in`, `POST /api/auth/setup`, and `GET /api/oauth/callback`.
+- Public API routes: `GET /api/health`, `GET /api/auth/session`, `POST /api/auth/sign-in`, `POST /api/auth/setup`, `POST /api/auth/invite`, `POST /api/auth/accept-invite`, and `GET /api/oauth/callback`.
 
 ## Knowledge
 

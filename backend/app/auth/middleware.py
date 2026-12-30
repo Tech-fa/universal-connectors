@@ -22,20 +22,26 @@ PUBLIC_API = {
     ("GET", "/api/auth/session"),
     ("POST", "/api/auth/sign-in"),
     ("POST", "/api/auth/setup"),
+    ("POST", "/api/auth/invite"),
+    ("POST", "/api/auth/accept-invite"),
     ("GET", "/api/oauth/callback"),
 }
-# Setup, sign-in, sign-out and API keys stay in the web app. A key cannot use them.
+# Accounts and API keys stay in the web app. A key cannot use them.
 SESSION_ONLY = {
     ("POST", "/api/auth/setup"),
+    ("POST", "/api/auth/invite"),
+    ("POST", "/api/auth/accept-invite"),
+    ("POST", "/api/auth/password"),
     ("POST", "/api/auth/sign-in"),
     ("POST", "/api/auth/sign-out"),
 }
+SESSION_ONLY_PREFIXES = ("/api/keys", "/api/people")
 
 
 def needs_session(method: str, path: str) -> bool:
     """True when this call is reserved for a signed-in person."""
 
-    if path == "/api/keys" or path.startswith("/api/keys/"):
+    if any(path == prefix or path.startswith(f"{prefix}/") for prefix in SESSION_ONLY_PREFIXES):
         return True
     return (method, path) in SESSION_ONLY
 

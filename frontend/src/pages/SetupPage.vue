@@ -4,8 +4,10 @@ import { useRouter } from 'vue-router'
 import ApiError from '../components/ApiError.vue'
 import { ApiRequestError, readApiError } from '../api/client'
 import { postJson } from '../auth'
+import { useSessionStore } from '../stores/session'
 
 const router = useRouter()
+const session = useSessionStore()
 const email = ref('')
 const password = ref('')
 const error = ref<ApiRequestError | null>(null)
@@ -28,6 +30,8 @@ async function onSubmit() {
       error.value = await readApiError(response)
       return
     }
+    // The store may still hold an earlier session, whose CSRF token no longer works.
+    await session.load()
     await router.replace({ name: 'dashboard' })
   } catch {
     error.value = new ApiRequestError(

@@ -15,6 +15,7 @@ const LOOKS: Record<string, StatusLook> = {
   running: { label: 'Running', color: 'var(--status-connecting)' },
   succeeded: { label: 'Succeeded', color: 'var(--status-active)' },
   failed: { label: 'Failed', color: 'var(--status-error)' },
+  pending: { label: 'Pending', color: 'var(--status-connecting)' },
   expired: { label: 'Expired', color: 'var(--status-paused)' },
   revoked: { label: 'Revoked', color: 'var(--status-error)' },
 }

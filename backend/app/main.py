@@ -39,6 +39,7 @@ from app.oauth import CONNECTED_PAGE
 from app.openapi import install_api_docs
 from app.openapi_integration import install_integration_docs
 from app.pagination import ListPage, PageOf, PageParams, paginate_items
+from app.people import router as people_router
 from app.request_id import RequestIdMiddleware
 from app.security_headers import security_middleware
 from app.settings import load_settings
@@ -111,6 +112,7 @@ install_error_handlers(app)
 install_idempotency(app)
 api_router = APIRouter(prefix="/api")
 api_router.include_router(auth_router)
+api_router.include_router(people_router)
 api_router.include_router(api_keys_router)
 api_router.include_router(call_log_router)
 api_router.include_router(integrations_router)
