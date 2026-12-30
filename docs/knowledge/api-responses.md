@@ -65,7 +65,7 @@ If an error `message`, `hint` or `details` contains a secret that this request d
 | `setup_already_complete` | 409 | The first admin already exists. |
 | `validation_failed` | 422 | Fields are missing or have the wrong type. |
 | `payload_too_large` | 413 | The finished Gmail message is larger than 25 MB. |
-| `rate_limited` | 429 | Too many calls, such as failed sign-ins or a Gmail or Google Calendar quota error after retries. The answer includes `Retry-After`. |
+| `rate_limited` | 429 | Too many calls, such as failed sign-ins or a Gmail, Google Calendar or QuickBooks quota error. The answer includes `Retry-After`. |
 | `internal_error` | 500 | The server failed. |
 | `service_unavailable` | 503 | The service is not ready, such as when the web app was not built, or a provider did not answer. |
 
@@ -107,3 +107,6 @@ A cursor marks the last item that was sent. Items added or removed between two c
 | `GET /gmail-integration/{id}/drafts` | Live Gmail drafts, in the order Gmail returns. `cursor` is Gmail's page token. |
 | `GET /google-calendar-integration/{id}/calendars` | Stored calendars, by name. |
 | `GET /google-calendar-integration/{id}/events` | Stored events, `start` then `id`, earliest first. |
+| `GET /quickbooks-integration/{id}/invoices`, `.../bills` | Stored invoices or bills, `date` then `id`, newest first. `sort` changes the order. |
+| `GET /quickbooks-integration/{id}/payments` | Stored payments, `date` then `id`, newest first. |
+| `GET /quickbooks-integration/{id}/customers`, `.../vendors`, `.../items`, `.../accounts` | Stored records, by name. |

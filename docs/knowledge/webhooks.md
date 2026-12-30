@@ -31,6 +31,8 @@ Nothing is sent for:
 
 Google Calendar reads a calendar in full once a day and when its sync token has expired. That is not a full resync: only the records that really changed are sent. A calendar that is chosen later sends `record.added` for each of its events in the range.
 
+The daily read of QuickBooks Online customers, vendors, items and accounts works the same way: only those that really changed are sent. When the QuickBooks sync has to read a kind of record in full because too much changed, or because the last sync was too long ago, nothing is sent for that kind, as in a full resync.
+
 After a first load, a full resync or a time when the webhook was off, the receiver catches up by reading the records, with `changed_since` when it knows the time of its last event.
 
 ## Signature
