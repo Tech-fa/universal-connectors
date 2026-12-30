@@ -40,6 +40,8 @@ Buho does not back up the app yet. Keep a copy of the database dump and of `/opt
 
 While the consent screen is in Testing, Google ends refresh tokens after 7 days. Publish the app, or reconnect when the integration becomes disconnected.
 
+For Google Calendar, enable the **Google Calendar API** too and follow [`backend/app/connectors/google_calendar/README.md`](backend/app/connectors/google_calendar/README.md).
+
 ## First Gmail call
 
 1. In the app, open **Connectors**, choose Gmail, and click **Start**.

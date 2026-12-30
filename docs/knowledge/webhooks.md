@@ -29,7 +29,9 @@ Nothing is sent for:
 - a full resync, including the one that Gmail does by itself when its history is too old, and the records that it marks as deleted;
 - changes while the webhook is off.
 
-After those, the receiver catches up by reading the records, with `changed_since` when it knows the time of its last event.
+Google Calendar reads a calendar in full once a day and when its sync token has expired. That is not a full resync: only the records that really changed are sent. A calendar that is chosen later sends `record.added` for each of its events in the range.
+
+After a first load or a full resync, the receiver catches up by reading the records, with `changed_since` when it knows the time of its last event.
 
 ## Signature
 

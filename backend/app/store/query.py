@@ -323,7 +323,7 @@ def _cursor_value(record: Record, sort_sql: Any, resource: ResourceType, query: 
     if path == "created_at":
         return record.created_at
     if path == "id":
-        return record.id
+        return str(record.id)
     value = _read_path(record.data, path)
     field_type = _allowed_fields(resource)[path]
     if value is None:
