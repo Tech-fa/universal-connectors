@@ -386,11 +386,11 @@ def test_refused_addresses(
         assert response.json()["error"]["code"] == "invalid_request"
         assert "made-up-token" not in response.text
 
-    # It is checked again for every delivery.
+    # It is checked again for every delivery. The receiver of the tests has a plain http address.
     store(integration_id, "m-1")
     run_due()
     assert receiver.calls == 0
-    assert "private" in deliveries(api, webhook)[0]["last_error"]
+    assert "https" in deliveries(api, webhook)[0]["last_error"]
 
 
 def test_refused_bodies(api: KeyApi, receiver: FakeReceiver, integration_id: str) -> None:
