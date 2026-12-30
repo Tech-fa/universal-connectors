@@ -7,6 +7,7 @@ from app import first_run as first_run_models  # noqa: F401
 from app import idempotency as idempotency_models  # noqa: F401
 from app import oauth as oauth_models  # noqa: F401
 from app import vault as vault_models  # noqa: F401
+from app.alerts import models as alert_models  # noqa: F401
 from app.api_keys import models as api_key_models  # noqa: F401
 from app.auth import models as auth_models  # noqa: F401
 from app.call_log import models as call_log_models  # noqa: F401

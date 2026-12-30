@@ -9,6 +9,7 @@ These pages describe the product as the code works now. They are written for a p
 - [Settings and environment variables](settings.md) — every setting the process and the tests read. No secret values.
 - [Deployment](deployment.md) — Compose, the two services, one process and one port, backup, and HTTPS behind a proxy.
 - [Connectors](connectors.md) — how a connector is loaded, what it may import, how its routes are mounted, and that this install ships Gmail.
+- [Alerts](alerts.md) — the message to a chat tool when an integration stops working, and which addresses it may go to.
 - [Stored records](records.md) — how provider items are stored, queried, searched, and caught up on.
 - [Integrations](integrations.md) — saving connector settings and running a connection test.
 - [Secrets](secrets.md) — how integration secrets are encrypted, and how master keys rotate.
@@ -21,7 +22,7 @@ These pages describe the product as the code works now. They are written for a p
 
 The core app has no mail server and sends no email of its own. The Gmail connector can send, reply and forward through the connected Gmail account. See [Connectors](connectors.md).
 
-The app sends no notification. Nothing posts to a chat, a webhook, or a phone.
+The app can post to one webhook address when an integration stops working and when it works again. It is off until an admin saves an address. See [Alerts](alerts.md). Nothing is sent to a phone.
 
 Three jobs repeat: the daily clean-up of the API call log, the daily clean-up of stored Idempotency-Key answers, and the daily clean-up of finished sync runs and jobs. Connector jobs with a schedule are queued when their interval has passed. Gmail also polls for new mail, and when Pub/Sub is set up it watches the mailbox and pulls notifications. Every other job runs only when something puts it on the queue, and only at or after the time stored on that job. See [What runs by itself](background.md).
 

@@ -23,6 +23,7 @@ SETTING_NAMES = (
     "CORS_ORIGINS",
     "TRUSTED_PROXIES",
     "CALL_LOG_RETENTION_DAYS",
+    "ALLOW_PRIVATE_WEBHOOKS",
 )
 DEFAULT_PORT = 8000
 DEFAULT_LOG_LEVEL = "INFO"
@@ -58,6 +59,7 @@ class Settings(BaseModel):
     CORS_ORIGINS: tuple[str, ...] = ()
     TRUSTED_PROXIES: tuple[str, ...] = ()
     CALL_LOG_RETENTION_DAYS: int = DEFAULT_CALL_LOG_RETENTION_DAYS
+    ALLOW_PRIVATE_WEBHOOKS: bool = False
     master_keys_raw: str = Field(repr=False)
 
     @property
@@ -222,6 +224,13 @@ def _parse_call_log_retention_days(values: Mapping[str, str]) -> int:
     return days
 
 
+def _parse_allow_private_webhooks(values: Mapping[str, str]) -> bool:
+    raw = (_raw(values, "ALLOW_PRIVATE_WEBHOOKS") or "false").lower()
+    if raw not in {"true", "false"}:
+        raise SettingsError("ALLOW_PRIVATE_WEBHOOKS", "Set ALLOW_PRIVATE_WEBHOOKS to true or false.")
+    return raw == "true"
+
+
 def _parse_cors_origins(values: Mapping[str, str]) -> tuple[str, ...]:
     raw = _raw(values, "CORS_ORIGINS")
     if raw is None:
@@ -320,6 +329,7 @@ def load_settings(
         CORS_ORIGINS=_parse_cors_origins(values),
         TRUSTED_PROXIES=_parse_trusted_proxies(values),
         CALL_LOG_RETENTION_DAYS=_parse_call_log_retention_days(values),
+        ALLOW_PRIVATE_WEBHOOKS=_parse_allow_private_webhooks(values),
         master_keys_raw=master_keys_raw,
     )
 

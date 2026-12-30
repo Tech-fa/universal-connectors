@@ -15,6 +15,7 @@ from starlette.responses import Response
 from starlette.routing import Match
 
 from app.agent_guide import install_agent_guide
+from app.alerts.routes import router as alerts_router
 from app.api_keys import router as api_keys_router
 from app.auth import auth_middleware, bootstrap_admin
 from app.auth import router as auth_router
@@ -116,6 +117,7 @@ api_router.include_router(call_log_router)
 api_router.include_router(integrations_router)
 api_router.include_router(records_management_router)
 api_router.include_router(first_run_router)
+api_router.include_router(alerts_router)
 
 
 class HealthOut(BaseModel):

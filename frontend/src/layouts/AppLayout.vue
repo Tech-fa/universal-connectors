@@ -46,6 +46,7 @@ async function signOut() {
         <RouterLink to="/connectors" @click="menuOpen = false">Connectors</RouterLink>
         <RouterLink to="/keys" @click="menuOpen = false">API keys</RouterLink>
         <RouterLink to="/activity" @click="menuOpen = false">Activity</RouterLink>
+        <RouterLink to="/alerts" @click="menuOpen = false">Alerts</RouterLink>
       </nav>
       <div class="session-actions">
         <p v-if="session.email" class="signed-in">{{ session.email }}</p>

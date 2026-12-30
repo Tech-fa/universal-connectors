@@ -16,8 +16,9 @@ The server returns `index.html` for these addresses. Sign-in and first-run setup
 | `/integrations/{id}/edit` | Edit an integration. The same schema form is used, with saved secrets shown as set. |
 | `/keys` | API keys: create, list, revoke and rotate. A new key is shown once. |
 | `/activity` | Activity log. |
+| `/alerts` | [Alerts](alerts.md): the webhook address, a test, and how the latest message went. |
 
-The signed-in menu has Dashboard, Connectors, API keys and Activity. Integrations are opened from the dashboard or the catalogue.
+The signed-in menu has Dashboard, Connectors, API keys, Activity and Alerts. Integrations are opened from the dashboard or the catalogue.
 
 Every page shows a loading message, an empty message, or the API error `message` and `hint`. Status text and colour come from [`frontend/src/status.ts`](../../frontend/src/status.ts). The layout works at 390px wide: the menu opens from a Menu button. Controls are buttons, links and fields, so they work with the keyboard.
 

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import threading
+from collections.abc import Callable
 from typing import Any
 
 from sqlalchemy import select, update
@@ -22,6 +23,10 @@ logger = logging.getLogger(__name__)
 _stop = threading.Event()
 _thread: threading.Thread | None = None
 _lock = threading.Lock()
+
+
+class WorkerStopping(Exception):
+    """The app stops during a database outage. The job stays running, so the next start resumes it."""
 
 
 def worker_running() -> bool:
@@ -89,14 +94,21 @@ def save_outcome(job_id: object, *, status: str, payload: dict[str, Any] | None,
     """Save a finished job, waiting out a database outage so the job is not left running."""
     if error is not None:
         error = error.replace("\x00", "")  # Postgres text cannot hold NUL
+    wait_out_outage(
+        lambda: finish_job(job_id, status=status, payload=payload, error=error), f"job {job_id}"
+    )
+
+
+def wait_out_outage(save: Callable[[], None], what: str) -> None:
+    """Call ``save`` until the database answers. For the worker thread only."""
     while True:
         try:
-            finish_job(job_id, status=status, payload=payload, error=error)
+            save()
             return
-        except OperationalError:
-            logger.error("Could not save job %s: database unavailable, retrying", job_id)
+        except OperationalError as exc:
+            logger.error("Could not save %s: database unavailable, retrying", what)
             if _stop.wait(SAVE_RETRY_SECONDS):
-                raise  # still running in the database, so the next start resumes it
+                raise WorkerStopping from exc
 
 
 def run_once() -> bool:
@@ -117,13 +129,15 @@ def run_once() -> bool:
             return True
         try:
             result = handler(dict(job.payload or {}))
+        except WorkerStopping:
+            raise
         except Exception as exc:  # noqa: BLE001 - persist the failure on the job row
             save_outcome(job.id, status=STATUS_FAILED, payload=None, error=redact_text(str(exc)))
             logger.info("Job failed")
             return True
         try:
             save_outcome(job.id, status=STATUS_SUCCEEDED, payload=result, error=None)
-        except OperationalError:
+        except WorkerStopping:
             raise
         except Exception as exc:  # noqa: BLE001 - the result itself cannot be stored
             save_outcome(
