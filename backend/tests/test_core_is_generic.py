@@ -9,6 +9,7 @@ REGISTRY = CONNECTORS_DIR / "registry.py"
 NEEDLES = {
     "gmail": ("gmail", "google mail"),
     "google_calendar": ("google calendar", "google-calendar", "google_calendar"),
+    "quickbooks": ("quickbooks", "intuit"),
 }
 
 
