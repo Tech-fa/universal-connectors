@@ -367,7 +367,16 @@ def read_event(
     calendar = _known_calendar(stored_calendars(integration.id), calendar_id)
     if live:
         return _live_event(calendar, event_id)
-    record = store.get_record(integration.id, SLUG, EVENT, event_key(calendar["id"], event_id))
+    try:
+        record = store.get_record(integration.id, SLUG, EVENT, event_key(calendar["id"], event_id))
+    except ApiError as exc:
+        if exc.code != "not_found":
+            raise
+        raise ApiError(
+            "not_found",
+            f"No event {event_id} is stored for this calendar.",
+            hint="Send live=true to read it from Google. Only events inside the days chosen on the form are stored.",
+        ) from exc
     data: dict[str, Any] = record["data"]
     return data
 

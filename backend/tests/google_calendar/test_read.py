@@ -169,7 +169,9 @@ def test_a_live_read_shows_what_google_has_now(week: Account, google: Any) -> No
     assert "was cancelled" in week.refused(f"{path}/planning", 404, live=True)["message"]
     google.calendar.cancel(EMAIL, "series", keep_details=True)
     assert "was cancelled" in week.refused(f"{path}/series", 404, live=True)["message"]
-    assert week.refused(f"{path}/unknown", 404)["code"] == "not_found"
+    missing = week.refused(f"{path}/unknown", 404)
+    assert missing["code"] == "not_found"
+    assert "unknown" in missing["message"] and "live=true" in missing["hint"]
     assert week.refused(f"{path}/unknown", 404, live=True)["code"] == "not_found"
     assert week.refused("/calendars/nobody/events/planning", 404)["code"] == "not_found"
     assert week.refused(f"{path}/a%00b", 400)["code"] == "invalid_request"
