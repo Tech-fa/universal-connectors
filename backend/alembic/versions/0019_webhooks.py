@@ -1,7 +1,7 @@
 """webhooks
 
-Revision ID: 0018_webhooks
-Revises: 0017_alerts
+Revision ID: 0019_webhooks
+Revises: 0018_people
 Create Date: 2026-12-29 00:00:00.000000
 
 """
@@ -12,8 +12,8 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision: str = "0018_webhooks"
-down_revision: Union[str, Sequence[str], None] = "0017_alerts"
+revision: str = "0019_webhooks"
+down_revision: Union[str, Sequence[str], None] = "0018_people"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

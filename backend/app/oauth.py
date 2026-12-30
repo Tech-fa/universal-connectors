@@ -99,6 +99,7 @@ def oauth_config(connector: LoadedConnector) -> OAuthConfig:
 def start_connect(integration_id: uuid.UUID, user_id: uuid.UUID) -> dict[str, str | None]:
     """Create a one-time state and return the provider consent URL."""
 
+    from app.auth.service import hold_user
     from app.integrations.store import get_integration
 
     integration = get_integration(integration_id)
@@ -126,6 +127,7 @@ def start_connect(integration_id: uuid.UUID, user_id: uuid.UUID) -> dict[str, st
     verifier = secrets.token_urlsafe(64) if config.pkce else None
     now = datetime.now(timezone.utc)
     with get_session_factory().begin() as session:
+        hold_user(session, user_id)
         session.add(
             OAuthState(
                 id=uuid.uuid4(),

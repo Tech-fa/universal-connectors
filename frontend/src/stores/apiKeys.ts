@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { apiSend, asApiError, fetchAll, type ApiRequestError } from '../api/client'
 import type { ApiKey, ApiKeyScopes, CreatedApiKey } from '../api/types'
 import { useSessionStore } from './session'
@@ -16,8 +16,18 @@ export const useApiKeysStore = defineStore('apiKeys', () => {
   const loading = ref(false)
   const error = ref<ApiRequestError | null>(null)
 
+  // The next person to sign in on this tab must not see a key that was shown to this one.
+  const session = useSessionStore()
+  watch(
+    () => session.email,
+    () => {
+      items.value = []
+      revealedKey.value = ''
+    },
+    { flush: 'sync' },
+  )
+
   async function csrf(): Promise<string> {
-    const session = useSessionStore()
     await session.ensure()
     return session.csrfToken
   }

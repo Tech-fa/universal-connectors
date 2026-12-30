@@ -208,3 +208,22 @@ export type ApiKey = {
 }
 
 export type CreatedApiKey = ApiKey & { key: string }
+
+export type Person = {
+  id: string
+  email: string
+  created_at: string
+  is_you: boolean
+  active_api_keys: number
+}
+
+export type Invite = {
+  id: string
+  email: string
+  invited_by: string
+  created_at: string
+  expires_at: string
+  status: 'pending' | 'expired'
+}
+
+export type CreatedInvite = Invite & { link: string }

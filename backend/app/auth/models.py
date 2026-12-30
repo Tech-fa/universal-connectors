@@ -30,4 +30,5 @@ class AuthSession(Base):
     token: Mapped[str] = mapped_column(String(128), nullable=False, unique=True)
     csrf_token: Mapped[str] = mapped_column(String(128), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     user: Mapped[User] = relationship(back_populates="sessions")

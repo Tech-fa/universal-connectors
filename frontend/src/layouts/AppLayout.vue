@@ -45,11 +45,14 @@ async function signOut() {
         <RouterLink to="/" @click="menuOpen = false">Dashboard</RouterLink>
         <RouterLink to="/connectors" @click="menuOpen = false">Connectors</RouterLink>
         <RouterLink to="/keys" @click="menuOpen = false">API keys</RouterLink>
+        <RouterLink to="/people" @click="menuOpen = false">People</RouterLink>
         <RouterLink to="/activity" @click="menuOpen = false">Activity</RouterLink>
         <RouterLink to="/alerts" @click="menuOpen = false">Alerts</RouterLink>
       </nav>
       <div class="session-actions">
-        <p v-if="session.email" class="signed-in">{{ session.email }}</p>
+        <RouterLink v-if="session.email" to="/account" class="signed-in" title="Your account">
+          {{ session.email }}
+        </RouterLink>
         <button type="button" class="secondary" @click="signOut">Sign out</button>
       </div>
     </header>

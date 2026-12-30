@@ -22,6 +22,10 @@ Create and rotate return the full key once, so they refuse `Idempotency-Key` wit
 
 Revoke marks the key revoked immediately.
 
+## When the person who made a key is removed
+
+All keys of the person are deleted with the account and are refused with 401 `invalid_api_key` at once. Make replacement keys first. See [Removing a person](access.md#removing-a-person). Changing or resetting a password does not touch keys.
+
 ## What a key can do today
 
 A caller sends the key as `Authorization: Bearer` or as `X-API-Key`. The process checks the hash, then refuses a revoked or expired key. A successful call writes `last_used_at`. See [`backend/app/auth/api_keys.py`](../../backend/app/auth/api_keys.py) and [`backend/app/auth/middleware.py`](../../backend/app/auth/middleware.py).
