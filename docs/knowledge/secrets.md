@@ -14,6 +14,8 @@ Plain text exists only in memory while a request or a connection test uses it. A
 
 The webhook address for [alerts](alerts.md) belongs to no integration. It is stored in `install_secrets`, encrypted in the same way with a data key of its own, and its name is bound as associated data. `connectors rotate-keys` covers it.
 
+The address and the signing secret of a [webhook](webhooks.md) belong to its integration. They are stored in `integration_secrets` with the integration's data key.
+
 ## Where values live
 
 Non-secret settings stay in `integrations.settings`. Secret form fields are removed from that JSON and stored in `integration_secrets`. The wrapped data key is stored in `integration_data_keys`. See [`backend/alembic/versions/0008_integration_secrets.py`](../../backend/alembic/versions/0008_integration_secrets.py).

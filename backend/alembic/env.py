@@ -17,6 +17,7 @@ from app.jobs import models as job_models  # noqa: F401
 from app.jobs.models import SyncRun, SyncState  # noqa: F401
 from app.settings import load_settings
 from app.store import models as store_models  # noqa: F401
+from app.webhooks import models as webhook_models  # noqa: F401
 
 config = context.config
 

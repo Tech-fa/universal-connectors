@@ -12,7 +12,7 @@ The server returns `index.html` for these addresses. Sign-in and first-run setup
 | `/` | Dashboard: the first-run checklist on a new install, integration counts by status, recent errors and warnings with the reason and the fix hint, and a list of integrations. |
 | `/connectors` | Catalogue of enabled connectors, each with a Start button. |
 | `/connectors/{slug}/start` | Start an integration. The form is drawn from the connector schema. |
-| `/integrations/{id}` | One integration: status and status history, sync runs with counts, errors and hints, stored data, API examples, and API calls made to it. |
+| `/integrations/{id}` | One integration: status and status history, sync runs with counts, errors and hints, stored data, API examples, API calls made to it, and [webhooks](webhooks.md). |
 | `/integrations/{id}/edit` | Edit an integration. The same schema form is used, with saved secrets shown as set. |
 | `/keys` | API keys: create, list, revoke and rotate. A new key is shown once. |
 | `/activity` | Activity log. |
@@ -60,6 +60,10 @@ The Data tab on `/integrations/{id}` lists that integration's stored records. Ea
 The table columns are the first five declared fields of that resource. Filters are built from the declared filterable fields and their types: a string or string list uses `contains`, and a number, boolean, or datetime uses equality. Search is offered only when the resource declares searchable fields. Load more asks for the next cursor page.
 
 Opening a record shows its full JSON as formatted text, never as HTML. Copy puts that JSON on the clipboard. Records cannot be changed from this tab. The page reads `GET /api/integrations/{id}/resources`, `GET /api/integrations/{id}/records/{resource}`, and `GET /api/integrations/{id}/records/{resource}/{external_id}`. See [Stored records](records.md).
+
+## Webhooks tab
+
+The Webhooks tab on `/integrations/{id}` adds a webhook with an address, resource types and events. The signing secret is shown once, with Copy, until **I have saved it**. Each webhook shows its host, whether it is on, how many events wait, and the next try or why the app turned it off. **Show deliveries** lists its events with the result, the number of tries and the error. Deleting asks first. See [Webhooks](webhooks.md) and [`frontend/src/pages/IntegrationWebhooks.vue`](../../frontend/src/pages/IntegrationWebhooks.vue).
 
 ## API tab
 

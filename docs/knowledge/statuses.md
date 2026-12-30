@@ -22,6 +22,16 @@ A connector job try is a row in `sync_runs`. See [`backend/app/jobs/models.py`](
 | `succeeded` | The handler finished. Counts of records added, updated and deleted are stored. |
 | `failed` | This try failed. `error` holds the reason, with secrets replaced by `[redacted]`. A later try may still be queued. |
 
+## Webhook deliveries
+
+See [Webhooks](webhooks.md) and [`backend/app/webhooks/models.py`](../../backend/app/webhooks/models.py).
+
+| Status | Meaning |
+| --- | --- |
+| `queued` | Not tried yet. |
+| `failed` | The latest try failed. It is tried again while the webhook is on. |
+| `delivered` | The receiver answered with a 2xx status. |
+
 ## API keys
 
 A key's status is computed when it is read. See `key_status` in [`backend/app/api_keys/service.py`](../../backend/app/api_keys/service.py).

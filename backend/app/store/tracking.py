@@ -12,13 +12,15 @@ class StoreTracker:
     updated: int = 0
     deleted: int = 0
     seen: set[str] = field(default_factory=set)
+    # The job reads everything again: the first load or a full resync. Webhooks are not told.
+    full_load: bool = False
 
 
 _tracker: ContextVar[StoreTracker | None] = ContextVar("store_tracker", default=None)
 
 
-def begin_tracking() -> StoreTracker:
-    tracker = StoreTracker()
+def begin_tracking(*, full_load: bool = False) -> StoreTracker:
+    tracker = StoreTracker(full_load=full_load)
     _tracker.set(tracker)
     return tracker
 

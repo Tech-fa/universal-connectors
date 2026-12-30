@@ -426,7 +426,9 @@ def run_connector_job(job_type: str, payload: dict[str, Any]) -> dict[str, Any] 
     )
     token = _current_job.set(context)
     set_vault_integration(integration.id)
-    tracker = begin_tracking()
+    # Until a sync succeeded, every record is new, whatever the kind of the job.
+    full_load = context.mode == "full" or job.kind == "backfill" or integration.last_sync_at is None
+    tracker = begin_tracking(full_load=full_load)
     try:
         result = job.handler(dict(payload))
         if context.mode == "full" and context.resource:

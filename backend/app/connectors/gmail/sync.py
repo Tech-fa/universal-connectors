@@ -91,6 +91,7 @@ def _resync(
     """Reload in-scope mail, drop messages that are gone, then save the new historyId."""
 
     del payload
+    kit_jobs.begin_full_load()
     position = _position()
     old_id = str(position.get("history_id") or "")
     profile = client.get_profile()

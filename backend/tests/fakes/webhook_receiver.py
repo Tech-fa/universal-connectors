@@ -22,6 +22,7 @@ class FakeReceiver:
         self.calls = 0
         self.messages: list[dict[str, Any]] = []
         self.hosts: list[str | None] = []
+        self.requests: list[tuple[dict[str, str], bytes]] = []  # headers and raw body of every call
         receiver = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -29,7 +30,9 @@ class FakeReceiver:
                 return
 
             def do_POST(self) -> None:  # noqa: N802
-                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                raw = self.rfile.read(int(self.headers["Content-Length"]))
+                body = json.loads(raw)
+                receiver.requests.append(({name.lower(): value for name, value in self.headers.items()}, raw))
                 receiver.calls += 1
                 receiver.hosts.append(self.headers["Host"])
                 if receiver.status == 200:

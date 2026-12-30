@@ -18,6 +18,8 @@ from app.integrations.models import Integration
 from app.store.models import Record, ResourceSchema
 from app.store.tracking import note_added, note_deleted, note_seen, note_updated
 from app.store.validation import validate_data
+from app.webhooks.events import record_changes
+from app.webhooks.models import RECORD_ADDED, RECORD_DELETED, RECORD_UPDATED
 
 
 def upsert(
@@ -56,6 +58,7 @@ def upsert_many(
     integration_uuid = _as_uuid(integration_id)
     now = datetime.now(timezone.utc)
     results: list[dict[str, Any]] = []
+    changes: list[tuple[str, str]] = []
     with _session_scope(session) as db:
         schema, default_version = _schema_for(db, integration_uuid, resource_type)
         for item in items:
@@ -106,9 +109,12 @@ def upsert_many(
             note_seen(external_id)
             if previous_missing or previous_deleted is not None:
                 note_added()
+                changes.append((RECORD_ADDED, external_id))
             elif previous_data != data:
                 note_updated()
+                changes.append((RECORD_UPDATED, external_id))
             results.append(_record_dict(record))
+        record_changes(db, integration_uuid, resource_type, changes, now)
     return results
 
 
@@ -174,6 +180,8 @@ def soft_delete_many(
         )
         for _external_id in live_ids:
             note_deleted()
+        deleted = [(RECORD_DELETED, external_id) for external_id in dict.fromkeys(ids) if external_id in live_ids]
+        record_changes(db, integration_uuid, resource_type, deleted, now)
         records = db.scalars(
             select(Record).where(
                 Record.integration_id == integration_uuid,

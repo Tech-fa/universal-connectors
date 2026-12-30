@@ -8,9 +8,11 @@ from __future__ import annotations
 
 import contextvars
 import ipaddress
+import json
 import queue
 import socket
 import threading
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -110,8 +112,18 @@ def check_url(value: str) -> Target:
     return Target(url=url, addresses=addresses)
 
 
+def json_bytes(body: dict[str, Any]) -> bytes:
+    return json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode()
+
+
 def post_json(value: str, body: dict[str, Any]) -> None:
-    """Check the address and send the body. Any answer other than 2xx raises ``DeliveryError``.
+    """Send the body as ``post_bytes`` does."""
+
+    post_bytes(value, json_bytes(body))
+
+
+def post_bytes(value: str, body: bytes, headers: Mapping[str, str] | None = None) -> None:
+    """Check the address and send the body, which is JSON. Any answer other than 2xx raises ``DeliveryError``.
 
     The timeouts of httpx start again with each byte, and a lookup has none. So the call runs in a
     thread of its own, and the caller stops waiting for it after ``TOTAL_SECONDS``.
@@ -121,7 +133,7 @@ def post_json(value: str, body: dict[str, Any]) -> None:
 
     def run() -> None:
         try:
-            _post(value, body)
+            _post(value, body, headers or {})
         except Exception as exc:  # noqa: BLE001 - raised again in the thread of the caller
             result.put(exc)
         else:
@@ -146,7 +158,7 @@ def _no_answer(seconds: float) -> DeliveryError:
     )
 
 
-def _post(value: str, body: dict[str, Any]) -> None:
+def _post(value: str, body: bytes, headers: Mapping[str, str]) -> None:
     target = check_url(value)
     url = target.url
     extensions: dict[str, Any] = {}
@@ -160,8 +172,13 @@ def _post(value: str, body: dict[str, Any]) -> None:
             request = client.build_request(
                 "POST",
                 url.copy_with(host=str(address)),
-                json=body,
-                headers={"Host": url.netloc.decode("ascii"), "User-Agent": "universal-connectors"},
+                content=body,
+                headers={
+                    **headers,
+                    "Host": url.netloc.decode("ascii"),
+                    "User-Agent": "universal-connectors",
+                    "Content-Type": "application/json",
+                },
                 extensions=extensions,
             )
             try:
