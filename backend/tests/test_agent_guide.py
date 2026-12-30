@@ -79,6 +79,7 @@ def test_sections(api: KeyApi) -> None:
         assert "GET /api/integrations" in text
         assert "PUBLIC_URL" in text or "http://127.0.0.1:8000" in text
         assert "Demo" in text
+        assert "/mcp`" in text and "query_records" in text
         assert "Authorization: Bearer" in text or "X-API-Key" in text
 
     document = api.anonymous.get("/openapi.json").json()

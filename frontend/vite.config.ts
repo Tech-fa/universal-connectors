@@ -9,6 +9,7 @@ const proxy = {
   '/redoc': { target: backendUrl, changeOrigin: true },
   '/openapi.json': { target: backendUrl, changeOrigin: true },
   '/llms.txt': { target: backendUrl, changeOrigin: true },
+  '/mcp': { target: backendUrl, changeOrigin: true },
   '^/[^/]+-integration(?:/.*)?': { target: backendUrl, changeOrigin: true },
 }
 

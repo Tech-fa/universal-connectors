@@ -16,6 +16,7 @@ These pages describe the product as the code works now. They are written for a p
 - [API keys](api-keys.md) — creating, listing, rotating, and revoking keys.
 - [Errors, request ids and paging](api-responses.md) — the one error shape, the list of error codes, `X-Request-Id`, and how lists page.
 - [API documentation](api-docs.md) — what `/openapi.json`, `/docs`, `/redoc`, `/llms.txt` and `/docs/agents.md` cover, the docs of one integration, and what each operation must say.
+- [MCP for AI agents](mcp.md) — the `/mcp` endpoint, its read tools, and which key an agent needs.
 - [Idempotency-Key](idempotency.md) — how a retried write with the same key returns the first answer.
 - [API call log](call-log.md) — what is recorded for each API call, who can read it, and how long it is kept.
 - [Logs](logs.md) — JSON log lines, request, integration and job ids, and secret redaction.

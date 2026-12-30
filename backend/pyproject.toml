@@ -20,6 +20,7 @@ dependencies = [
   "argon2-cffi",
   "jsonschema",
   "cryptography",
+  "mcp>=2.4,<3",
 ]
 
 [project.optional-dependencies]
@@ -70,3 +71,9 @@ strict = true
 files = ["app", "tests", "alembic/env.py"]
 exclude = ["^tests/fixtures/"]
 mypy_path = "tests"
+
+[[tool.mypy.overrides]]
+# mcp installs httpx2, and starlette's TestClient then uses it. Its types do not fit the httpx types of
+# the tests, although both work the same there.
+module = ["httpx2", "httpx2.*"]
+follow_imports = "skip"

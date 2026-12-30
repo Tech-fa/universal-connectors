@@ -36,6 +36,7 @@ from app.integrations.routes import router as integrations_router
 from app.jobs import start_worker, stop_worker, worker_running
 from app.jobs.retention import start_retention as start_jobs_retention
 from app.logging import configure_logging
+from app.mcp_server import install_mcp, running_mcp
 from app.oauth import CONNECTED_PAGE
 from app.openapi import install_api_docs
 from app.openapi_integration import install_integration_docs
@@ -49,7 +50,8 @@ from app.store.schemas import sync_resource_schemas
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 INDEX_FILE = STATIC_DIR / "index.html"
 
-RESERVED_PREFIXES = ("/api", "/docs", "/redoc")
+# Programs look under /.well-known for sign-in data. A web page there would mislead them.
+RESERVED_PREFIXES = ("/api", "/docs", "/redoc", "/mcp", "/.well-known")
 
 
 def _start_connectors() -> None:
@@ -84,7 +86,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     start_worker()
     _start_connectors()
     try:
-        yield
+        async with running_mcp(app):
+            yield
     finally:
         _stop_connectors()
         stop_worker()
@@ -102,6 +105,7 @@ app = FastAPI(
 install_api_docs(app)
 install_integration_docs(app)
 install_agent_guide(app)
+install_mcp(app)
 app.add_middleware(IdempotencyMiddleware)
 app.middleware("http")(auth_middleware)
 app.middleware("http")(security_middleware)

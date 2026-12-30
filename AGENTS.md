@@ -1,6 +1,6 @@
 # Universal Connectors
 
-Self-hosted FastAPI and Vue app served as one process on one port. The Vue app requires sign-in. The management API is under `/api`. API docs are at `/docs`, `/redoc`, and `/openapi.json`. Agent guides are at `/llms.txt` and `/docs/agents.md`. Connector paths match `/{slug}-integration/`.
+Self-hosted FastAPI and Vue app served as one process on one port. The Vue app requires sign-in. The management API is under `/api`. API docs are at `/docs`, `/redoc`, and `/openapi.json`. Agent guides are at `/llms.txt` and `/docs/agents.md`. AI agents connect to `/mcp`. Connector paths match `/{slug}-integration/`.
 
 How the product behaves is in [docs/knowledge/](docs/knowledge/README.md).
 
@@ -16,6 +16,7 @@ How the product behaves is in [docs/knowledge/](docs/knowledge/README.md).
 - `backend/app/openapi.py` — builds `/openapi.json` and serves `/docs` and `/redoc` with the files in `backend/app/api_docs/`. Access, idempotency and common error codes come from each route's dependencies.
 - `backend/app/openapi_integration.py` — `/{slug}-integration/{id}/openapi.json` and `/docs` for one integration, cut out of the full document, with curl commands in `x-codeSamples`.
 - `backend/app/agent_guide.py` — builds `/llms.txt` and `/docs/agents.md` from the OpenAPI document. A connector adds workflows as steps that name operation ids.
+- `backend/app/mcp_server/` — the MCP endpoint `/mcp` for AI agents. `server.py` connects the `mcp` package to the app, `tools.py` has the read tools. They take an API key only and check scopes with the functions of `auth/scopes.py`.
 - `backend/app/endpoint_docs.py` — `endpoint_docs(...)`, the rest of a route's documentation. The kit exposes it.
 - `backend/app/first_run.py` — the first-run checklist: `GET /api/first-run`, `POST /api/first-run/dismiss`, and the one-row `first_run` table.
 - `backend/app/alerts/` — tells an admin when an integration stops working: `incidents.py` follows status changes and delivers through the job queue, `messages.py` has the text, `routes.py` has `/api/alerts`.
@@ -25,7 +26,7 @@ How the product behaves is in [docs/knowledge/](docs/knowledge/README.md).
 - `backend/app/logging.py` — JSON logs on stdout, request/integration/job ids, and the secret redaction filter.
 - `backend/app/pagination.py` — `PageParams`, `paginate` (database query) and `paginate_items` (list in memory) for every list endpoint.
 - `backend/app/settings.py` — settings from the process environment and `.env`. Process environment wins.
-- `backend/app/auth/` — first-admin setup, sign-in, sessions, CSRF, sign-in rate limit, API key authentication (`api_keys.py`), and scopes (`scopes.py`). `middleware.py` authenticates every `/api` and `/{slug}-integration` request by API key or, for `/api` only, by web session. Every new route must also declare its scope with a dependency from `scopes.py`: `require_permission`, `require_integration`, `require_all_integrations` or `require_connector`.
+- `backend/app/auth/` — first-admin setup, sign-in, sessions, CSRF, sign-in rate limit, API key authentication (`api_keys.py`), and scopes (`scopes.py`). `middleware.py` authenticates every `/api`, `/{slug}-integration` and `/mcp` request by API key or, for `/api` only, by web session. Every new route must also declare its scope with a dependency from `scopes.py`: `require_permission`, `require_integration`, `require_all_integrations` or `require_connector`.
 - `backend/app/api_keys/` — create, list, revoke, and rotate API keys.
 - `backend/app/call_log/` — `api_call_log` table, the middleware that records each API call, the daily retention job, and `GET /api/call-log`.
 - `backend/app/security_headers.py` — security headers, CORS, trusted proxies, and the OAuth-callback HTTPS check.
@@ -43,7 +44,7 @@ How the product behaves is in [docs/knowledge/](docs/knowledge/README.md).
 - `tests/` — repo-level pytest suite. CI runs this, then `scripts/test.sh`.
 - `docs/knowledge/` — current product behaviour, one page per subject.
 
-Reserved prefixes that must not fall through to `index.html`: `/api`, `/docs`, `/redoc`, `/openapi.json`, `/llms.txt`, and any path matching `/{slug}-integration/`. Any other path returns the Vue `index.html`.
+Reserved prefixes that must not fall through to `index.html`: `/api`, `/docs`, `/redoc`, `/openapi.json`, `/llms.txt`, `/mcp`, `/.well-known`, and any path matching `/{slug}-integration/`. Any other path returns the Vue `index.html`.
 
 ## Commands
 
@@ -60,7 +61,7 @@ connectors serve
 connectors serve --reload
 connectors migrate
 
-# Frontend development (proxies /api, /docs, /redoc, /openapi.json, /llms.txt, and /{connector}-integration/ to FastAPI on port 8000)
+# Frontend development (proxies /api, /docs, /redoc, /openapi.json, /llms.txt, /mcp, and /{connector}-integration/ to FastAPI on port 8000)
 cd frontend && npm install && npm run dev
 
 # Production frontend build into backend/app/static/
@@ -88,7 +89,7 @@ The project suite starts `postgres:16` with Docker. To run the database tests wi
 - A connector may import only `app.kit` and its own package. It must not import other `app` modules or another connector.
 - Add a connector by adding `backend/app/connectors/<slug>/` and one line in `CONNECTORS` in `backend/app/connectors/registry.py`. Core code stays unchanged.
 - Cookie-authenticated writes to `/api` need the `X-CSRF-Token` header.
-- API keys are sent as `Authorization: Bearer` or `X-API-Key`. Connector paths accept a key only, not a web session. The exceptions are `GET /{slug}-integration/{id}/openapi.json` and `/docs`, which accept both.
+- API keys are sent as `Authorization: Bearer` or `X-API-Key`. Connector paths and `/mcp` accept a key only, not a web session. The exceptions are `GET /{slug}-integration/{id}/openapi.json` and `/docs`, which accept both.
 - Every new `/api` or `/{slug}-integration` route must declare its scope with `require_permission`, `require_integration`, `require_all_integrations`, or `require_connector`.
 - Every `/api` or `/{slug}-integration` route passes `endpoint_docs(...)` to its decorator, and every parameter, body field and response field has a `description` and `examples`. `backend/tests/test_openapi_quality.py` names what is missing.
 - Raise `ApiError` with a code from `ERROR_CODES` for every refused call. A new code also needs a row in `docs/knowledge/api-responses.md`; a test compares the two.
