@@ -202,7 +202,7 @@ def test_adding_connector_needs_one_line() -> None:
     assert extra.slug == "extra"
     assert extra.name == "Extra"
 
-    slugs = ("demo", "extra", "gmail", "google-calendar", "google_calendar", "broken")
+    slugs = ("demo", "extra", "gmail", "google-calendar", "google_calendar", "jira", "broken")
     for path in APP_DIR.rglob("*.py"):
         relative = path.relative_to(APP_DIR)
         if relative.parts and relative.parts[0] == "connectors" and len(relative.parts) > 2:

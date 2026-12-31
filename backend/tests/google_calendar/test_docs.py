@@ -51,9 +51,9 @@ def test_every_endpoint_is_documented(shipped_api: KeyApi) -> None:
     assert gaps == [], "\n".join(gaps)
 
 
-def test_the_catalogue_lists_both_connectors(shipped_api: KeyApi) -> None:
+def test_the_catalogue_lists_every_connector(shipped_api: KeyApi) -> None:
     listed = shipped_api.admin.get("/api/connectors").json()["items"]
-    assert [item["name"] for item in listed] == ["Gmail", "Google Calendar"]
+    assert [item["name"] for item in listed] == ["Gmail", "Google Calendar", "Jira"]
 
 
 def test_the_workflows_work_as_written(account: Account, google: Any) -> None:
