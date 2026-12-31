@@ -31,6 +31,8 @@ Nothing is sent for:
 
 Google Calendar reads a calendar in full once a day and when its sync token has expired. That is not a full resync: only the records that really changed are sent. A calendar that is chosen later sends `record.added` for each of its events in the range.
 
+Jira sends `record.added` for each issue of a project that is new to the account or to the form. Nothing is sent while every issue is read again: in the first load, in a full resync, and after a project key or the site changed.
+
 After a first load, a full resync or a time when the webhook was off, the receiver catches up by reading the records, with `changed_since` when it knows the time of its last event.
 
 ## Signature
