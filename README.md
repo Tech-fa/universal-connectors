@@ -42,6 +42,8 @@ While the consent screen is in Testing, Google ends refresh tokens after 7 days.
 
 For Google Calendar, enable the **Google Calendar API** too and follow [`backend/app/connectors/google_calendar/README.md`](backend/app/connectors/google_calendar/README.md).
 
+For GitHub, create a fine-grained personal access token and follow [`backend/app/connectors/github/README.md`](backend/app/connectors/github/README.md).
+
 ## First Gmail call
 
 1. In the app, open **Connectors**, choose Gmail, and click **Start**.
