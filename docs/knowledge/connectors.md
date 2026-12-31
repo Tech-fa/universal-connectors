@@ -1,6 +1,6 @@
 # Connectors
 
-This install ships two connectors, Gmail and Google Calendar. `CONNECTORS` in [`backend/app/connectors/registry.py`](../../backend/app/connectors/registry.py) lists both, so `GET /api/connectors` returns both. The setup guides are [`backend/app/connectors/gmail/README.md`](../../backend/app/connectors/gmail/README.md) and [`backend/app/connectors/google_calendar/README.md`](../../backend/app/connectors/google_calendar/README.md).
+This install ships three connectors: Gmail, Google Calendar and GitHub. `CONNECTORS` in [`backend/app/connectors/registry.py`](../../backend/app/connectors/registry.py) lists them, so `GET /api/connectors` returns all three. The setup guides are [`backend/app/connectors/gmail/README.md`](../../backend/app/connectors/gmail/README.md), [`backend/app/connectors/google_calendar/README.md`](../../backend/app/connectors/google_calendar/README.md) and [`backend/app/connectors/github/README.md`](../../backend/app/connectors/github/README.md).
 
 The folders under [`backend/tests/fakes/connectors/`](../../backend/tests/fakes/connectors/) are test doubles. They are not loaded in a normal start.
 
@@ -38,6 +38,8 @@ Gmail reads the connected profile after sign-in. All Gmail calls go through one 
 
 Google Calendar reads the account's calendars and events, and never writes to Google. After the account is connected, a backfill job stores `google-calendar.calendar` and `google-calendar.event` records. An incremental sync job runs every 5 minutes. An app with a read key can list and open those events, and ask for free and busy times, under `/google-calendar-integration/{id}/`. See [Google Calendar](#google-calendar).
 
+GitHub reads the issues, pull requests, comments and releases of the repositories named in its form, and never writes to GitHub. An incremental sync job runs every 15 minutes. An app with a read key can list and open them under `/github-integration/{id}/`. See [GitHub](#github).
+
 When a connector is added, the intended split is:
 
 - It reads the settings saved on the integration, including any secret fields the form asked for. Those secret fields are decrypted for the handler.
@@ -67,6 +69,20 @@ Every calendar is stored, with `synced` telling whether its events are too. Even
 The sync position holds one state for each calendar: its sync token, the days it covers, and its time zone. With an unchanged state the sync asks only for changes since the token. The token is saved in the same transaction as the last page of changes. A calendar is read in full when it is new, when Google no longer accepts the token (410, or 400), when its time zone or the form changed, and on the first sync of each UTC day. That daily read moves the last day forward, because Google does not add later events of a series to a token by itself. The first day stays until a full resync or a change of the days back, so an event that only became old does not look deleted. A stored event that a full read does not find is soft-deleted. A calendar that left the account's list, or is no longer chosen, loses its stored events. When Google refuses one calendar, the others are still synced, the refused one keeps its stored events, also after a full resync, and the integration carries a warning. When one calendar fails for another reason, the others are still synced and the run then fails, so it is tried again. A rate limit pauses the integration's jobs for at least a minute.
 
 A read key can call `GET /google-calendar-integration/{id}/account`, `.../calendars`, `.../events`, `.../calendars/{calendar_id}/events/{event_id}` and `.../free-busy`. The event list accepts `after`, `before`, `calendar`, `attendee`, `status`, `recurring_event_id` and `q`, and refuses any other parameter. `after` and `before` keep events that touch the range. A date without a time is a day in the time zone of the main calendar. `?live=true` on one event reads Google. Free/busy always asks Google, for up to 50 calendars, and also answers with the times when all of them are free. If Google cannot read one of the calendars, the whole call fails and names it, so that calendar never looks free. See [`backend/app/connectors/google_calendar/`](../../backend/app/connectors/google_calendar/) and [`backend/app/connectors/google_calendar/README.md`](../../backend/app/connectors/google_calendar/README.md).
+
+### GitHub
+
+GitHub asks for a fine-grained personal access token and the repositories to sync. There is no sign-in page. The token goes only to `api.github.com`: a redirect or a next page at another address is refused. When a token has an expiration date, GitHub sends it with each answer. The connector keeps it, so an expired token is reported with its date.
+
+The records are `github.repository`, `github.issue`, `github.pull_request`, `github.comment` and `github.release`, stored by GitHub's id, which stays the same when a repository is renamed. GitHub lists each pull request as an issue too, and the connector leaves those out of the issues. Issue comments and review comments share one resource, with the kind in front of the id, because GitHub numbers them separately.
+
+Both jobs belong to `github.repository` and read every resource, because the core deletes the records of a job's own resource that a full run did not write. For issues and comments a sync asks for what changed since the newest change it read, with 2 minutes of overlap, and moves that time forward instead of following page numbers, because GitHub ends a long list of comments without saying so. Pull requests cannot be asked for by time, so they are read from the last changed one back to a known one. An unchanged list answers 304, which does not count toward the rate limit. The position is saved after each page, so a load that a limit stopped goes on from there.
+
+GitHub does not report deletions. Once a day the issues, comments and releases are read in full. The changes are read first, and a stored one that is still missing is asked for by itself before it is removed. The changes of all repositories come before any full read, so a large one does not hold back the others. A repository or list that cannot be read is named in a warning, its records stay, and the others are synced. A repository that leaves the form is removed with its records.
+
+While GitHub is down, a first load or full resync waits 5 minutes and is tried again without using up its tries. One that did fail for good, such as on a revoked token, is followed by a new one after the next sync that succeeds. Otherwise the integration would go back to `error`, because the core looks at the last run of each job.
+
+A read key can list `repositories`, `issues`, `pull-requests`, `comments` and `releases`, and read one of each. `threads/{owner}/{name}/{number}` gives one issue or pull request with its comments, and `?live=true` asks GitHub, but only for a repository that is stored and still on the form. An unknown parameter is refused, and so is a repository that is not stored. See [`backend/app/connectors/github/`](../../backend/app/connectors/github/) and [`backend/app/connectors/github/README.md`](../../backend/app/connectors/github/README.md).
 
 ### Test connector
 

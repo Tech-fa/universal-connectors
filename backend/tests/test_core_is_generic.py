@@ -9,6 +9,8 @@ REGISTRY = CONNECTORS_DIR / "registry.py"
 NEEDLES = {
     "gmail": ("gmail", "google mail"),
     "google_calendar": ("google calendar", "google-calendar", "google_calendar"),
+    # The core links to pages on GitHub, so the name alone says nothing.
+    "github": ("api.github.com", "github-integration", "github.repository", "connectors.github"),
 }
 
 
